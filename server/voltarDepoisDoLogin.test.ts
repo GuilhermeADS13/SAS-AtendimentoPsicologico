@@ -35,6 +35,15 @@ describe("voltar depois do login", () => {
     }
   });
 
+  it("o ?origem= do link das redes não impede a volta (a origem é guardada à parte)", () => {
+    guardarVoltaDepoisDoLogin("/rede?origem=tiktok");
+    expect(tirarVoltaDepoisDoLogin()).toBe("/rede");
+    guardarVoltaDepoisDoLogin("/videocall/apt42-V1StGXR8_Z5jdHi6?origem=email&apt=42&pat=7");
+    expect(tirarVoltaDepoisDoLogin()).toBe("/videocall/apt42-V1StGXR8_Z5jdHi6?apt=42&pat=7");
+    guardarVoltaDepoisDoLogin("/rede?origem=tiktok&x=//exemplo.com");
+    expect(tirarVoltaDepoisDoLogin()).toBeNull();
+  });
+
   it("recusa endereço de fora ou desconhecido", () => {
     for (const ruim of [
       "//exemplo.com",

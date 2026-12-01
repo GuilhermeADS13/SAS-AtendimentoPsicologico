@@ -20,7 +20,22 @@ const PERMITIDO = new RegExp(
     ")$",
 );
 
-export function guardarVoltaDepoisDoLogin(caminho: string): void {
+/**
+ * Tira o ?origem= do link das redes (ex.: /rede?origem=tiktok), que já foi guardado à
+ * parte ao abrir a página (lib/origem.ts); com ele o caminho não passava no PERMITIDO.
+ */
+function semOrigem(caminho: string): string {
+  const i = caminho.indexOf("?");
+  if (i < 0) return caminho;
+  const params = new URLSearchParams(caminho.slice(i + 1));
+  if (!params.has("origem")) return caminho;
+  params.delete("origem");
+  const resto = params.toString();
+  return caminho.slice(0, i) + (resto ? `?${resto}` : "");
+}
+
+export function guardarVoltaDepoisDoLogin(caminhoPedido: string): void {
+  const caminho = semOrigem(caminhoPedido);
   if (!PERMITIDO.test(caminho)) return;
   try {
     localStorage.setItem(CHAVE, JSON.stringify({ caminho, em: Date.now() }));
