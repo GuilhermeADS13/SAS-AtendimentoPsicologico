@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   aguardandoDesfecho,
+  avisaCancelamento,
   contaComoAReceber,
   jaComecou,
   pagamentoNaAgenda,
@@ -49,6 +50,12 @@ describe("consulta que passou sem desfecho (relatório de 07/12/2026)", () => {
     for (const status of ["completed", "no_show", "cancelled"]) {
       expect(aguardandoDesfecho(consulta({ status }), agora)).toBe(false);
     }
+  });
+
+  it("e-mail de cancelamento só para consulta que ainda não passou", () => {
+    expect(avisaCancelamento(consulta({ scheduledAt: em(2 * DIA) }), agora)).toBe(true);
+    expect(avisaCancelamento(consulta({ scheduledAt: em(-30 * 60_000) }), agora)).toBe(true); // em andamento
+    expect(avisaCancelamento(consulta({ scheduledAt: em(-10 * DIA) }), agora)).toBe(false); // registro do desfecho
   });
 
   it("confirmar presença só antes do horário", () => {

@@ -35,6 +35,16 @@ export function aguardandoDesfecho(c: Consulta, agora: Date = new Date()): boole
   return c.status === "scheduled" && salaEncerrada(c, agora);
 }
 
+/**
+ * Manda o e-mail "consulta cancelada" ao paciente? Só se a consulta ainda não
+ * passou. Marcar como "Cancelada" uma consulta que já passou é registro do que
+ * houve (o desfecho), não aviso: o paciente recebia "sua consulta de semanas
+ * atrás foi cancelada" (decisão de 07/12/2026).
+ */
+export function avisaCancelamento(c: Pick<Consulta, "scheduledAt" | "duration">, agora: Date = new Date()): boolean {
+  return !salaEncerrada({ status: "cancelled", ...c }, agora);
+}
+
 type ConsultaComValor = Consulta & { price: number | null; paid: boolean };
 
 /**

@@ -19,6 +19,7 @@ import { detalhesDoEmail, emailComMarca, esc, primeiroNome } from "./emailLayout
 import { avisoLigado, type TipoDeAviso } from "../shared/avisosPorEmail";
 import { formatarHora, instanteEmBrasilia, partesEmBrasilia } from "../shared/datas";
 import { hojeEmBrasilia, somarDias } from "../shared/lembretesDoDia";
+import { avisaCancelamento } from "../shared/situacaoDaConsulta";
 
 /**
  * Base dos links enviados por e-mail.
@@ -1131,6 +1132,8 @@ export async function sendCancellationAlerts() {
 
     const preferencias = new Map<number, unknown>();
     for (const record of cancelledAppointments) {
+      // Consulta que já passou e foi marcada "Cancelada" é desfecho, não aviso.
+      if (!avisaCancelamento(record.appointment)) continue;
       // Só o PACIENTE (2026-11-24, cota da Brevo): só a psicóloga cancela consulta (botão,
       // Luma ou Férias), então o e-mail para ela avisava o que ela mesma acabou de fazer.
       const pacienteQuer = await querAviso(db, record.patient.userId, "cancelamento", preferencias);
