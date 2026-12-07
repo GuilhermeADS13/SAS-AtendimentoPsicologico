@@ -3,6 +3,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { LumaOwlIcon } from "@/components/Logo";
+import { LumaAnimada } from "@/components/LumaAnimada";
 import { Loader2, Send, User, Sparkles, ThumbsUp, ThumbsDown, RotateCcw, CalendarClock, Check, ChevronRight, X } from "lucide-react";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
@@ -146,6 +147,9 @@ export type AIChatBoxProps = {
 
   /** Confirmação em andamento. */
   isConfirmingAction?: boolean;
+
+  /** Muda (soma 1) a cada ação confirmada: a Luma do cabeçalho comemora uma vez. */
+  lumaComemora?: number;
 };
 
 /**
@@ -193,8 +197,17 @@ export function AIChatBox({
   onConfirmAction,
   onDismissAction,
   isConfirmingAction = false,
+  lumaComemora = 0,
 }: AIChatBoxProps) {
   const [input, setInput] = useState("");
+  // O vídeo avisa quando a comemoração acaba; o prazo cobre o caso de ele não tocar.
+  const [comemorando, setComemorando] = useState(false);
+  useEffect(() => {
+    if (!lumaComemora) return;
+    setComemorando(true);
+    const prazo = setTimeout(() => setComemorando(false), 6000);
+    return () => clearTimeout(prazo);
+  }, [lumaComemora]);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputAreaRef = useRef<HTMLFormElement>(null);
@@ -364,7 +377,11 @@ export function AIChatBox({
     >
       <div className="flex min-w-0 items-center gap-3 border-b px-3 py-3 sm:px-4">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10" role="img" aria-label={lumaStatus === "attentive" ? "Luma pensando" : "Luma pronta"}>
-          <LumaOwlIcon className={"size-7"} />
+          <LumaAnimada
+            className="size-7"
+            estado={isLoading ? "pensando" : comemorando ? "comemorando" : "parada"}
+            onFimDaComemoracao={() => setComemorando(false)}
+          />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{agentName}</p>
@@ -384,7 +401,7 @@ export function AIChatBox({
           <div className="flex h-full flex-col overflow-y-auto p-4">
             <div className="flex flex-1 flex-col items-center justify-center-safe gap-6 text-muted-foreground">
               <div className="flex max-w-full shrink-0 flex-col items-center gap-3 text-center">
-                <LumaOwlIcon className="size-16 opacity-85" />
+                <LumaAnimada className="size-16 opacity-85" />
                 <p className="max-w-2xl break-words text-sm">{emptyStateMessage}</p>
               </div>
 
@@ -537,7 +554,7 @@ export function AIChatBox({
                   }
                 >
                   <div className="size-8 shrink-0 mt-1 rounded-full bg-primary/10 flex items-center justify-center">
-                    <LumaOwlIcon className="size-7" />
+                    <LumaAnimada className="size-7" estado="pensando" />
                   </div>
                   <div className="min-w-0 max-w-[88%] rounded-lg bg-muted px-3 py-2.5 sm:max-w-[80%] sm:px-4">
                     <div className="flex items-start gap-2 text-sm text-muted-foreground">

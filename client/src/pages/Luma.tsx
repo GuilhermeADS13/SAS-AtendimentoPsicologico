@@ -87,6 +87,8 @@ export default function Luma() {
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   // Sugestões de "e agora?" (em cartões) mostradas só depois de concluir uma ação.
   const [sugestoesPosAcao, setSugestoesPosAcao] = useState<{ label: string; hint?: string; icon?: ReactNode }[]>([]);
+  // Cada ação confirmada faz a Luma do chat comemorar uma vez (LumaAnimada).
+  const [comemoracoes, setComemoracoes] = useState(0);
   // Sugestão clicada no Dashboard (/luma?pergunta=...). A URL é limpa para um F5
   // não repetir a pergunta.
   const [perguntaInicial] = useState(() => {
@@ -347,6 +349,7 @@ export default function Luma() {
       // Depois de concluir, oferece o próximo passo em vez de deixar a conversa
       // parada num "pronto, agendei".
       setSugestoesPosAcao(proximosPassos(acao));
+      setComemoracoes(n => n + 1);
       toast.success("Alteração confirmada.");
     } catch (error) {
       setPendingAction(null);
@@ -471,6 +474,7 @@ export default function Luma() {
             onConfirmAction={handleConfirmAction}
             onDismissAction={handleDismissAction}
             isConfirmingAction={confirmActionMutation.isPending}
+            lumaComemora={comemoracoes}
             // Cabe na tela sem rolar a página: na clínica o seletor de paciente
             // ocupa ~90px a mais acima do chat. O piso de 420px evita um chat
             // espremido em tela baixa (aí a página rola, o que é melhor).
