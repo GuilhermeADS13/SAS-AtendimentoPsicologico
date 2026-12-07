@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { appointmentParticipants, appointments, patients, therapists } from "../drizzle/schema";
 import type { getDb } from "./db";
 import { psicologaLiberada } from "./assinaturas";
+import { salaEncerrada } from "../shared/situacaoDaConsulta";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type Usuario = { id: number; email?: string | null };
@@ -69,9 +70,6 @@ export type AcessoSala = {
   duration: number;
 };
 
-/** Folga depois do fim previsto: a sessão pode atrasar ou a conexão pode cair. */
-const HORAS_DE_FOLGA_NA_SALA = 2;
-
 /**
  * A sala ainda vale para este papel? O link não pode valer para sempre: consulta
  * cancelada não abre para ninguém, e o paciente perde o acesso depois do horário,
@@ -85,8 +83,8 @@ export function salaDisponivel(
 ): boolean {
   if (a.status === "cancelled") return false;
   if (role === "therapist") return true;
-  const fechaEm = a.scheduledAt.getTime() + (a.duration + HORAS_DE_FOLGA_NA_SALA * 60) * 60_000;
-  return agora.getTime() <= fechaEm;
+  // A mesma conta que tira a consulta de "Próximas" na tela (shared/situacaoDaConsulta).
+  return !salaEncerrada(a, agora);
 }
 
 /**

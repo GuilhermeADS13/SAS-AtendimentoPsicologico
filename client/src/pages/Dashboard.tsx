@@ -5,6 +5,7 @@ import {
   CalendarCheck2,
   CalendarClock,
   CalendarPlus,
+  CalendarX2,
   Check,
   ChevronRight,
   CircleDashed,
@@ -28,6 +29,7 @@ import { urlDaSala } from "@/lib/sala";
 import { cn } from "@/lib/utils";
 import { FUSO_BR, formatarHora } from "@shared/datas";
 import { formatarBRL } from "@shared/dinheiro";
+import { aguardandoDesfecho, resumoAReceber } from "@shared/situacaoDaConsulta";
 import { sugestoesDaVez } from "@shared/sugestoesLuma";
 
 // ── Datas no fuso de Brasília ──────────────────────────────────────────────
@@ -127,13 +129,16 @@ export default function Dashboard() {
       (c) => c.status === "completed" && chaveDoMes(c.inicio) === mesChave,
     ).length;
 
-    const naoPagas = comHorario.filter((c) => c.status === "completed" && !c.paid && c.price != null);
-    const aReceberCentavos = naoPagas.reduce((soma, c) => soma + (c.price ?? 0), 0);
+    // Mesma regra do Financeiro ("Quem ainda não pagou") e do relatório: antes o
+    // Início só contava as "Realizadas" e dizia R$ 0,00 enquanto o Financeiro
+    // somava as que passaram sem desfecho (07/12/2026).
+    const aReceber = resumoAReceber(consultas, agora);
+    const semDesfecho = consultas.filter((c) => aguardandoDesfecho(c, agora)).length;
 
     const ativos = pacientes.filter((p) => p.status === "active").length;
     const aguardando = pacientes.filter((p) => p.status === "pending").length;
 
-    return { deHoje, aConfirmarHoje, proximas, atendidasNoMes, naoPagas, aReceberCentavos, ativos, aguardando };
+    return { deHoje, aConfirmarHoje, proximas, atendidasNoMes, aReceber, semDesfecho, ativos, aguardando };
   }, [pacientes, consultas, agora]);
 
   const resumoDoDia = (() => {
@@ -162,6 +167,13 @@ export default function Dashboard() {
       texto: `${plural(painel.aConfirmarHoje, "consulta de hoje", "consultas de hoje")} sem confirmação do paciente`,
       destino: "/appointments",
       icone: CalendarClock,
+    });
+  }
+  if (painel.semDesfecho > 0) {
+    pendencias.push({
+      texto: `${plural(painel.semDesfecho, "consulta passou", "consultas passaram")} sem desfecho: marque se foi realizada, falta ou cancelada`,
+      destino: "/appointments?situacao=semDesfecho",
+      icone: CalendarX2,
     });
   }
   if (naoLidas > 0) {
@@ -243,11 +255,13 @@ export default function Dashboard() {
           <Indicador
             icone={Wallet}
             rotulo="A receber"
-            valor={formatarBRL(painel.aReceberCentavos)}
+            valor={formatarBRL(painel.aReceber.totalCentavos)}
             carregando={carregando}
             detalhe={
-              painel.naoPagas.length > 0
-                ? `De ${plural(painel.naoPagas.length, "consulta realizada", "consultas realizadas")}`
+              painel.aReceber.consultas > 0
+                ? `De ${plural(painel.aReceber.consultas, "consulta que já passou", "consultas que já passaram")}${
+                    painel.aReceber.semDesfecho > 0 ? ` (${painel.aReceber.semDesfecho} sem desfecho)` : ""
+                  }`
                 : "Nada pendente"
             }
             onClick={() => setLocation("/financeiro")}

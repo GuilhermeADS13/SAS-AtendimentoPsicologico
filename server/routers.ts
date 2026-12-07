@@ -44,6 +44,7 @@ import {
 import { diaDeVencimentoValido, ehCortesia, novoPagoAte, situacaoDaAssinatura } from "../shared/assinatura";
 import { TIPOS_DE_CHAVE_PIX, lerPixCopiaECola, montarPixEstatico, normalizarChavePix } from "../shared/pix";
 import { pagamentoDaConsulta } from "../shared/pagamentoDaConsulta";
+import { MENSAGEM_PAGA_SEM_VALOR, jaComecou, podeMarcarComoPaga } from "../shared/situacaoDaConsulta";
 import { IDS_DA_TABELA, ehPlanoDaTabela, planoEfetivo, planoPara, planoPorId, valorDoPlano } from "../shared/precos";
 import { PASSWORD_MAX_LENGTH, validatePassword } from "../shared/passwordPolicy";
 import { CRP_REGEX } from "../shared/crp";
@@ -1805,6 +1806,10 @@ export const appRouter = router({
         if (appt[0].status !== "scheduled") {
           throw new Error("Só dá para confirmar uma consulta agendada.");
         }
+        // Consulta que já passou continuava "Agendada" e aceitava confirmação (07/12/2026).
+        if (jaComecou(appt[0])) {
+          throw new Error("O horário desta consulta já passou; não dá mais para confirmar presença.");
+        }
 
         // Já confirmada: não faz nada (nem duplica a notificação).
         if (appt[0].confirmedAt) return { success: true, alreadyConfirmed: true as const };
@@ -3272,6 +3277,22 @@ export const appRouter = router({
           .where(eq(therapists.userId, ctx.user.id))
           .limit(1);
         if (!therapist.length) throw new Error("Therapist not found");
+
+        // "Pago" sem valor não soma nada e confundia a Agenda (cancelada "Sem preço"
+        // marcada como "Pago", 07/12/2026). Voltar para pendente continua livre.
+        if (input.paid === true) {
+          let preco = input.price;
+          if (preco === undefined) {
+            const [atual] = await db
+              .select({ price: appointments.price })
+              .from(appointments)
+              .where(and(eq(appointments.id, input.id), eq(appointments.therapistId, therapist[0].id)))
+              .limit(1);
+            if (!atual) throw new Error("Appointment not found");
+            preco = atual.price;
+          }
+          if (!podeMarcarComoPaga(preco)) throw new Error(MENSAGEM_PAGA_SEM_VALOR);
+        }
 
         const set: Partial<typeof appointments.$inferInsert> = {};
         if (input.paid !== undefined) {

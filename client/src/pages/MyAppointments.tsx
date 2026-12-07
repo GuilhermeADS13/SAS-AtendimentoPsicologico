@@ -48,6 +48,7 @@ import AddToCalendar from "@/components/AddToCalendar";
 import { PagamentoDaConsulta } from "@/components/PagamentoDaConsulta";
 import { AvatarDaPessoa } from "@/components/AvatarDaPessoa";
 import { getAvatarSignedUrl } from "@/lib/supabase";
+import { aguardandoDesfecho, jaComecou, salaEncerrada } from "@shared/situacaoDaConsulta";
 
 const STATUS_LABEL: Record<string, string> = {
   scheduled: "Agendada",
@@ -110,6 +111,7 @@ export default function MyAppointments() {
       a.therapistName ?? "",
       a.therapistCrp ?? "",
       STATUS_LABEL[a.status] ?? a.status,
+      aguardandoDesfecho(a) ? "Aguardando a psicóloga registrar" : "",
       formatarDataHora(data),
       formatarMesAno(data),
     ]
@@ -118,8 +120,14 @@ export default function MyAppointments() {
     return texto.includes(termo);
   });
 
-  const proximas = filtradas.filter((a) => a.status === "scheduled");
-  const anteriores = filtradas.filter((a) => a.status !== "scheduled");
+  // "Próximas" = agendada com a sala ainda aberta. A que passou e a psicóloga não
+  // registrou desfecho ia para "Próximas" com Confirmar/Entrar ativos (07/12/2026);
+  // agora vai para "Anteriores", sem botões (a sala já não abre para o paciente).
+  const agora = new Date();
+  const proximas = filtradas.filter((a) => a.status === "scheduled" && !salaEncerrada(a, agora));
+  const anteriores = filtradas.filter((a) => !(a.status === "scheduled" && !salaEncerrada(a, agora)));
+  const situacaoNaLista = (a: (typeof appointments)[number]) =>
+    aguardandoDesfecho(a, agora) ? "Aguardando a psicóloga registrar" : (STATUS_LABEL[a.status] ?? a.status);
 
   return (
     <DashboardLayout>
@@ -293,7 +301,7 @@ export default function MyAppointments() {
                       </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        {!a.confirmedAt && !a.participante && (
+                        {!a.confirmedAt && !a.participante && !jaComecou(a, agora) && (
                           <Button
                             variant="outline"
                             onClick={() => confirmar.mutate({ appointmentId: a.id })}
@@ -316,7 +324,9 @@ export default function MyAppointments() {
                           Entrar na sala
                         </Button>
                         {/* Manda a consulta para o calendário da pessoa, que passa a
-                            lembrá-la sozinho — além do nosso e-mail. */}
+                            lembrá-la sozinho — além do nosso e-mail. Depois que
+                            começou, não há o que lembrar. */}
+                        {!jaComecou(a, agora) && (
                         <AddToCalendar
                           evento={{
                             titulo: "Consulta — VozInterior",
@@ -329,6 +339,7 @@ export default function MyAppointments() {
                             uid: `apt${a.id}@vozinterior`,
                           }}
                         />
+                        )}
                       </div>
                       {a.pagamento && (
                         <PagamentoDaConsulta appointmentId={a.id} pagamento={a.pagamento} pixDaPsicologa={pix?.codigo ?? null} />
@@ -356,9 +367,7 @@ export default function MyAppointments() {
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs text-muted-foreground">
-                        {STATUS_LABEL[a.status] ?? a.status}
-                      </span>
+                      <span className="text-xs text-muted-foreground">{situacaoNaLista(a)}</span>
                       {a.pagamento && (
                         <PagamentoDaConsulta appointmentId={a.id} pagamento={a.pagamento} pixDaPsicologa={pix?.codigo ?? null} />
                       )}

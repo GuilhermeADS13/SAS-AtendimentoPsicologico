@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { appointments, patients } from "../drizzle/schema";
 import { formatarBRL } from "../shared/dinheiro";
+import { contaComoAReceber } from "../shared/situacaoDaConsulta";
 import { avaliarSumico } from "./ai/clinical-tools";
 import type { getDb } from "./db";
 
@@ -52,9 +53,10 @@ export function montarRelatorioDeGestao(
   const inicio = fim - dias * DIA;
 
   // Quem está devendo olha TODO o histórico: dívida de dois meses atrás ainda importa.
+  // Mesma regra do Início e do Financeiro (shared/situacaoDaConsulta).
   const devendo = new Map<number, number>();
   for (const c of consultas) {
-    if (c.scheduledAt.getTime() < fim && aconteceu(c) && !c.paid && (c.price ?? 0) > 0) {
+    if (contaComoAReceber(c, agora)) {
       devendo.set(c.patientId, (devendo.get(c.patientId) ?? 0) + (c.price ?? 0));
     }
   }

@@ -46,18 +46,41 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Plus, Calendar, Clock, CheckCircle, XCircle, Copy, ExternalLink, CreditCard, Table as TableIcon, CalendarDays, Filter, Loader2, Pencil, RotateCcw, Search, ChevronLeft, ChevronRight, Hourglass } from "lucide-react";
+import { Plus, Calendar, Clock, CheckCircle, XCircle, Copy, ExternalLink, CreditCard, Table as TableIcon, CalendarDays, Filter, Loader2, Pencil, RotateCcw, Search, ChevronLeft, ChevronRight, Hourglass, UserX } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { CalendarioAgenda } from "@/components/CalendarioAgenda";
 import AddToCalendar from "@/components/AddToCalendar";
 import { AvatarDaPessoa } from "@/components/AvatarDaPessoa";
 import { MAX_PARTICIPANTES_EXTRAS } from "@shared/chamadaEmGrupo";
+import { aguardandoDesfecho, jaComecou, pagamentoNaAgenda, type PagamentoNaAgenda } from "@shared/situacaoDaConsulta";
 import { reaisParaCentavos, centavosParaInput, formatarBRL } from "@shared/dinheiro";
 import { AvisoDeValorAlto, useConferirValor } from "@/components/ConferirValor";
 import { PedidosParaConhecer } from "@/components/PedidosParaConhecer";
 
 type Status = "scheduled" | "completed" | "cancelled" | "no_show";
+type FiltroSituacao = "todas" | "scheduled" | "aConfirmar" | "semDesfecho" | "completed" | "cancelled";
+
+/** O título da lista acompanha o filtro (antes era sempre "Consultas Agendadas"). */
+const TITULO_DA_LISTA: Record<FiltroSituacao, string> = {
+  todas: "Consultas",
+  scheduled: "Consultas agendadas",
+  aConfirmar: "Consultas a confirmar",
+  semDesfecho: "Consultas aguardando desfecho",
+  completed: "Consultas realizadas",
+  cancelled: "Consultas canceladas",
+};
+
+/**
+ * Selo de pagamento. Cancelada ou falta sem pagamento não é "pendente" (não entra
+ * no a receber); sem valor não tem o que marcar (shared/situacaoDaConsulta).
+ */
+const SELO_DE_PAGAMENTO: Record<Exclude<PagamentoNaAgenda, "sem_valor">, { rotulo: string; acao: string; cor: string }> = {
+  pago: { rotulo: "Pago", acao: "alterar", cor: "bg-green-100 text-green-800 hover:bg-green-200" },
+  pendente: { rotulo: "Pagamento pendente", acao: "alterar", cor: "bg-yellow-100 text-yellow-800 hover:bg-yellow-200" },
+  nao_cobrada: { rotulo: "Não cobrada", acao: "registrar pagamento", cor: "bg-muted text-muted-foreground hover:bg-muted/70" },
+  pago_sem_valor: { rotulo: "Pago sem valor", acao: "desfazer", cor: "bg-amber-100 text-amber-900 hover:bg-amber-200" },
+};
 
 const PERIODOS: { valor: Periodo | "todas"; rotulo: string }[] = [
   { valor: "semana", rotulo: "Semana" },
@@ -123,7 +146,11 @@ export default function Appointments() {
   const [filtroPagamento, setFiltroPagamento] = useState<"todos" | "pendentes" | "pagos">("todos");
   // "aConfirmar" não é um status do banco: é uma consulta agendada cujo paciente
   // ainda não confirmou presença — que é o que a profissional quer cobrar.
-  const [filtroSituacao, setFiltroSituacao] = useState<"todas" | "scheduled" | "aConfirmar" | "completed" | "cancelled">("todas");
+  // "semDesfecho" também não: agendada cujo horário já passou sem ninguém marcar o
+  // que houve. O Início e o Financeiro abrem a Agenda já nela (?situacao=semDesfecho).
+  const [filtroSituacao, setFiltroSituacao] = useState<FiltroSituacao>(() =>
+    new URLSearchParams(search).get("situacao") === "semDesfecho" ? "semDesfecho" : "todas",
+  );
   const [filtroData, setFiltroData] = useState("");
   const [busca, setBusca] = useState("");
   // Período mostrado na tabela (setas ‹ ›, como no Financeiro). Abre em
@@ -221,6 +248,10 @@ export default function Appointments() {
       // Não abre sozinho de propósito: o navegador bloquearia a janela fora de
       // um clique, e a psicóloga precisa ler a mensagem antes de enviar.
       const appt = appointments.find((a) => a.id === vars.id);
+      if (appt && semDesfecho(appt)) {
+        toast.success("Consulta marcada como cancelada");
+        return;
+      }
       const href = appt ? whatsappHref(appt, "cancelamento") : null;
       // Alguém da lista de espera quer o horário: a janela "Horário livre" abre e
       // traz o aviso ao paciente cancelado no topo, em vez do toast. Uma janela
@@ -382,17 +413,28 @@ export default function Appointments() {
     return melhor?.id ?? null;
   })();
 
+  // Consulta que passou e segue "scheduled" ganha selo e ações próprias: nada de
+  // sala, WhatsApp ou calendário; a psicóloga registra o desfecho (07/12/2026).
+  const agoraDaLista = new Date();
+  const semDesfecho = (a: (typeof appointments)[number]) => aguardandoDesfecho(a, agoraDaLista);
+
   const buscaNome = busca.trim().toLowerCase();
   const filteredAppointments = appointments
     .filter((appointment) => {
       const pagamentoOk =
-        filtroPagamento === "todos" || (filtroPagamento === "pagos" ? appointment.paid : !appointment.paid);
+        filtroPagamento === "todos" ||
+        (filtroPagamento === "pagos" ? appointment.paid : pagamentoNaAgenda(appointment) === "pendente");
 
+      const passou = semDesfecho(appointment);
       const situacaoOk =
         filtroSituacao === "todas" ||
         (filtroSituacao === "aConfirmar"
-          ? appointment.status === "scheduled" && !appointment.confirmedAt
-          : appointment.status === filtroSituacao);
+          ? appointment.status === "scheduled" && !appointment.confirmedAt && !jaComecou(appointment, agoraDaLista)
+          : filtroSituacao === "semDesfecho"
+            ? passou
+            : filtroSituacao === "scheduled"
+              ? appointment.status === "scheduled" && !passou
+              : appointment.status === filtroSituacao);
 
       const dataOk = !filtroData || diaDaConsulta(appointment.scheduledAt) === filtroData;
 
@@ -432,6 +474,11 @@ export default function Appointments() {
         return "bg-gray-100 text-gray-800";
     }
   };
+
+  const seloDaSituacao = (a: (typeof appointments)[number]) =>
+    semDesfecho(a)
+      ? { rotulo: "Aguardando desfecho", cor: "bg-amber-100 text-amber-900" }
+      : { rotulo: getStatusLabel(a.status as Status), cor: getStatusColor(a.status as Status) };
 
   const getStatusLabel = (status: Status) => {
     switch (status) {
@@ -670,7 +717,9 @@ export default function Appointments() {
         </div>
 
         {/* Período: Semana / Mês / Todas, com setas para andar (inclusive para a
-            frente, nas consultas futuras). Vale para a tabela. */}
+            frente, nas consultas futuras). Vale só para a tabela: o calendário tem o
+            próprio Semana/Mês, e os dois juntos confundiam (07/12/2026). */}
+        {vista === "tabela" && (
         <div className="flex flex-wrap items-center gap-3">
           <div className="inline-flex rounded-xl border border-border bg-card p-1" role="group" aria-label="Período">
             {PERIODOS.map((p) => (
@@ -722,12 +771,13 @@ export default function Appointments() {
             </div>
           )}
         </div>
+        )}
         </div>
 
         {/* Consultas: tabela ou calendário — os mesmos dados, duas visões. */}
         <Card>
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
-            <CardTitle>Consultas Agendadas</CardTitle>
+            <CardTitle>{TITULO_DA_LISTA[filtroSituacao]}</CardTitle>
             <div className="inline-flex rounded-lg border border-border p-0.5">
               <button
                 onClick={() => setVista("tabela")}
@@ -795,6 +845,7 @@ export default function Appointments() {
                       <SelectItem value="todas">Todas as situações</SelectItem>
                       <SelectItem value="scheduled">Agendadas</SelectItem>
                       <SelectItem value="aConfirmar">A confirmar</SelectItem>
+                      <SelectItem value="semDesfecho">Aguardando desfecho</SelectItem>
                       <SelectItem value="completed">Realizadas</SelectItem>
                       <SelectItem value="cancelled">Canceladas</SelectItem>
                     </SelectContent>
@@ -890,8 +941,8 @@ export default function Appointments() {
                               Próxima
                             </span>
                           )}
-                          <span className={`rounded-full px-2 py-1 text-xs font-semibold ${getStatusColor(status)}`}>
-                            {getStatusLabel(status)}
+                          <span className={`rounded-full px-2 py-1 text-xs font-semibold ${seloDaSituacao(appointment).cor}`}>
+                            {seloDaSituacao(appointment).rotulo}
                           </span>
                         </div>
                       </div>
@@ -923,16 +974,23 @@ export default function Appointments() {
                             ) : null}
                           </div>
                         </div>
-                        <button
-                          onClick={() => togglePayment(appointment)}
-                          disabled={paymentUpdatingId !== null}
-                          title="Clique para alternar entre pago e pendente"
-                          aria-label={`Pagamento ${appointment.paid ? "pago" : "pendente"}. Clique para alternar.`}
-                          className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${appointment.paid ? "bg-green-100 text-green-800 hover:bg-green-200" : "bg-yellow-100 text-yellow-800 hover:bg-yellow-200"}`}
-                        >
-                          {paymentUpdatingId === appointment.id ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : appointment.paid ? <CheckCircle className="h-3 w-3" aria-hidden="true" /> : <Clock className="h-3 w-3" aria-hidden="true" />}
-                          {appointment.paid ? "Pago" : "Pagamento pendente"} · alterar
-                        </button>
+                        {(() => {
+                          const estado = pagamentoNaAgenda(appointment);
+                          if (estado === "sem_valor") return null;
+                          const selo = SELO_DE_PAGAMENTO[estado];
+                          return (
+                            <button
+                              onClick={() => togglePayment(appointment)}
+                              disabled={paymentUpdatingId !== null}
+                              title={`Clique para ${selo.acao}`}
+                              aria-label={`Pagamento: ${selo.rotulo}. Clique para ${selo.acao}.`}
+                              className={`inline-flex min-h-9 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${selo.cor}`}
+                            >
+                              {paymentUpdatingId === appointment.id ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : appointment.paid ? <CheckCircle className="h-3 w-3" aria-hidden="true" /> : <Clock className="h-3 w-3" aria-hidden="true" />}
+                              {selo.rotulo} · {selo.acao}
+                            </button>
+                          );
+                        })()}
                       </div>
                       {appointment.paymentUpdatedByName ? (
                         <p className="text-xs text-muted-foreground">Alterado por {appointment.paymentUpdatedByName}</p>
@@ -941,7 +999,23 @@ export default function Appointments() {
                           para entrar: TODAS as ações (inclusive "Copiar sala") valem só
                           enquanto ela está agendada. */}
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {status === "scheduled" ? (
+                        {status === "scheduled" && semDesfecho(appointment) ? (
+                          <>
+                            <p className="text-xs text-muted-foreground sm:col-span-2">O horário já passou. Registre o que aconteceu:</p>
+                            <Button variant="outline" size="sm" onClick={() => setConfirmarRealizada(appointment)} className="h-10 justify-center gap-1.5 border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-400" title="Marcar consulta como realizada">
+                              <CheckCircle className="h-4 w-4" /> Realizada
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => updateStatus.mutate({ id: appointment.id, status: "no_show" })} className="h-10 justify-center gap-1.5" title="O paciente não compareceu">
+                              <UserX className="h-4 w-4" /> Não compareceu
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => startEdit(appointment)} className="h-10 justify-center gap-1.5" title="Remarcar ou corrigir data, hora, duração ou valor">
+                              <Pencil className="h-4 w-4" /> Remarcar ou corrigir
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => updateStatus.mutate({ id: appointment.id, status: "cancelled" })} className="h-10 justify-center gap-1.5 border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400" title="Marcar como cancelada">
+                              <XCircle className="h-4 w-4" /> Cancelada
+                            </Button>
+                          </>
+                        ) : status === "scheduled" ? (
                           <>
                             <Button variant="outline" size="sm" onClick={() => copyToClipboard(roomUrl)} className="h-10 justify-center gap-1.5" title="Copiar link da sala">
                               <Copy className="h-4 w-4" /> Copiar sala
@@ -973,9 +1047,9 @@ export default function Appointments() {
                               <XCircle className="h-4 w-4" /> Cancelar
                             </Button>
                           </>
-                        ) : status === "completed" ? (
+                        ) : status === "completed" || status === "no_show" ? (
                           <Button variant="outline" size="sm" onClick={() => updateStatus.mutate({ id: appointment.id, status: "scheduled" })} className="h-10 justify-center gap-1.5" title="Desfazer: volta a consulta para 'Agendada'">
-                            <RotateCcw className="h-4 w-4" /> Desfazer consulta realizada
+                            <RotateCcw className="h-4 w-4" /> {status === "completed" ? "Desfazer consulta realizada" : "Desfazer falta"}
                           </Button>
                         ) : <span className="text-xs text-muted-foreground">Sem ações</span>}
                       </div>
@@ -1064,9 +1138,9 @@ export default function Appointments() {
                           <TableCell>{appointment.duration} min</TableCell>
                           <TableCell>
                             <span
-                              className={`px-2 py-1 rounded-full text-xs font-semibold ${getStatusColor(status)}`}
+                              className={`px-2 py-1 rounded-full text-xs font-semibold ${seloDaSituacao(appointment).cor}`}
                             >
-                              {getStatusLabel(status)}
+                              {seloDaSituacao(appointment).rotulo}
                             </span>
                             {appointment.confirmedAt ? (
                               <span className="block text-[10px] text-green-700 dark:text-green-400 mt-1">
@@ -1079,28 +1153,31 @@ export default function Appointments() {
                               <span className="text-sm text-foreground">
                                 {formatarBRL(appointment.price, "Sem preço")}
                               </span>
-                              {/* Clicável: alterna pago/pendente na hora. */}
-                              <button
-                                onClick={() => togglePayment(appointment)}
-                                disabled={paymentUpdatingId !== null}
-                                title="Clique para alternar entre pago e pendente"
-                                aria-label={`Pagamento ${appointment.paid ? "pago" : "pendente"}. Clique para alternar.`}
-                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition-colors ${
-                                  appointment.paid
-                                    ? "bg-green-100 text-green-800 hover:bg-green-200"
-                                    : "bg-yellow-100 text-yellow-800 hover:bg-yellow-200"
-                                }`}
-                              >
-                                {paymentUpdatingId === appointment.id ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                                ) : appointment.paid ? (
-                                  <CheckCircle className="h-3 w-3" aria-hidden="true" />
-                                ) : (
-                                  <Clock className="h-3 w-3" aria-hidden="true" />
-                                )}
-                                <span>{appointment.paid ? "Pago" : "Pagamento pendente"}</span>
-                                <span className="text-[10px] font-medium underline underline-offset-2 opacity-80">alterar</span>
-                                </button>
+                              {/* Clicável: alterna pago/pendente na hora. Sem valor, não há o que marcar. */}
+                              {(() => {
+                                const estado = pagamentoNaAgenda(appointment);
+                                if (estado === "sem_valor") return null;
+                                const selo = SELO_DE_PAGAMENTO[estado];
+                                return (
+                                  <button
+                                    onClick={() => togglePayment(appointment)}
+                                    disabled={paymentUpdatingId !== null}
+                                    title={`Clique para ${selo.acao}`}
+                                    aria-label={`Pagamento: ${selo.rotulo}. Clique para ${selo.acao}.`}
+                                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition-colors ${selo.cor}`}
+                                  >
+                                    {paymentUpdatingId === appointment.id ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                                    ) : appointment.paid ? (
+                                      <CheckCircle className="h-3 w-3" aria-hidden="true" />
+                                    ) : (
+                                      <Clock className="h-3 w-3" aria-hidden="true" />
+                                    )}
+                                    <span>{selo.rotulo}</span>
+                                    <span className="text-[10px] font-medium underline underline-offset-2 opacity-80">{selo.acao}</span>
+                                  </button>
+                                );
+                              })()}
                               {appointment.paidAt ? (
                                 <span className="text-[10px] text-muted-foreground" title="Data em que o pagamento foi registrado">
                                   Pago em {formatarData(appointment.paidAt)}
@@ -1121,7 +1198,7 @@ export default function Appointments() {
                             <div className="flex items-center gap-1">
                               {/* Só faz sentido copiar a sala de uma consulta ainda agendada:
                                   cancelada ou já realizada, a sala não serve para nada. */}
-                              {status === "scheduled" && (
+                              {status === "scheduled" && !semDesfecho(appointment) && (
                                 <Button
                                   variant="outline"
                                   size="sm"
@@ -1134,7 +1211,7 @@ export default function Appointments() {
                                   <span>Copiar sala</span>
                                 </Button>
                               )}
-                              {status === "scheduled" &&
+                              {status === "scheduled" && !semDesfecho(appointment) &&
                                 (() => {
                                   const href = whatsappHref(appointment);
                                   return (
@@ -1166,7 +1243,51 @@ export default function Appointments() {
                           </TableCell>
                           <TableCell className="align-top">
                             <div className="grid w-[220px] grid-cols-1 gap-2">
-                              {status === "scheduled" ? (
+                              {status === "scheduled" && semDesfecho(appointment) ? (
+                                <>
+                                  <span className="text-xs text-muted-foreground">O horário já passou. Registre o que aconteceu:</span>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setConfirmarRealizada(appointment)}
+                                    className="h-auto min-h-8 w-full justify-start gap-1.5 whitespace-normal text-left text-green-700 hover:bg-green-100 hover:text-green-800"
+                                    title="Marcar consulta como realizada"
+                                  >
+                                    <CheckCircle className="h-4 w-4" />
+                                    <span>Realizada</span>
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => updateStatus.mutate({ id: appointment.id, status: "no_show" })}
+                                    className="h-auto min-h-8 w-full justify-start gap-1.5 whitespace-normal text-left"
+                                    title="O paciente não compareceu"
+                                  >
+                                    <UserX className="h-4 w-4" />
+                                    <span>Não compareceu</span>
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => startEdit(appointment)}
+                                    className="h-auto min-h-8 w-full justify-start gap-1.5 whitespace-normal text-left"
+                                    title="Remarcar ou corrigir data, hora, duração ou valor"
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                    <span>Remarcar ou corrigir</span>
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => updateStatus.mutate({ id: appointment.id, status: "cancelled" })}
+                                    className="h-auto min-h-8 w-full justify-start gap-1.5 whitespace-normal text-left text-red-700 hover:bg-red-100 hover:text-red-800"
+                                    title="Marcar como cancelada"
+                                  >
+                                    <XCircle className="h-4 w-4" />
+                                    <span>Cancelada</span>
+                                  </Button>
+                                </>
+                              ) : status === "scheduled" ? (
                                 <>
                                   <Button
                                     variant="outline"
@@ -1213,17 +1334,16 @@ export default function Appointments() {
                                     <span>Cancelar</span>
                                   </Button>
                                 </>
-                              ) : status === "completed" ? (
+                              ) : status === "completed" || status === "no_show" ? (
                                 <Button
                                   variant="outline"
                                   size="sm"
                                   onClick={() => updateStatus.mutate({ id: appointment.id, status: "scheduled" })}
                                   className="h-auto min-h-8 w-full justify-start gap-1.5 whitespace-normal text-left"
                                   title="Desfazer: volta a consulta para 'Agendada'"
-                                  aria-label="Desfazer consulta realizada"
                                 >
                                   <RotateCcw className="h-4 w-4" />
-                                  <span>Desfazer consulta realizada</span>
+                                  <span>{status === "completed" ? "Desfazer consulta realizada" : "Desfazer falta"}</span>
                                 </Button>
                               ) : (
                                 <span className="text-xs text-muted-foreground">Sem ações</span>

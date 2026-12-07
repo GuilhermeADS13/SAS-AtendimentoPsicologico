@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { formatarBRL } from "@shared/dinheiro";
+import { aguardandoDesfecho, contaComoAReceber } from "@shared/situacaoDaConsulta";
 import { DollarSign, Clock, TrendingUp, CheckCircle2, Users, CalendarDays, ChevronLeft, ChevronRight, QrCode } from "lucide-react";
 import { AvatarDaPessoa } from "@/components/AvatarDaPessoa";
 import { CobrarPorPix } from "@/components/CobrarPorPix";
@@ -68,11 +69,15 @@ export default function Financeiro() {
   const consultasPeriodo = noPeriodo.filter(ativa).length;
 
   // "Quem não pagou" olha TODO o histórico, não só o período: uma dívida de dois
-  // meses atrás ainda importa.
+  // meses atrás ainda importa. Consulta futura não é dívida. Mesma regra do Início
+  // e do relatório (shared/situacaoDaConsulta).
+  const agora = new Date();
   const pendentes = appointments
-    .filter((a) => !a.paid && ativa(a) && (a.price ?? 0) > 0)
+    .filter((a) => contaComoAReceber(a, agora))
     .sort((a, b) => +new Date(a.scheduledAt) - +new Date(b.scheduledAt)); // mais antigas primeiro
   const totalPendente = pendentes.reduce((soma, a) => soma + (a.price ?? 0), 0);
+  // Passaram e seguem "Agendada": entram no total, mas a tela diz quais são.
+  const semDesfecho = pendentes.filter((a) => aguardandoDesfecho(a, agora)).length;
 
   // Agrupado por PACIENTE: "quem não pagou" é pergunta sobre pessoas, não sobre
   // consultas soltas. Um card por paciente, com o total que deve e desde quando.
@@ -226,7 +231,9 @@ export default function Financeiro() {
         <div className="grid gap-4 sm:grid-cols-3" data-tour="financeiro">
           {[
             { icone: DollarSign, rotulo: "Recebido", valor: recebido, nota: label, destaque: true },
-            { icone: Clock, rotulo: "A receber", valor: aReceber, nota: "no período", destaque: false },
+            // Inclui as que ainda vão acontecer no período; o "A receber" do Início e "Quem
+            // ainda não pagou" contam só as que já passaram. O recorte fica escrito.
+            { icone: Clock, rotulo: "A receber", valor: aReceber, nota: "no período, inclui as futuras", destaque: false },
             {
               icone: TrendingUp,
               rotulo: "Previsto",
@@ -318,6 +325,24 @@ export default function Financeiro() {
             )}
           </div>
 
+          {semDesfecho > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {semDesfecho === 1
+                ? "1 destas consultas já passou e continua como Agendada: "
+                : `${semDesfecho} destas consultas já passaram e continuam como Agendada: `}
+              entram no total porque o horário passou. Se não aconteceram, marque Não compareceu ou
+              Cancelada em{" "}
+              <button
+                type="button"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+                onClick={() => setLocation("/appointments?situacao=semDesfecho")}
+              >
+                Agendamentos
+              </button>
+              .
+            </p>
+          )}
+
           {grupos.length === 0 ? (
             <Card>
               <CardContent className="flex items-center gap-3 text-muted-foreground">
@@ -341,6 +366,10 @@ export default function Financeiro() {
                           <p className="text-sm text-muted-foreground">
                             {n} consulta{n === 1 ? "" : "s"} pendente{n === 1 ? "" : "s"}
                             {n === 1 ? ` (${desde})` : ` · desde ${desde}`}
+                            {(() => {
+                              const k = g.consultas.filter((a) => aguardandoDesfecho(a, agora)).length;
+                              return k > 0 ? ` · ${k} sem desfecho` : "";
+                            })()}
                           </p>
                         </div>
                         <span className="ml-auto shrink-0 border-l pl-3 text-lg font-bold sm:pl-5 tabular-nums text-amber-700 dark:text-amber-400">

@@ -121,7 +121,8 @@ export function CalendarioAgenda({
           <Button variant="outline" size="icon" onClick={() => navegar(1)} aria-label="Próximo">
             <ChevronRight className="w-4 h-4" />
           </Button>
-          <span className="ml-2 text-sm font-medium text-foreground capitalize">{label}</span>
+          {/* Só a primeira letra: `capitalize` fazia "06 De Dez." e "Dezembro De 2026". */}
+          <span className="ml-2 text-sm font-medium text-foreground first-letter:uppercase">{label}</span>
         </div>
         <div className="inline-flex rounded-lg border border-border p-0.5">
           <button onClick={() => setModo("semana")} className={abaBtn(modo === "semana")}>
