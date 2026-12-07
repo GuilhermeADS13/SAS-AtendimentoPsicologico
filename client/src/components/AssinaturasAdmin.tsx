@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { formatarData } from "@shared/datas";
 import { formatarReais, type Ciclo } from "@shared/precos";
+import { contagemDasAssinaturas } from "@shared/assinatura";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -54,16 +55,22 @@ export function AssinaturasAdmin() {
 
   const pagantes = linhas.filter((l) => !l.isento);
   const isentas = linhas.filter((l) => l.isento);
+  const contagem = contagemDasAssinaturas(linhas);
   if (!linhas.length) return null;
 
   return (
     <div className="space-y-3">
-      <h2 className="text-lg font-semibold text-foreground">Assinaturas ({pagantes.length})</h2>
-      {isentas.length > 0 && (
-        <p className="text-sm text-muted-foreground">
-          Não pagam: {isentas.map((l) => l.nome || l.email).join(", ")}.
-        </p>
-      )}
+      <h2 className="text-lg font-semibold text-foreground">Assinaturas ({contagem.total})</h2>
+      <p className="text-sm text-muted-foreground">
+        {contagem.pagantes} {contagem.pagantes === 1 ? "paga" : "pagam"}
+        {contagem.isentas > 0 && (
+          <>
+            {" "}· {contagem.isentas} {contagem.isentas === 1 ? "isenta, não paga" : "isentas, não pagam"}:{" "}
+            {isentas.map((l) => l.nome || l.email).join(", ")}
+          </>
+        )}
+        .
+      </p>
       {pagantes.map((l) => {
         const s = l.situacao;
         const situacao =

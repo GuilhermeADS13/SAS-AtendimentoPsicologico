@@ -9,7 +9,9 @@ import {
   novoPagoAte,
   normalizarDocumento,
   precisaAvisarVencimento,
+  secoesDaAssinatura,
   situacaoDaAssinatura,
+  contagemDasAssinaturas,
 } from "../shared/assinatura";
 import { valorDoPlano } from "../shared/precos";
 import { inicioDoDiaEmBrasilia } from "./assinaturas";
@@ -125,6 +127,20 @@ describe("Pix e valores", () => {
   });
 });
 
+describe("o que a aba Assinatura mostra", () => {
+  it("conta isenta (admin) não vê cobrança nem troca de plano", () => {
+    expect(secoesDaAssinatura({ isento: true, cortesia: false })).toEqual({ cobranca: false, escolherPlano: false });
+  });
+
+  it("cortesia não vê cobrança, mas escolhe o plano (segue as cotas dele)", () => {
+    expect(secoesDaAssinatura({ isento: true, cortesia: true })).toEqual({ cobranca: false, escolherPlano: true });
+  });
+
+  it("quem paga vê cobrança e troca de plano", () => {
+    expect(secoesDaAssinatura({ isento: false, cortesia: false })).toEqual({ cobranca: true, escolherPlano: true });
+  });
+});
+
 describe("dia de vencimento escolhido", () => {
   // Fim do dia D em Brasília = D+1 às 02:59:59 UTC.
   const fimDoDia = (iso: string) => new Date(`${iso}T02:59:59.000Z`);
@@ -137,6 +153,15 @@ describe("dia de vencimento escolhido", () => {
   it("nunca menos de 1 mês: dia 5 depois de 09/12 cai em 05/01", () => {
     const testeAte = new Date("2026-11-09T15:00:00Z");
     expect(novoPagoAte({ testeAte, pagoAte: null, diaVencimento: 5 }, "mensal", agora)).toEqual(fimDoDia("2027-01-06"));
+  });
+
+  it("caso do relatório de 07/12: vencida em 09/11, dia 25, paga em 07/12 → 25/01 (25/12 ficaria a menos de 1 mês)", () => {
+    const pagoAte = new Date("2026-11-09T15:00:00Z");
+    const pagaEm = new Date("2026-12-07T15:00:00Z");
+    const soOCiclo = novoPagoAte({ testeAte: null, pagoAte, diaVencimento: null }, "mensal", pagaEm);
+    const comODia = novoPagoAte({ testeAte: null, pagoAte, diaVencimento: 25 }, "mensal", pagaEm);
+    expect(soOCiclo).toEqual(new Date("2027-01-07T15:00:00Z"));
+    expect(comODia).toEqual(fimDoDia("2027-01-26"));
   });
 
   it("depois de ajustado, cada Pix cai no mesmo dia do mês seguinte", () => {
@@ -210,5 +235,20 @@ describe("cota da Luma por dia", () => {
     // 02:00 UTC do dia 27 ainda é 23:00 do dia 26 em Brasília.
     expect(inicioDoDiaEmBrasilia(new Date("2026-10-27T02:00:00Z")).toISOString()).toBe("2026-10-26T03:00:00.000Z");
     expect(inicioDoDiaEmBrasilia(new Date("2026-10-27T03:00:00Z")).toISOString()).toBe("2026-10-27T03:00:00.000Z");
+  });
+});
+
+describe("contador de Assinaturas em Solicitações (relatório de 07/12/2026)", () => {
+  it("o número do título é o total, e a divisão bate com a lista de quem não paga", () => {
+    const linhas = [{ isento: false }, { isento: false }, { isento: true }, { isento: true }, { isento: true }];
+    const c = contagemDasAssinaturas(linhas);
+    expect(c).toEqual({ total: 5, pagantes: 2, isentas: 3 });
+    expect(c.pagantes + c.isentas).toBe(c.total);
+    expect(c.isentas).toBe(linhas.filter((l) => l.isento).length);
+  });
+
+  it("sem nenhuma isenta", () => {
+    expect(contagemDasAssinaturas([{ isento: false }])).toEqual({ total: 1, pagantes: 1, isentas: 0 });
+    expect(contagemDasAssinaturas([])).toEqual({ total: 0, pagantes: 0, isentas: 0 });
   });
 });

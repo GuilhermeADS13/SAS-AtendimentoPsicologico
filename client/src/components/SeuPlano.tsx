@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { formatarData } from "@shared/datas";
-import { diaDoVencimentoNoMes, diasNoMes, novoPagoAte } from "@shared/assinatura";
+import { diaDoVencimentoNoMes, diasNoMes, novoPagoAte, secoesDaAssinatura } from "@shared/assinatura";
 import { pixComValor } from "@shared/pix";
 import {
   DESCONTO_FUNDADOR,
@@ -85,7 +85,8 @@ function CartaoDoPlano({ data }: { data: Resumo }) {
   const mensal = valorDoPlano(data.pacientes, data.planoEscolhido, { fundador: data.fundador, combinado: data.valorCombinado });
   const total = s.motivo === "teste" ? DIAS_DE_TESTE_GRATIS : data.ciclo === "anual" ? 365 : 30;
   const resta = s.diasRestantes === null ? 0 : Math.min(1, Math.max(0, (s.diasRestantes + 1) / total));
-  const rotuloPeriodo = data.cortesia
+  // Isenta (admin ou cortesia) não tem período: nada de "Venceu em", barra vazia ou contagem.
+  const rotuloPeriodo = data.isento
     ? "Sem cobrança"
     : s.motivo === "teste"
       ? s.ate
@@ -99,7 +100,7 @@ function CartaoDoPlano({ data }: { data: Resumo }) {
           ? `Venceu em ${formatarData(s.ate)}`
           : "Sem assinatura";
   const faltam =
-    data.cortesia || s.diasRestantes === null ? null : s.diasRestantes === 0 ? "vence hoje" : `faltam ${plural(s.diasRestantes, "dia", "dias")}`;
+    data.isento || s.diasRestantes === null ? null : s.diasRestantes === 0 ? "vence hoje" : `faltam ${plural(s.diasRestantes, "dia", "dias")}`;
 
   return (
     // Vencido continua no verde da marca: a faixa vermelha do topo já grita; aqui o
@@ -123,7 +124,7 @@ function CartaoDoPlano({ data }: { data: Resumo }) {
         </div>
         <div className="space-y-1 sm:text-right">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] opacity-80">Mensalidade</p>
-          {data.cortesia ? (
+          {data.isento ? (
             <p className="text-3xl font-bold">Isenta</p>
           ) : mensal === null ? (
             <p className="text-3xl font-bold">Combinada</p>
@@ -158,16 +159,18 @@ function CartaoDoPlano({ data }: { data: Resumo }) {
           </span>
           {faltam && <span className="opacity-85">{faltam}</span>}
         </div>
-        <div
-          className="h-2 overflow-hidden rounded-full bg-white/20"
-          role="progressbar"
-          aria-label="Tempo restante do período"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(resta * 100)}
-        >
-          <div className="h-full rounded-full bg-white transition-[width]" style={{ width: `${resta * 100}%` }} />
-        </div>
+        {!data.isento && (
+          <div
+            className="h-2 overflow-hidden rounded-full bg-white/20"
+            role="progressbar"
+            aria-label="Tempo restante do período"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(resta * 100)}
+          >
+            <div className="h-full rounded-full bg-white transition-[width]" style={{ width: `${resta * 100}%` }} />
+          </div>
+        )}
         {vencido && (
           <p className="text-sm opacity-90">
             Agendar, iniciar chamada e a Luma estão pausados até o Pix. Seus prontuários continuam abertos.
@@ -207,7 +210,8 @@ function EscolherPlano({ data }: { data: Resumo }) {
         <div className="space-y-1">
           <h3 className="text-lg font-semibold text-foreground">Escolha seu plano</h3>
           <p className="text-sm text-muted-foreground">
-            Preço fixo por plano. Os bônus valem na hora; o valor novo entra no próximo Pix.
+            Preço fixo por plano, cada um até um número de pacientes. Os bônus valem na hora; o valor novo entra no
+            próximo Pix.
           </p>
         </div>
         {/* Preço fixo (2026-10-27): o que importa é quanto ainda cabe no plano. */}
@@ -347,7 +351,7 @@ function UsoDoPlano({ data }: { data: Resumo }) {
       icone: <LumaOwlIcon className="size-5" />,
       rotulo: "Luma hoje",
       valor: limite ? `${data.lumaHoje} de ${limite}` : `${data.lumaHoje} · sem limite`,
-      nota: limite ? "a cota volta à meia-noite" : "conta de administradora",
+      nota: limite ? "a cota volta à meia-noite" : "conta de administração",
       barra: limite ? usoLuma : null,
     },
     {
@@ -524,19 +528,30 @@ function PagarAssinatura({ data }: { data: Resumo }) {
 export function SeuPlano() {
   const { data } = trpc.assinatura.minha.useQuery();
   if (!data) return null;
+  const secoes = secoesDaAssinatura(data);
   return (
     <div id="plano" className="space-y-6">
-      {/* A admin vê a tela inteira para testar — é exatamente o que as psicólogas veem. */}
+      {/* Conta isenta não vê vencimento nem Pix (relatório de 07/12: a admin via
+          "Venceu em" e um Pix de verdade). A tela de quem paga se vê na /demonstracao. */}
       {data.isento && (
         <p className="rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5 text-sm text-foreground">
-          {data.cortesia
-            ? "Sua conta é isenta: nada é bloqueado nem cobrado. A cota da Luma é a do seu plano."
-            : "Você é administradora: nada é bloqueado nem cobrado na sua conta, e a Luma não tem cota. Esta é a tela que as psicólogas veem."}
+          {data.cortesia ? (
+            "Sua conta é isenta: nada é bloqueado nem cobrado. A cota da Luma é a do seu plano."
+          ) : (
+            <>
+              Conta de administração: nada é bloqueado nem cobrado, e a Luma não tem cota. Para ver esta tela como
+              quem paga, abra a{" "}
+              <Link href="/demonstracao" className="font-medium text-primary underline underline-offset-4">
+                demonstração
+              </Link>
+              .
+            </>
+          )}
         </p>
       )}
       <CartaoDoPlano data={data} />
-      <EscolherPlano data={data} />
-      {data.cortesia ? (
+      {secoes.escolherPlano && <EscolherPlano data={data} />}
+      {!secoes.cobranca ? (
         <UsoDoPlano data={data} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
@@ -574,6 +589,10 @@ function DiaDoVencimento({ atual, ate, ciclo }: { atual: number | null; ate: Dat
 
   // Até quando fica liberada se pagar agora — e é esse o mês que o calendário abre.
   const proximo = novoPagoAte({ testeAte: null, pagoAte: ate ? new Date(ate) : null, diaVencimento: atual }, ciclo);
+  // Sem o dia escolhido, o Pix cobriria só o ciclo. Quando o dia cai antes disso, a
+  // regra (nunca menos de 1 mês) leva ao dia seguinte: parecia que o mês fora pulado.
+  const soOCiclo = novoPagoAte({ testeAte: null, pagoAte: ate ? new Date(ate) : null, diaVencimento: null }, ciclo);
+  const diasAMais = Math.round((proximo.getTime() - soOCiclo.getTime()) / (24 * 60 * 60 * 1000));
   const base = new Date(proximo.getTime() - TRES_HORAS); // data em Brasília
   const mesVisto = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + deslocamento, 1));
   const ano = mesVisto.getUTCFullYear();
@@ -658,6 +677,12 @@ function DiaDoVencimento({ atual, ate, ciclo }: { atual: number | null; ate: Dat
               Seu Pix vence <strong className="text-foreground">todo dia {atual}</strong>. Se pagar agora, fica
               liberada até <strong className="text-foreground">{formatarData(proximo)}</strong>.
             </p>
+            {diasAMais > 1 && (
+              <p>
+                O Pix cobre no mínimo {ciclo === "anual" ? "1 ano" : "1 mês"} (até {formatarData(soOCiclo)}) e vai até o
+                dia {atual} seguinte: neste pagamento você ganha {diasAMais} dias a mais, uma vez só.
+              </p>
+            )}
             {marcado !== null && marcado !== atual && (
               <p>
                 Em {soMes} o mês só tem {total} dias: vence no dia {marcado}.

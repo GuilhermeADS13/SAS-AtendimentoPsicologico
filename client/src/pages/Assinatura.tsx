@@ -13,8 +13,8 @@ export default function Assinatura() {
         <div className="space-y-2">
           <h1 className="text-3xl font-bold text-foreground">Assinatura</h1>
           <p className="text-muted-foreground">
-            Seu plano, quanto você paga e até quando está liberada. O valor acompanha o número de
-            pacientes, e o pagamento é por Pix.
+            Seu plano, quanto você paga e até quando está liberada. Cada plano tem preço fixo até um
+            número de pacientes (passando dele, você vai para o plano seguinte), e o pagamento é por Pix.
           </p>
         </div>
         <SeuPlano />

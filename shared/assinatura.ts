@@ -54,6 +54,26 @@ export function ehCortesia(pagoAte: Date | null | undefined): boolean {
   return !!pagoAte && pagoAte.getUTCFullYear() >= 2090;
 }
 
+/**
+ * O que a aba Assinatura mostra. Conta isenta (admin ou cortesia) não vê período,
+ * Pix nem dia de vencimento (relatório de 07/12/2026: a admin via "Venceu em" e
+ * um Pix de verdade). A cortesia escolhe plano porque segue as cotas dele; a
+ * admin não tem cota.
+ */
+export function secoesDaAssinatura(r: { isento: boolean; cortesia: boolean }) {
+  return { cobranca: !r.isento, escolherPlano: !r.isento || r.cortesia };
+}
+
+/**
+ * Contagem da lista de assinaturas em Solicitações (só admin). O título dizia
+ * "Assinaturas (2)" contando só quem paga, e logo abaixo "Não pagam:" listava
+ * outras 3 (relatório de 07/12/2026): o número agora é o total, com a divisão.
+ */
+export function contagemDasAssinaturas(linhas: Array<{ isento: boolean }>) {
+  const isentas = linhas.filter((l) => l.isento).length;
+  return { total: linhas.length, pagantes: linhas.length - isentas, isentas };
+}
+
 /** Mensagem única do bloqueio (servidor e tela falam a mesma coisa). */
 export const MENSAGEM_ASSINATURA_VENCIDA =
   "Seu acesso venceu. Renove pelo Pix na aba Assinatura. Seus prontuários continuam disponíveis para leitura.";
