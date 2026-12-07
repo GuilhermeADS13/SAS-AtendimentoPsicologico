@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { toast } from "sonner";
 import {
   DURACAO_PRIMEIRA_CONVERSA,
@@ -43,17 +44,22 @@ function amanha(): string {
  * Perfil público na busca de pacientes e os horários para a primeira conversa
  * (curta e gratuita). Fica fora do formulário do perfil: tem o próprio salvar.
  */
-export function VitrineNaBusca() {
+/**
+ * `perfilAcima`: só na tela Perfil, onde especialidades e "Sobre mim" ficam logo
+ * acima. Na Rede o perfil não está na tela, e "no perfil acima" mandava a pessoa
+ * procurar campos que não existem ali (relatório de 07/12/2026): vira um link.
+ */
+export function VitrineNaBusca({ perfilAcima = false }: { perfilAcima?: boolean }) {
   const { data: v } = trpc.conhecer.minhaVitrine.useQuery();
   // Monta só com os dados na mão: o Select do Radix não atualiza o rótulo quando o valor
   // muda por código com o campo fechado ("Presencial" salvo aparecia em branco).
   if (!v) return null;
-  return <Vitrine v={v} />;
+  return <Vitrine v={v} perfilAcima={perfilAcima} />;
 }
 
 type DadosDaVitrine = NonNullable<RouterOutputs["conhecer"]["minhaVitrine"]>;
 
-function Vitrine({ v }: { v: DadosDaVitrine }) {
+function Vitrine({ v, perfilAcima }: { v: DadosDaVitrine; perfilAcima: boolean }) {
   const utils = trpc.useUtils();
   const [form, setForm] = useState(() => ({
     naBusca: v.naBusca,
@@ -139,7 +145,17 @@ function Vitrine({ v }: { v: DadosDaVitrine }) {
 
         {v.falta.length > 0 && (
           <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            Para aparecer, complete e salve no perfil acima: {v.falta.join(" e ")}.
+            {perfilAcima ? (
+              <>Para aparecer, complete e salve no perfil acima: {v.falta.join(" e ")}.</>
+            ) : (
+              <>
+                Para aparecer, complete e salve no seu{" "}
+                <Link href="/profile" className="font-semibold underline underline-offset-2">
+                  Perfil
+                </Link>
+                : {v.falta.join(" e ")}.
+              </>
+            )}
           </p>
         )}
 

@@ -64,7 +64,7 @@ function ConvidarDialog({ paciente, aoFechar }: { paciente: { id: number; primei
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Convidar {paciente?.primeiroNome} para uma primeira conversa</DialogTitle>
-          <DialogDescription>Curta e gratuita, por vídeo. Se a pessoa aceitar, ela vira sua paciente e a conversa entra na Agenda.</DialogDescription>
+          <DialogDescription>Curta e gratuita, por vídeo. Se a pessoa aceitar, entra na sua lista de pacientes e a conversa vai para a Agenda.</DialogDescription>
         </DialogHeader>
         {semPerfilNaBusca ? (
           <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -349,13 +349,13 @@ function ConvitesRecebidos() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <Link href={`/psicologas/${c.therapistId}`} className="font-semibold text-foreground hover:underline">
-                  {c.nome || "Psicóloga"}
+                  {c.nome || "Profissional"}
                 </Link>
                 <p className="text-sm text-foreground">
                   Primeira conversa gratuita: {quando(c.inicio)} · {c.duracao} min
                 </p>
                 <Link href={`/psicologas/${c.therapistId}`} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-                  Ver o perfil dela
+                  Ver o perfil
                 </Link>
               </div>
               <div className="flex gap-2">

@@ -352,8 +352,14 @@ function TherapistProfile() {
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor="nome-exibido">Nome exibido</Label>
-                      <Input id="nome-exibido" value={user?.name ?? ""} disabled readOnly />
+                      <Label id="rotulo-nome-exibido">Nome exibido</Label>
+                      {/* Texto, não campo desligado: o <input> cortava nome comprido (07/12/2026). */}
+                      <p
+                        aria-labelledby="rotulo-nome-exibido"
+                        className="min-h-9 rounded-md border border-input bg-muted/40 px-3 py-2 text-sm text-foreground break-words"
+                      >
+                        {user?.name || "—"}
+                      </p>
                       <p className="text-xs text-muted-foreground">Vem do seu cadastro de acesso.</p>
                     </div>
                     <div className="space-y-2">
@@ -490,7 +496,9 @@ function TherapistProfile() {
                       value={form.formacao}
                       maxLength={FORMACAO_MAX}
                       onChange={(e) => setForm({ ...form, formacao: e.target.value })}
-                      placeholder={"Graduação em Psicologia — USP\nEspecialização em Terapia Cognitivo-Comportamental"}
+                      // "Ex.:" em cada linha: sem isso o exemplo parecia já preenchido, enquanto a
+                      // lista ao lado marcava Formação como pendente (07/12/2026).
+                      placeholder={"Ex.: Graduação em Psicologia — USP\nEx.: Especialização em Terapia Cognitivo-Comportamental"}
                     />
                     <p className="text-xs text-muted-foreground">Um item por linha.</p>
                   </div>
@@ -585,7 +593,7 @@ function TherapistProfile() {
 
                 {/* Fora do formulário do perfil: a chave tem o próprio salvar. */}
                 <PixParaReceber />
-                <VitrineNaBusca />
+                <VitrineNaBusca perfilAcima />
               </>
             )}
           </div>

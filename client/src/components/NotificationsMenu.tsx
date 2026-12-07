@@ -165,7 +165,8 @@ export function NotificationsMenu({
                 className="flex flex-col items-start gap-0.5 flex-1 min-w-0 px-1 py-1 text-left"
               >
                 <span className="text-sm font-medium text-foreground">{n.titulo}</span>
-                <span className="text-xs text-muted-foreground truncate max-w-full">
+                {/* Texto inteiro, quebrando linha: o `truncate` cortava nome e data (07/12/2026). */}
+                <span className="max-w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">
                   {n.subtitulo}
                 </span>
               </button>

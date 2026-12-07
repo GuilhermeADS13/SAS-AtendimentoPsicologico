@@ -479,7 +479,9 @@ export default function Records() {
             <div role="tablist" aria-label="Filtrar por situação" className="flex w-full min-w-0 gap-1 overflow-x-auto rounded-xl border bg-card p-1 sm:w-auto">
               {(
                 [
-                  ["todos", "Todos"],
+                  // "Todos" não conta os arquivados (eles têm aba própria): com algum
+                  // arquivado, o nome diz isso (relatório de 07/12/2026: "Todos 2" e 3 no total).
+                  ["todos", contagem.archived > 0 ? "Não arquivados" : "Todos"],
                   ["active", "Ativos"],
                   ["pending", "Aguardando"],
                   ...(contagem.inactive > 0 ? [["inactive", "Inativos"] as const] : []),

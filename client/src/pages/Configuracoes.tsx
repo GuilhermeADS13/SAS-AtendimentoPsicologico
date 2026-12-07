@@ -266,7 +266,8 @@ export default function Configuracoes() {
     }
   };
 
-  const papel = isAdmin ? "Administradora" : isTherapist ? "Psicóloga" : "Paciente";
+  // "Admin", e não "Administradora": o papel não presume gênero (relatório de 07/12/2026).
+  const papel = isAdmin ? "Admin" : isTherapist ? "Psicóloga" : "Paciente";
   const desde = user?.createdAt
     ? formatarMesAno(user.createdAt)
     : null;

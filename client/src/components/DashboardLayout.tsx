@@ -295,6 +295,7 @@ function DashboardLayoutContent({
 
   return (
     <>
+      <VoltarAoTopo pagina={location} />
       {/* Para quem navega pelo teclado: pula o menu lateral e cai no conteúdo. */}
       <a
         href="#conteudo"
@@ -459,4 +460,17 @@ function DashboardLayoutContent({
       </AlertDialog>
     </>
   );
+}
+
+/**
+ * Página nova abre no topo. Sem isso ela herdava a rolagem da anterior (relatório
+ * de 07/12/2026: Configurações abria no meio). Fica ANTES dos irmãos na árvore
+ * porque o React roda os efeitos nessa ordem: o tour da Luma e os destaques da
+ * página (?ap= da Agenda) rolam depois e continuam valendo.
+ */
+function VoltarAoTopo({ pagina }: { pagina: string }) {
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pagina]);
+  return null;
 }

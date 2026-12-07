@@ -44,6 +44,17 @@ function Linha({ titulo, descricao, children }: { titulo: string; descricao: str
 
 
 /**
+ * Dois logins no mesmo navegador tinham o mesmo nome ("Chrome no Windows") na
+ * lista e no "Sair do …?" (relatório de 07/12/2026). Quando o nome se repete, ele
+ * leva junto a data e hora de entrada.
+ */
+function nomesDistintos<T>(itens: T[], nome: (i: T) => string, entrada: (i: T) => Date | string): (i: T) => string {
+  const vezes = new Map<string, number>();
+  for (const i of itens) vezes.set(nome(i), (vezes.get(nome(i)) ?? 0) + 1);
+  return (i) => ((vezes.get(nome(i)) ?? 0) > 1 ? `${nome(i)} · entrou em ${formatarDataHora(entrada(i))}` : nome(i));
+}
+
+/**
  * Aparelhos conectados e "sair de todos". Psicóloga e admin veem os aparelhos
  * confirmados por código; o paciente, os logins abertos (server/sessoesDaConta.ts).
  */
@@ -90,6 +101,13 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
     onError: (e) => toast.error(e.message),
   });
 
+  const nomeDoAparelho = nomesDistintos(
+    aparelhos,
+    (a) => a.navegador ?? "Aparelho confirmado antes de novembro de 2026",
+    (a) => a.confirmadoEm,
+  );
+  const nomeDaSessao = nomesDistintos(sessoes, (s) => s.navegador, (s) => s.criadaEm);
+
   const confirmarSairDeTodos = async () => {
     setSaindo(true);
     try {
@@ -125,7 +143,7 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
               ) : (
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {aparelhos.map((a) => {
-                    const nome = a.navegador ?? "Aparelho confirmado antes de novembro de 2026";
+                    const nome = nomeDoAparelho(a);
                     return (
                       <li key={a.id} className="flex flex-wrap items-center gap-3 p-3">
                         <LogoDoNavegador navegador={a.navegador} />
@@ -174,7 +192,7 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
                         <LogoDoNavegador navegador={s.navegador} />
                         <div className="min-w-0 flex-1">
                           <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
-                            {s.navegador}
+                            {nomeDaSessao(s)}
                             {s.estaSessao && <Badge variant="secondary">Este aparelho</Badge>}
                           </p>
                           <p className="text-xs text-muted-foreground">
@@ -186,7 +204,7 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
                           variant="outline"
                           size="sm"
                           className="h-10 sm:h-8"
-                          onClick={() => setSessaoParaEncerrar({ id: s.id, nome: s.navegador, estaSessao: s.estaSessao })}
+                          onClick={() => setSessaoParaEncerrar({ id: s.id, nome: nomeDaSessao(s), estaSessao: s.estaSessao })}
                         >
                           Sair
                         </Button>
