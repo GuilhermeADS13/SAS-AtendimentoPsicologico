@@ -27,6 +27,7 @@ import { useRole } from "@/hooks/useRole";
 import { iniciais } from "@/lib/iniciais";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/lib/trpc";
+import { emDemonstracao } from "@/lib/demonstracao";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -274,7 +275,11 @@ export default function Luma() {
       const semCota = /\b429\b|rate limit|too many requests|tokens per minute|\btpm\b/i.test(msg);
       setMessages(current => [...current, {
         role: "assistant",
-        content: semCota
+        // Na demonstração nada chega ao servidor (lib/demonstracao.ts recusa a
+        // gravação): dizer "não consegui concluir" parecia defeito.
+        content: emDemonstracao()
+          ? "Nesta demonstração eu não respondo: as conversas comigo ficam para a sua conta. Lá eu mostro a agenda de cada paciente, proponho consultas para você confirmar e monto modelos de prontuário em branco. Crie sua conta grátis para conversar comigo."
+          : semCota
           ? "Estou recebendo muitos pedidos ao mesmo tempo e preciso de alguns segundos. Tente de novo em instantes — nada do que você fez foi perdido."
           : isClinicalUser
           ? "A Luma clínica não conseguiu concluir esta conversa agora. O sistema registrou a falha com segurança. Tente novamente em instantes; se persistir, informe a equipe responsável pelo sistema."

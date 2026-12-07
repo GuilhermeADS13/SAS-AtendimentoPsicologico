@@ -19,6 +19,13 @@ describe("dados da demonstração", () => {
     expect(respostaDaDemonstracao("patients.get", { id: 999 })).toBeNull();
   });
 
+  it("a Luma: histórico vazio no formato da API e aviso em vez de falha ao enviar", () => {
+    // A tela faz `data.messages.flatMap`: com [] ela quebrava ao escolher o paciente.
+    expect(respostaDaDemonstracao("ai.history", { patientId: 101 })).toEqual({ conversationId: undefined, messages: [] });
+    const luma = readFileSync(new URL("../client/src/pages/Luma.tsx", import.meta.url), "utf8");
+    expect(luma).toMatch(/content: emDemonstracao\(\)\s*\? "Nesta demonstração eu não respondo/);
+  });
+
   it("a conta da demonstração é psicóloga com aparelho liberado", () => {
     expect(respostaDaDemonstracao("auth.me", undefined)).toMatchObject({ role: "therapist", aparelhoVerificado: true, cadastroPendente: false });
   });

@@ -1,7 +1,7 @@
 import { Suspense, useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Route, Switch, useLocation } from "wouter";
+import { Redirect, Route, Switch, useLocation } from "wouter";
 import { metaDaPagina } from "@shared/paginasDoSite";
 
 // Carregadas junto do bundle: são o primeiro contato e precisam pintar na hora.
@@ -100,6 +100,8 @@ function Router() {
       <Route path={"/psicologas/:id"} component={PerfilDaPsicologa} />
       {/* Pública: o sistema com dados fictícios, sem cadastro (lib/demonstracao.ts). */}
       <Route path={"/demonstracao"} component={EntrarNaDemonstracao} />
+      {/* Erro de digitação comum (não está publicado em lugar nenhum). */}
+      <Route path={"/demostracao"}>{() => <Redirect to="/demonstracao" />}</Route>
       {import.meta.env.VITE_E2E === "true" && (
         <Route path={"/__e2e__/agent-chat"} component={E2EAgentChat} />
       )}

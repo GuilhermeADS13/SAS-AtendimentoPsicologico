@@ -284,11 +284,13 @@ export function respostaDaDemonstracao(caminho: string, entrada: unknown): unkno
       return avisosComPadrao(null) satisfies O["me"]["avisosPorEmail"];
     case "me.contato":
       return { email: usuaria.email ?? "", phone: "(81) 90000-0000" } satisfies O["me"]["contato"];
+    case "ai.history":
+      // A Luma lê `messages` direto: com [] a tela quebrava ao escolher o paciente.
+      return { conversationId: undefined, messages: [] } satisfies O["ai"]["history"];
     case "notifications.list":
     case "noteTemplates.list":
     case "chat.threads":
     case "chat.messages":
-    case "ai.history":
     case "videoCalls.getByPatient":
     case "aparelho.listar":
     case "aparelho.sessoes":
