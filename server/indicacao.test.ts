@@ -9,7 +9,7 @@ vi.hoisted(() => {
 });
 
 import { ORIGEM_REGEX } from "../shared/entradaNoSite";
-import { linkDeIndicacao, mensagemDeIndicacao, origemDeIndicacao, quemIndicou } from "../shared/indicacao";
+import { linkDeIndicacao, mensagemDeIndicacao, origemDeIndicacao, quemIndicou, telaDeIndicacao } from "../shared/indicacao";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
 
@@ -64,5 +64,34 @@ describe("rotas da indicação, sem banco", () => {
   it("dar o mês é só do suporte; sem banco, não lança nada", async () => {
     await expect(appRouter.createCaller(conta("therapist")).admin.darMesDaIndicacao({ userId: 7 })).rejects.toThrow(/admin|permiss|FORBIDDEN|acesso/i);
     await expect(appRouter.createCaller(conta("admin")).admin.darMesDaIndicacao({ userId: 7 })).rejects.toThrow(/Database not available/);
+  });
+});
+
+describe("página Indique: carregando, erro e nova tentativa (relatório de 07/12/2026)", () => {
+  const base = "https://exemplo.app";
+
+  it("o link sai do id da conta, sem esperar o servidor (é o mesmo que o servidor devolve)", () => {
+    const t = telaDeIndicacao(base, { userId: 42, resposta: undefined, erro: false });
+    expect(t.link).toBe(linkDeIndicacao(base, origemDeIndicacao(42)));
+    expect(t.linkEstado).toBe("pronto");
+    expect(t.contagemEstado).toBe("carregando");
+  });
+
+  it("servidor fora do ar: o link continua pronto e a contagem vira aviso com nova tentativa", () => {
+    const t = telaDeIndicacao(base, { userId: 42, resposta: undefined, erro: true });
+    expect(t.linkEstado).toBe("pronto");
+    expect(t.contagemEstado).toBe("erro");
+  });
+
+  it("sem a conta e com erro: mostra erro, não 'Carregando seu link…' para sempre", () => {
+    expect(telaDeIndicacao(base, { userId: null, resposta: undefined, erro: true })).toMatchObject({ link: null, linkEstado: "erro" });
+    expect(telaDeIndicacao(base, { userId: null, resposta: undefined, erro: false }).linkEstado).toBe("carregando");
+  });
+
+  it("o servidor respondeu mas não conseguiu contar (contagem null): aviso, não silêncio", () => {
+    const t = telaDeIndicacao(base, { userId: 42, resposta: { origem: origemDeIndicacao(42), contagem: null }, erro: false });
+    expect(t.contagemEstado).toBe("erro");
+    const ok = telaDeIndicacao(base, { userId: 42, resposta: { origem: origemDeIndicacao(42), contagem: { criaram: 1, assinaram: 0 } }, erro: false });
+    expect(ok).toMatchObject({ contagemEstado: "pronta", contagem: { criaram: 1, assinaram: 0 } });
   });
 });

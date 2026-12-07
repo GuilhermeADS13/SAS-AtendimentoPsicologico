@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Copy, Gift } from "lucide-react";
+import { Copy, Gift, RotateCcw } from "lucide-react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
-import { linkDeIndicacao, mensagemDeIndicacao } from "@shared/indicacao";
+import { mensagemDeIndicacao, telaDeIndicacao } from "@shared/indicacao";
 
 /** Copiar só aparece onde o navegador deixa (sem isso o botão não faria nada). */
 const podeCopiar = () => typeof navigator !== "undefined" && typeof navigator.clipboard?.writeText === "function";
@@ -19,12 +20,20 @@ const podeCopiar = () => typeof navigator !== "undefined" && typeof navigator.cl
  * pelo suporte quando a colega assina.
  */
 export default function Indique() {
-  const { data } = trpc.indicacao.minha.useQuery();
+  const { user } = useAuth();
+  const minha = trpc.indicacao.minha.useQuery();
   const [copiar] = useState(podeCopiar);
 
-  const link = data ? linkDeIndicacao(window.location.origin, data.origem) : "";
+  const tela = telaDeIndicacao(window.location.origin, { userId: user?.id, resposta: minha.data, erro: minha.isError });
+  const link = tela.link ?? "";
   const whatsapp = link ? `https://wa.me/?text=${encodeURIComponent(mensagemDeIndicacao(link))}` : "";
-  const contagem = data?.contagem;
+  const contagem = tela.contagem;
+  const tentarDeNovo = (
+    <Button variant="outline" size="sm" onClick={() => minha.refetch()} disabled={minha.isFetching}>
+      <RotateCcw className="mr-2 size-4" />
+      {minha.isFetching ? "Tentando…" : "Tentar de novo"}
+    </Button>
+  );
 
   const copiarLink = async () => {
     try {
@@ -59,7 +68,20 @@ export default function Indique() {
 
             <div className="space-y-1.5">
               <Label htmlFor="link-de-indicacao">Seu link</Label>
-              <Input id="link-de-indicacao" readOnly value={link} onFocus={(e) => e.currentTarget.select()} className="font-mono text-sm" />
+              <Input
+                id="link-de-indicacao"
+                readOnly
+                value={link}
+                placeholder={tela.linkEstado === "erro" ? "Não deu para carregar o link" : "Carregando seu link…"}
+                onFocus={(e) => e.currentTarget.select()}
+                className="font-mono text-sm"
+              />
+              {tela.linkEstado === "erro" && (
+                <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+                  Não deu para carregar o seu link. Confira a internet e tente de novo.
+                  {tentarDeNovo}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -79,6 +101,13 @@ export default function Indique() {
                 Enviar pelo WhatsApp
               </Button>
             </div>
+
+            {tela.contagemEstado === "erro" && tela.linkEstado === "pronto" && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
+                Não deu para contar agora quantas colegas usaram seu link. O link funciona normalmente.
+                {tentarDeNovo}
+              </div>
+            )}
 
             {contagem && (
               <p className="rounded-lg bg-muted/40 p-3 text-sm text-foreground">

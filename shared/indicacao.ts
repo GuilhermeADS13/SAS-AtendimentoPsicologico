@@ -35,3 +35,38 @@ export function mensagemDeIndicacao(link: string): string {
     "Quando você assinar, você e eu ganhamos 1 mês grátis 😊"
   );
 }
+
+type Contagem = { criaram: number; assinaram: number };
+
+/**
+ * O que a página Indique mostra. O link sai do id da conta (o mesmo que o servidor
+ * usa em indicacao.minha), então aparece mesmo se a consulta ao servidor demorar ou
+ * falhar: antes a página ficava "Carregando seu link…" com os botões desligados e
+ * sem saída (07/12/2026). Só a contagem depende do servidor, e falha vira aviso
+ * com "Tentar de novo" em vez de sumir.
+ */
+export function telaDeIndicacao(
+  base: string,
+  a: {
+    /** Id da conta logada (auth.me); null enquanto ainda carrega. */
+    userId: number | null | undefined;
+    /** O que indicacao.minha devolveu; undefined enquanto não respondeu. */
+    resposta: { origem: string; contagem: Contagem | null } | undefined;
+    /** indicacao.minha falhou (depois das novas tentativas da própria consulta). */
+    erro: boolean;
+  },
+) {
+  const origem = a.resposta?.origem ?? (a.userId ? origemDeIndicacao(a.userId) : null);
+  const link = origem ? linkDeIndicacao(base, origem) : null;
+  const contagem = a.resposta?.contagem ?? null;
+  return {
+    link,
+    linkEstado: link ? ("pronto" as const) : a.erro ? ("erro" as const) : ("carregando" as const),
+    contagem,
+    contagemEstado: contagem
+      ? ("pronta" as const)
+      : a.erro || a.resposta
+        ? ("erro" as const) // o servidor devolve contagem null quando não consegue contar
+        : ("carregando" as const),
+  };
+}
