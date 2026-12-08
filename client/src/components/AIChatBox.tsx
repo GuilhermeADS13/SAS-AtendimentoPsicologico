@@ -240,6 +240,7 @@ export function AIChatBox({
     return () => clearTimeout(prazo);
   }, [input, displayMessages.length, isLoading, lance]);
   const estadoDaLuma: EstadoDaLuma = isLoading ? "pensando" : (lance ?? (ociosa ? "ociosa" : "parada"));
+  const ultimaDaLuma = displayMessages.map((m) => m.role).lastIndexOf("assistant");
 
   // Calculate min-height for last assistant message to push user message to top
   const [minHeightForLastMessage, setMinHeightForLastMessage] = useState(0);
@@ -400,7 +401,9 @@ export function AIChatBox({
     >
       <div className="flex min-w-0 items-center gap-3 border-b px-3 py-3 sm:px-4">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10" role="img" aria-label={lumaStatus === "attentive" ? "Luma pensando" : "Luma pronta"}>
-          <LumaAnimada className="size-7" estado={estadoDaLuma} onFimDoLance={() => setLance(null)} />
+          {/* A do cabeçalho fica parada: quem se mexe é a Luma de dentro do chat
+              (a grande do chat vazio, a do balão "pensando" ou a da última resposta). */}
+          <LumaOwlIcon className="size-7" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{agentName}</p>
@@ -492,7 +495,13 @@ export function AIChatBox({
                   >
                     {message.role === "assistant" && (
                       <div className="size-8 shrink-0 mt-1 rounded-full bg-primary/10 flex items-center justify-center">
-                        <LumaOwlIcon className={"size-7"} />
+                        {/* Só a da última resposta se mexe (e não enquanto o balão
+                            "pensando" está na tela). */}
+                        {index === ultimaDaLuma && !isLoading ? (
+                          <LumaAnimada className="size-7" estado={estadoDaLuma} onFimDoLance={() => setLance(null)} />
+                        ) : (
+                          <LumaOwlIcon className={"size-7"} />
+                        )}
                       </div>
                     )}
 

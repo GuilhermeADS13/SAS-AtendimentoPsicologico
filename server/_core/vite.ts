@@ -63,7 +63,9 @@ export function serveStatic(app: Express) {
 
   // index: false — senão o express.static responderia "/" com o index.html cru,
   // sem o título e a prévia de compartilhamento da página inicial.
-  app.use(express.static(distPath, { index: false }));
+  // redirect: false — pasta com o nome de uma rota (public/luma/ e a página
+  // /luma) não pode virar 301 para "/luma/": a rota segue para o index.html.
+  app.use(express.static(distPath, { index: false, redirect: false }));
 
   // Toda página é o mesmo index.html (SPA), com o título e a prévia de cada uma
   // (server/paginaHtml.ts). Endereço que não existe sai com 404 de verdade: com
