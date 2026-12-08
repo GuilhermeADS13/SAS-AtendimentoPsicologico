@@ -3,7 +3,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { LumaOwlIcon } from "@/components/Logo";
-import { LumaAnimada } from "@/components/LumaAnimada";
+import { LumaAnimada, type EstadoDaLuma } from "@/components/LumaAnimada";
 import { Loader2, Send, User, Sparkles, ThumbsUp, ThumbsDown, RotateCcw, CalendarClock, Check, ChevronRight, X } from "lucide-react";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
@@ -150,6 +150,9 @@ export type AIChatBoxProps = {
 
   /** Muda (soma 1) a cada ação confirmada: a Luma do cabeçalho comemora uma vez. */
   lumaComemora?: number;
+
+  /** Muda (soma 1) a cada falha (resposta ou confirmação): a Luma faz "ops" uma vez. */
+  lumaErro?: number;
 };
 
 /**
@@ -198,16 +201,25 @@ export function AIChatBox({
   onDismissAction,
   isConfirmingAction = false,
   lumaComemora = 0,
+  lumaErro = 0,
 }: AIChatBoxProps) {
   const [input, setInput] = useState("");
-  // O vídeo avisa quando a comemoração acaba; o prazo cobre o caso de ele não tocar.
-  const [comemorando, setComemorando] = useState(false);
+  // Lances da Luma do chat, que tocam uma vez: "chegando" ao abrir, "comemorando"
+  // a cada ação confirmada e "erro" a cada falha. O vídeo avisa no fim; o prazo
+  // cobre o caso de ele não tocar (e é maior que o lance mais longo, o
+  // "chegando", de 8,2 s).
+  const [lance, setLance] = useState<"chegando" | "comemorando" | "erro" | null>("chegando");
   useEffect(() => {
-    if (!lumaComemora) return;
-    setComemorando(true);
-    const prazo = setTimeout(() => setComemorando(false), 6000);
-    return () => clearTimeout(prazo);
+    if (lumaComemora) setLance("comemorando");
   }, [lumaComemora]);
+  useEffect(() => {
+    if (lumaErro) setLance("erro");
+  }, [lumaErro]);
+  useEffect(() => {
+    if (!lance) return;
+    const prazo = setTimeout(() => setLance(null), 10_000);
+    return () => clearTimeout(prazo);
+  }, [lance]);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputAreaRef = useRef<HTMLFormElement>(null);
@@ -217,6 +229,17 @@ export function AIChatBox({
 
   // Filter out system messages
   const displayMessages = messages.filter((msg) => msg.role !== "system");
+
+  // Um minuto sem escrever nem receber resposta: a Luma cochila ("ociosa") até
+  // a pessoa voltar a mexer no chat.
+  const [ociosa, setOciosa] = useState(false);
+  useEffect(() => {
+    setOciosa(false);
+    if (isLoading) return;
+    const prazo = setTimeout(() => setOciosa(true), 60_000);
+    return () => clearTimeout(prazo);
+  }, [input, displayMessages.length, isLoading, lance]);
+  const estadoDaLuma: EstadoDaLuma = isLoading ? "pensando" : (lance ?? (ociosa ? "ociosa" : "parada"));
 
   // Calculate min-height for last assistant message to push user message to top
   const [minHeightForLastMessage, setMinHeightForLastMessage] = useState(0);
@@ -377,11 +400,7 @@ export function AIChatBox({
     >
       <div className="flex min-w-0 items-center gap-3 border-b px-3 py-3 sm:px-4">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/10" role="img" aria-label={lumaStatus === "attentive" ? "Luma pensando" : "Luma pronta"}>
-          <LumaAnimada
-            className="size-7"
-            estado={isLoading ? "pensando" : comemorando ? "comemorando" : "parada"}
-            onFimDaComemoracao={() => setComemorando(false)}
-          />
+          <LumaAnimada className="size-7" estado={estadoDaLuma} onFimDoLance={() => setLance(null)} />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{agentName}</p>
@@ -401,7 +420,7 @@ export function AIChatBox({
           <div className="flex h-full flex-col overflow-y-auto p-4">
             <div className="flex flex-1 flex-col items-center justify-center-safe gap-6 text-muted-foreground">
               <div className="flex max-w-full shrink-0 flex-col items-center gap-3 text-center">
-                <LumaAnimada className="size-16 opacity-85" />
+                <LumaAnimada className="size-16 opacity-85" estado={estadoDaLuma} onFimDoLance={() => setLance(null)} />
                 <p className="max-w-2xl break-words text-sm">{emptyStateMessage}</p>
               </div>
 

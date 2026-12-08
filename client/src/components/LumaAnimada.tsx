@@ -14,9 +14,12 @@ import { cn } from "@/lib/utils";
  *   quem pediu "reduzir movimento" ou economia de dados;
  * - cada vídeo só é baixado na primeira vez que o estado aparece e continua
  *   montado, para a volta ser instantânea;
- * - "comemorando" toca uma vez só e avisa no fim (`onFimDaComemoracao`).
+ * - "chegando" (abriu o chat), "comemorando" (ação confirmada) e "erro" tocam
+ *   uma vez só e avisam no fim (`onFimDoLance`); "parada", "pensando" e
+ *   "ociosa" (ninguém mexe há um tempo) ficam em loop.
  */
-export type EstadoDaLuma = "parada" | "pensando" | "comemorando";
+export type EstadoDaLuma = "parada" | "pensando" | "ociosa" | "chegando" | "comemorando" | "erro";
+const UMA_VEZ: EstadoDaLuma[] = ["chegando", "comemorando", "erro"];
 
 function semMovimento(): boolean {
   if (typeof window === "undefined") return true;
@@ -27,11 +30,11 @@ function semMovimento(): boolean {
 export function LumaAnimada({
   estado = "parada",
   className,
-  onFimDaComemoracao,
+  onFimDoLance,
 }: {
   estado?: EstadoDaLuma;
   className?: string;
-  onFimDaComemoracao?: () => void;
+  onFimDoLance?: () => void;
 }) {
   const [soImagem] = useState(semMovimento);
   const [usados, setUsados] = useState<EstadoDaLuma[]>([estado]);
@@ -44,7 +47,7 @@ export function LumaAnimada({
       <img src="/luma-3d.webp" alt="" className="absolute inset-0 size-full object-cover" />
       {!soImagem &&
         usados.map((e) => (
-          <VideoDaLuma key={e} estado={e} ativo={e === estado} onFim={e === "comemorando" ? onFimDaComemoracao : undefined} />
+          <VideoDaLuma key={e} estado={e} ativo={e === estado} onFim={UMA_VEZ.includes(e) ? onFimDoLance : undefined} />
         ))}
     </span>
   );
@@ -53,7 +56,7 @@ export function LumaAnimada({
 function VideoDaLuma({ estado, ativo, onFim }: { estado: EstadoDaLuma; ativo: boolean; onFim?: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [tocando, setTocando] = useState(false);
-  const umaVez = estado === "comemorando";
+  const umaVez = UMA_VEZ.includes(estado);
 
   useEffect(() => {
     const video = ref.current;
@@ -65,6 +68,14 @@ function VideoDaLuma({ estado, ativo, onFim }: { estado: EstadoDaLuma; ativo: bo
     if (umaVez) video.currentTime = 0;
     // Recusa de autoplay (modo de economia do iPhone): fica a imagem parada.
     video.play().catch(() => {});
+    // Aba em segundo plano: pausa para não gastar bateria e segue ao voltar
+    // (o lance que já terminou não recomeça).
+    const aoTrocarDeAba = () => {
+      if (document.hidden) video.pause();
+      else if (!video.ended) video.play().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", aoTrocarDeAba);
+    return () => document.removeEventListener("visibilitychange", aoTrocarDeAba);
   }, [ativo, umaVez]);
 
   return (

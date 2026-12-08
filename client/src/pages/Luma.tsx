@@ -87,8 +87,10 @@ export default function Luma() {
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   // Sugestões de "e agora?" (em cartões) mostradas só depois de concluir uma ação.
   const [sugestoesPosAcao, setSugestoesPosAcao] = useState<{ label: string; hint?: string; icon?: ReactNode }[]>([]);
-  // Cada ação confirmada faz a Luma do chat comemorar uma vez (LumaAnimada).
+  // Cada ação confirmada faz a Luma do chat comemorar uma vez, e cada falha faz
+  // um "ops" (LumaAnimada).
   const [comemoracoes, setComemoracoes] = useState(0);
+  const [erros, setErros] = useState(0);
   // Sugestão clicada no Dashboard (/luma?pergunta=...). A URL é limpa para um F5
   // não repetir a pergunta.
   const [perguntaInicial] = useState(() => {
@@ -275,6 +277,7 @@ export default function Luma() {
       // quando bastava esperar alguns segundos.
       const msg = err instanceof Error ? err.message : String(err);
       const semCota = /\b429\b|rate limit|too many requests|tokens per minute|\btpm\b/i.test(msg);
+      if (!emDemonstracao()) setErros(n => n + 1);
       setMessages(current => [...current, {
         role: "assistant",
         // Na demonstração nada chega ao servidor (lib/demonstracao.ts recusa a
@@ -353,6 +356,7 @@ export default function Luma() {
       toast.success("Alteração confirmada.");
     } catch (error) {
       setPendingAction(null);
+      setErros(n => n + 1);
       toast.error(error instanceof Error ? error.message : "Não foi possível confirmar a ação.");
     }
   }
@@ -475,6 +479,7 @@ export default function Luma() {
             onDismissAction={handleDismissAction}
             isConfirmingAction={confirmActionMutation.isPending}
             lumaComemora={comemoracoes}
+            lumaErro={erros}
             // Cabe na tela sem rolar a página: na clínica o seletor de paciente
             // ocupa ~90px a mais acima do chat. O piso de 420px evita um chat
             // espremido em tela baixa (aí a página rola, o que é melhor).
