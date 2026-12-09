@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { AlertCircle, ChevronUp, CheckCircle2, Copy, ShieldAlert, Loader2, MessageSquare, NotebookPen } from "lucide-react";
 import { useLocation } from "wouter";
+import { emDemonstracao } from "@/lib/demonstracao";
 import { formatarData, formatarDataHora, formatarNascimento } from "@shared/datas";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MODELOS_INTERNOS } from "@shared/prontuario";
@@ -243,6 +244,28 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
   );
   const podeRegistrarSessao =
     notesEnabled && appointmentId > 0 && sessionNotes.trim().length > 0 && !jaTemSessaoDesteAtendimento;
+
+  // Na demonstração não há sala: sem isto a pessoa caía em "Você não tem acesso".
+  if (emDemonstracao()) {
+    return (
+      <DashboardLayout>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <Card className="max-w-md p-6 text-center space-y-4">
+            <div className="space-y-1">
+              <p className="font-semibold text-foreground">Na demonstração a videochamada não abre</p>
+              <p className="text-sm text-muted-foreground">
+                Na sua conta, você e o paciente entram por aqui, direto no navegador, sem instalar
+                nada. Antes de entrar, cada um confere a câmera e o microfone.
+              </p>
+            </div>
+            <Button variant="outline" onClick={() => setLocation("/appointments")}>
+              Voltar para a agenda
+            </Button>
+          </Card>
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   // Sala fechada. Quem não está logado já foi barrado pelo DashboardLayout
   // (tela "Entre para continuar"). Aqui tratamos o usuário logado: enquanto o

@@ -71,6 +71,10 @@ export const AVISO_DA_DEMONSTRACAO = "Isto é uma demonstração: nada é salvo.
  */
 const SILENCIOSAS = new Set(["chat.markRead", "chat.setTyping", "me.completeOnboarding", "notifications.dismiss", "notifications.dismissAll"]);
 
+/** Consultas que só servem para abrir um arquivo: na demonstração não há arquivo nenhum. */
+const ABREM_ARQUIVO = new Set(["documents.urlDoArquivo", "documents.textoDoArquivo", "chat.attachmentUrl", "me.urlDoDocumento"]);
+export const AVISO_DE_ARQUIVO_NA_DEMONSTRACAO = "Na demonstração os arquivos não abrem. Crie sua conta grátis para usar de verdade.";
+
 export const linkDaDemonstracao: TRPCLink<AppRouter> = () => ({ op }) =>
   observable((observer) => {
     if (op.path === "auth.logout") {
@@ -86,6 +90,10 @@ export const linkDaDemonstracao: TRPCLink<AppRouter> = () => ({ op }) =>
     }
     if (op.type === "mutation" && !SILENCIOSAS.has(op.path)) {
       observer.error(TRPCClientError.from(new Error(AVISO_DA_DEMONSTRACAO)));
+      return;
+    }
+    if (ABREM_ARQUIVO.has(op.path)) {
+      observer.error(TRPCClientError.from(new Error(AVISO_DE_ARQUIVO_NA_DEMONSTRACAO)));
       return;
     }
     const data =

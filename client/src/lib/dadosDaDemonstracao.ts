@@ -31,10 +31,101 @@ const PACIENTES = [
   { id: 105, firstName: "Helena", lastName: "Duarte", phone: "(81) 90000-1005", status: "pending", desde: 3 },
 ] as const;
 
+/**
+ * O que muda de um paciente para outro. Ana Beatriz usa o prontuário de exemplo
+ * inteiro; os outros têm demanda, anotações e documentos próprios, para a
+ * demonstração não mostrar o mesmo prontuário em todo mundo.
+ */
+type Historia = {
+  dateOfBirth: Date | null;
+  initialDemand: string | null;
+  therapeuticGoals: string | null;
+  medicalHistory: string | null;
+  profissao: string | null;
+  queixaPrincipal: string | null;
+  /** Avaliação da demanda e TCLE ainda por fazer (o aviso de pendência do prontuário). */
+  semAvaliacao?: boolean;
+  /** Anotações das sessões, da mais recente para a primeira. */
+  notas: string[];
+  documentos: string[];
+};
+
+const HISTORIAS: Record<number, Historia | undefined> = {
+  102: {
+    dateOfBirth: new Date("1979-08-22T12:00:00Z"),
+    initialDemand: "Luto pela perda do pai há seis meses; dificuldade de retomar a rotina.",
+    therapeuticGoals: "Elaborar o luto e voltar às atividades que deixou de lado.",
+    medicalHistory: "Hipertensão controlada.",
+    profissao: "Professor",
+    queixaPrincipal: "Tristeza e cansaço desde a morte do pai.",
+    notas: [
+      "Voltou a correr aos sábados. Falou do pai com saudade, sem o peso de antes.",
+      "Trouxe fotos da família. Trabalhamos as lembranças boas.",
+      "Retomou o contato com o irmão. Combinado escrever uma carta ao pai.",
+      "Psicoeducação sobre o luto. Sono irregular.",
+      "Primeira sessão: relata tristeza e afastamento dos amigos.",
+    ],
+    documentos: ["Declaração de comparecimento.pdf"],
+  },
+  103: {
+    dateOfBirth: new Date("1997-02-14T12:00:00Z"),
+    initialDemand: "Dificuldade de se posicionar no relacionamento e no trabalho.",
+    therapeuticGoals: "Comunicação assertiva e fortalecimento da autoestima.",
+    medicalHistory: null,
+    profissao: "Designer",
+    queixaPrincipal: "Sente que sempre cede para evitar conflito.",
+    notas: [
+      "Ensaio de conversa difícil com a chefe. Saiu confiante.",
+      "Identificou situações em que cede por medo de desagradar.",
+      "Registro de situações da semana. Boa adesão.",
+      "Primeira sessão: conta que evita conflitos a qualquer custo.",
+    ],
+    documentos: [],
+  },
+  104: {
+    dateOfBirth: new Date("1988-11-03T12:00:00Z"),
+    initialDemand: null,
+    therapeuticGoals: null,
+    medicalHistory: null,
+    profissao: "Engenheiro",
+    queixaPrincipal: null,
+    semAvaliacao: true,
+    notas: ["Primeira sessão: veio por indicação da esposa. Avaliação em andamento."],
+    documentos: [],
+  },
+  105: {
+    dateOfBirth: null,
+    initialDemand: null,
+    therapeuticGoals: null,
+    medicalHistory: null,
+    profissao: null,
+    queixaPrincipal: null,
+    semAvaliacao: true,
+    notas: [],
+    documentos: [],
+  },
+};
+
 function paciente(p: (typeof PACIENTES)[number]): O["patients"]["get"] {
   const base = prontuarioDeExemplo().paciente;
+  const h = HISTORIAS[p.id];
+  const propria = h
+    ? {
+        dateOfBirth: h.dateOfBirth,
+        initialDemand: h.initialDemand,
+        therapeuticGoals: h.therapeuticGoals,
+        medicalHistory: h.medicalHistory,
+        anamnesis: h.profissao ? { ...base.anamnesis, profissao: h.profissao, queixaPrincipal: h.queixaPrincipal ?? "" } : null,
+        tcle: h.semAvaliacao ? null : base.tcle,
+        tcleSignedAt: h.semAvaliacao ? null : dia(-p.desde, 10),
+        emergencyContact: null,
+        emergencyPhone: null,
+        address: null,
+      }
+    : {};
   return {
     ...(base as unknown as NonNullable<O["patients"]["get"]>),
+    ...propria,
     id: p.id,
     therapistId: ID_PSICOLOGA,
     firstName: p.firstName,
@@ -112,6 +203,44 @@ const usuaria: NonNullable<O["auth"]["me"]> = {
   cadastroPendente: false,
 };
 
+type Mensagem = O["chat"]["messages"]["messages"][number];
+
+/** Mensagens fictícias (da mais antiga para a mais recente), só de quem já está em atendimento. */
+const CONVERSAS: Record<number, Array<{ de: "therapist" | "patient"; texto: string; dia: number; hora: number }>> = {
+  101: [
+    { de: "therapist", texto: "Oi, Ana! Lembrete da nossa sessão de hoje às 14h. O link está na sua agenda.", dia: 0, hora: 9 },
+    { de: "patient", texto: "Oi! Estarei lá. Posso mandar o registro de sono da semana antes?", dia: 0, hora: 9 },
+    { de: "therapist", texto: "Pode sim, pode mandar por aqui mesmo.", dia: 0, hora: 10 },
+    { de: "patient", texto: "Obrigada! Até mais tarde.", dia: 0, hora: 10 },
+  ],
+  103: [
+    { de: "patient", texto: "Consigo trocar a sessão de amanhã para mais cedo?", dia: -1, hora: 18 },
+    { de: "therapist", texto: "Consegue! Combinado às 10h, te espero.", dia: -1, hora: 19 },
+  ],
+};
+
+function mensagensDe(patientId: number): Mensagem[] {
+  return (CONVERSAS[patientId] ?? []).map((m, i) => {
+    const quando = dia(m.dia, m.hora, i * 7);
+    return {
+      id: patientId * 100 + i,
+      therapistId: ID_PSICOLOGA,
+      patientId,
+      senderUserId: m.de === "therapist" ? ID_USUARIA : patientId,
+      senderRole: m.de,
+      content: m.texto,
+      fileKey: null,
+      fileName: null,
+      fileType: null,
+      fileSize: null,
+      readAt: quando,
+      createdAt: quando,
+      editedAt: null,
+      deletedAt: null,
+    };
+  });
+}
+
 export function respostaDaDemonstracao(caminho: string, entrada: unknown): unknown {
   const e = (entrada ?? {}) as Record<string, unknown>;
   const exemplo = prontuarioDeExemplo();
@@ -171,12 +300,26 @@ export function respostaDaDemonstracao(caminho: string, entrada: unknown): unkno
         .map((a) => ({ id: a.id, patientId: a.patientId, scheduledAt: a.scheduledAt, price: a.price, pagamentoInformadoEm: a.pagamentoInformadoEm }));
     case "appointments.participantes":
       return [];
-    case "sessions.getByPatient":
-      return exemplo.sessoes.map((s) => ({ ...s, patientId: Number(e.patientId) })) as unknown as O["sessions"]["getByPatient"];
+    case "sessions.getByPatient": {
+      const h = HISTORIAS[Number(e.patientId)];
+      const modelo = exemplo.sessoes[exemplo.sessoes.length - 1];
+      const sessoes = h
+        ? h.notas.map((texto, i) => {
+            const quando = dia(-7 * (i + 1), 14);
+            return { ...modelo, id: Number(e.patientId) * 100 + i, clinicalNotes: texto, subjective: null, objective: null, assessment: null, plan: null, mood: null, moodScore: Math.max(3, 7 - i), fase: null, startedAt: quando, createdAt: quando, updatedAt: quando };
+          })
+        : exemplo.sessoes;
+      return sessoes.map((s) => ({ ...s, patientId: Number(e.patientId) })) as unknown as O["sessions"]["getByPatient"];
+    }
     case "sessions.list":
       return [];
-    case "documents.getByPatient":
-      return exemplo.documentos as unknown as O["documents"]["getByPatient"];
+    case "documents.getByPatient": {
+      const h = HISTORIAS[Number(e.patientId)];
+      const documentos = h
+        ? h.documentos.map((nome, i) => ({ ...exemplo.documentos[0], id: -(Number(e.patientId) * 10 + i), fileName: nome }))
+        : exemplo.documentos;
+      return documentos.map((d) => ({ ...d, patientId: Number(e.patientId) })) as unknown as O["documents"]["getByPatient"];
+    }
     // Sem esta resposta a Agenda inteira quebrava na demonstração (19/11 a 25/11/2026).
     case "ferias.listar":
       return [] satisfies O["ferias"]["listar"];
@@ -288,23 +431,45 @@ export function respostaDaDemonstracao(caminho: string, entrada: unknown): unkno
     case "ai.history":
       // A Luma lê `messages` direto: com [] a tela quebrava ao escolher o paciente.
       return { conversationId: undefined, messages: [] } satisfies O["ai"]["history"];
+    case "chat.threads":
+      return PACIENTES.map((p) => {
+        const ultima = mensagensDe(p.id).at(-1);
+        return {
+          patientId: p.id,
+          firstName: p.firstName,
+          lastName: p.lastName,
+          unread: 0,
+          lastAt: ultima ? ultima.createdAt.toISOString() : null,
+          preview: ultima?.content ?? "",
+          lastFromMe: ultima?.senderRole === "therapist",
+        };
+      }).sort((a, b) => (b.lastAt ?? "").localeCompare(a.lastAt ?? "")) satisfies O["chat"]["threads"];
+    case "chat.messages":
+      return { role: "therapist", messages: mensagensDe(Number(e.patientId)) } satisfies O["chat"]["messages"];
+    case "chat.limiteDeAnexo":
+      return { maxMb: planoEfetivo("max", PACIENTES.length).anexoMaxMb ?? 20 } satisfies O["chat"]["limiteDeAnexo"];
+    case "noteTemplates.getModelo":
+      return { nome: null, temModelo: false } satisfies O["noteTemplates"]["getModelo"];
+    case "noteTemplates.getContrato":
+      return { texto: null, nome: null, crp: "02/00000", pixChave: "pix@exemplo.com" } satisfies O["noteTemplates"]["getContrato"];
+    // Telas do paciente, se a pessoa digitar o endereço: vazias, sem quebrar.
+    case "me.pixDaPsicologa":
+      return { codigo: null } satisfies O["me"]["pixDaPsicologa"];
     case "notifications.list":
     case "patients.vinculosRecusados":
     case "noteTemplates.list":
-    case "chat.threads":
-    case "chat.messages":
+    case "sessionNotes.getByAppointment":
     case "videoCalls.getByPatient":
     case "aparelho.listar":
     case "aparelho.sessoes":
+    case "me.appointments":
+    case "me.documentos":
+    case "me.notifications":
       return [];
     case "chat.unreadCount":
       return 0;
     case "chat.typingStatus":
       return { typing: false };
-    case "noteTemplates.getModelo":
-    case "noteTemplates.getContrato":
-    case "sessionNotes.getByAppointment":
-      return null;
     default:
       // Rota que a demonstração não conhece: a tela trata como "sem dados".
       if (import.meta.env.DEV) console.info("[demonstração] sem dados para", caminho);

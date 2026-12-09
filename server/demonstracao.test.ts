@@ -93,3 +93,44 @@ describe("dados da demonstração", () => {
     expect(link).toContain('op.type === "mutation" && !SILENCIOSAS.has(op.path)');
   });
 });
+
+describe("telas da demonstração que quebravam ou ficavam vazias (auditoria de 07/12/2026, item 7)", () => {
+  it("Mensagens: conversas com os pacientes e as mensagens de quem já conversou", () => {
+    const conversas = respostaDaDemonstracao("chat.threads", undefined) as { patientId: number; preview: string }[];
+    expect(conversas.length).toBe(5);
+    expect(conversas[0].preview).not.toBe("");
+    const ana = respostaDaDemonstracao("chat.messages", { patientId: 101 }) as { role: string; messages: { patientId: number }[] };
+    expect(ana.role).toBe("therapist");
+    expect(ana.messages.length).toBeGreaterThan(0);
+    expect(ana.messages.every((m) => m.patientId === 101)).toBe(true);
+    expect((respostaDaDemonstracao("chat.messages", { patientId: 104 }) as { messages: unknown[] }).messages).toEqual([]);
+  });
+
+  it("cada paciente tem o próprio prontuário, sessões e documentos", () => {
+    const ana = respostaDaDemonstracao("patients.get", { id: 101 }) as { initialDemand: string | null };
+    const carlos = respostaDaDemonstracao("patients.get", { id: 102 }) as { initialDemand: string | null };
+    expect(carlos.initialDemand).not.toBe(ana.initialDemand);
+    const sessoes = (id: number) => respostaDaDemonstracao("sessions.getByPatient", { patientId: id }) as { clinicalNotes: string | null; patientId: number }[];
+    expect(sessoes(102)[0].clinicalNotes).not.toBe(sessoes(103)[0].clinicalNotes);
+    expect(sessoes(102).every((s) => s.patientId === 102)).toBe(true);
+    expect(sessoes(105)).toEqual([]);
+    expect(respostaDaDemonstracao("documents.getByPatient", { patientId: 103 })).toEqual([]);
+  });
+
+  it("rotas que a tela lê sem esperar null respondem no formato da API", () => {
+    expect(respostaDaDemonstracao("noteTemplates.getModelo", undefined)).toEqual({ nome: null, temModelo: false });
+    expect(respostaDaDemonstracao("noteTemplates.getContrato", undefined)).toMatchObject({ texto: null });
+    expect(respostaDaDemonstracao("chat.limiteDeAnexo", { patientId: 101 })).toMatchObject({ maxMb: expect.any(Number) });
+    for (const rota of ["sessionNotes.getByAppointment", "me.appointments", "me.documentos", "me.notifications"]) {
+      expect(respostaDaDemonstracao(rota, undefined), rota).toEqual([]);
+    }
+    expect(respostaDaDemonstracao("me.pixDaPsicologa", undefined)).toEqual({ codigo: null });
+  });
+
+  it("abrir arquivo e entrar na videochamada mostram aviso em vez de erro ou 'sem acesso'", () => {
+    const link = readFileSync(new URL("../client/src/lib/demonstracao.ts", import.meta.url), "utf8");
+    expect(link).toMatch(/ABREM_ARQUIVO = new Set\(\["documents\.urlDoArquivo", "documents\.textoDoArquivo", "chat\.attachmentUrl", "me\.urlDoDocumento"\]\)/);
+    const video = readFileSync(new URL("../client/src/pages/VideoCallDynamic.tsx", import.meta.url), "utf8");
+    expect(video).toMatch(/if \(emDemonstracao\(\)\) \{[\s\S]{0,400}Na demonstração a videochamada não abre/);
+  });
+});
