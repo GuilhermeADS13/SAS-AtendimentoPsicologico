@@ -13,7 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, CalendarDays, LockKeyhole, MessageSquare, Search, UserPlus, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarDays, LockKeyhole, MessageSquare, Search, UserPlus, UserRound, X } from "lucide-react";
 
 const chaveDoDia = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: FUSO_BR });
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
@@ -109,8 +109,18 @@ function MensagensTerapeuta() {
                 onChange={(e) => setFiltro(e.target.value)}
                 placeholder="Buscar paciente"
                 aria-label="Buscar paciente"
-                className="h-9 bg-muted/40 pl-9"
+                className="h-9 bg-muted/40 pl-9 pr-9"
               />
+              {filtro && (
+                <button
+                  type="button"
+                  onClick={() => setFiltro("")}
+                  aria-label="Limpar busca"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
             </div>
             <div className="flex gap-1.5" role="group" aria-label="Filtrar conversas">
               {[
@@ -163,9 +173,23 @@ function MensagensTerapeuta() {
                 </Button>
               </div>
             ) : visiveis.length === 0 ? (
-              <p className="px-6 py-10 text-center text-sm text-muted-foreground">
-                Nenhuma conversa encontrada{filtro.trim() ? ` para “${filtro.trim()}”` : ""}.
-              </p>
+              // Com "Limpar", como em Pacientes e Agendamentos (QA de 09/12/2026).
+              <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma conversa encontrada{filtro.trim() ? ` para “${filtro.trim()}”` : ""}
+                  {soNaoLidas ? " entre as não lidas" : ""}.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setFiltro("");
+                    setSoNaoLidas(false);
+                  }}
+                >
+                  Limpar filtros
+                </Button>
+              </div>
             ) : (
               <ul className="space-y-0.5 p-2">
                 {visiveis.map((t) => {
