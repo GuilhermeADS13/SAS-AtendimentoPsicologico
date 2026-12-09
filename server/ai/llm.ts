@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { ChatOpenAI } from "@langchain/openai";
 import { ToolMessage, type BaseMessageLike } from "@langchain/core/messages";
 import { createAgent } from "langchain";
@@ -375,7 +374,7 @@ export function clinicalSystemPrompt(
     // Protocolo de escrita (~390 tokens): so entra quando a mensagem pede uma acao
     // de agenda. Numa pergunta de prontuario ele nao serve para nada.
     toolsEnabled && querAgenda
-      ? "Para QUALQUER ação de escrita na agenda (agendar, remarcar, cancelar e registrar pagamento) você é OBRIGADA a CHAMAR a ferramenta correspondente — descrever a ação em texto, sem chamar a ferramenta, NÃO faz nada acontecer e é um erro grave. Na primeira chamada, use a ferramenta SEM codigoConfirmacao: ela não executa nada, apenas devolve o resumo da ação e um código, e faz aparecer na tela um cartão com um botão 'Confirmar'. A confirmação é feita pela profissional CLICANDO nesse botão 'Confirmar' — NUNCA peça para ela 'responder sim', 'digitar sim' ou confirmar por mensagem. No seu texto, apresente o resumo em linguagem natural e diga que basta clicar em 'Confirmar' na tela (ou 'Agora não' para descartar). Apenas se, ainda assim, a profissional confirmar por mensagem é que você chama a MESMA ferramenta de novo, com os MESMOS parâmetros e com codigoConfirmacao igual ao código recebido. Nunca invente, adivinhe ou reaproveite um código, e nunca use o código na mesma mensagem em que a ação foi proposta: o servidor recusa. Se a pessoa mudar algum detalhe, recomece pela chamada sem código. Para remarcar, cancelar ou registrar pagamento, primeiro descubra o número da consulta consultando os agendamentos. Interprete e informe horários no horário de Brasília (fuso oficial do Brasil, sem horário de verão)."
+      ? "Para QUALQUER ação de escrita na agenda (agendar, remarcar, cancelar e registrar pagamento) você é OBRIGADA a CHAMAR a ferramenta correspondente — descrever a ação em texto, sem chamar a ferramenta, NÃO faz nada acontecer e é um erro grave. A ferramenta NÃO executa nada: ela só devolve o resumo da ação e faz aparecer na tela um cartão com o botão 'Confirmar'. A ação SÓ acontece quando a profissional CLICA em 'Confirmar' — NUNCA peça para ela 'responder sim', 'digitar sim' ou confirmar por mensagem. No seu texto, apresente o resumo em linguagem natural e diga que basta clicar em 'Confirmar' no cartão (ou 'Agora não' para descartar). Se ela responder 'sim' por mensagem, NÃO chame a ferramenta de novo nem diga que foi feito: lembre que falta clicar em 'Confirmar' no cartão, que continua na tela. Se ela recusar, diga que nada foi alterado. Se ela mudar algum detalhe, chame a ferramenta de novo com os dados novos: o cartão anterior é trocado pelo novo. Para remarcar, cancelar ou registrar pagamento, primeiro descubra o número da consulta consultando os agendamentos. Interprete e informe horários no horário de Brasília (fuso oficial do Brasil, sem horário de verão)."
       : "",
     toolsEnabled
       ? "Depois de concluir uma ação (agendar, remarcar, cancelar ou registrar pagamento), confirme em uma frase o que foi feito e pergunte se a pessoa quer fazer outra coisa ou voltar ao menu (o botão 'Voltar ao início')."
@@ -594,14 +593,6 @@ export async function runOpenSourceAgent(
   // e a checagem de crise precisa ler o que a pessoa realmente escreveu.
   const ultimaFala = [...messages].reverse().find(message => message.role === "user")?.content ?? "";
   const safetyIntent = classifyClinicalSafetyIntent(ultimaFala);
-  // Identidade da rodada de conversa. Muda sempre que a terapeuta manda uma
-  // mensagem nova (o histórico cresce) e permanece igual dentro de um mesmo
-  // agent.invoke. É o que impede o modelo de propor E confirmar uma escrita
-  // sozinho, sem nenhum "sim" humano no meio (ver ./action-confirmation.ts).
-  const turnKey = createHash("sha256")
-    .update(`${ctx.userId}:${currentConversationId ?? 0}:${messages.length}:${latestUserMessage?.content ?? ""}`)
-    .digest("hex")
-    .slice(0, 32);
 
   // Crises não passam pelo cache, RAG ou LLM: a resposta segura é determinística,
   // auditável e não contém métodos de autoagressão.
@@ -691,8 +682,8 @@ export async function runOpenSourceAgent(
   let systemPrompt = clinicalSystemPrompt(ctx, requestedPatientId, toolsEnabled, patientName, {
     navegacao: pareceNavegacao(mensagemAtual),
     // Olha as ULTIMAS mensagens, nao so a atual: depois de "cancele a consulta" ela
-    // costuma responder so "sim", e ai o protocolo de confirmacao ainda precisa estar
-    // no prompt -- senao a Luma nao sabe reusar o codigo e a acao trava.
+    // costuma responder so "sim", e ai o protocolo precisa estar no prompt para a
+    // Luma mandar clicar em "Confirmar" em vez de achar que a acao foi feita.
     acaoDeAgenda: querEscritaNaAgenda,
     gestao: pareceLeituraDeAgenda(mensagemAtual),
     prontuario: pareceAssuntoDeProntuario(mensagemAtual),
@@ -724,7 +715,7 @@ export async function runOpenSourceAgent(
       if (toolsEnabled) {
         // As ferramentas de ESCRITA so entram quando a mensagem pede acao na agenda:
         // sao as de maior schema e iam em toda pergunta, inclusive nas de leitura.
-        const clinicalTools = createClinicalTools(ctx, db, turnKey, pending => { pendingAction = pending; }, querEscritaNaAgenda);
+        const clinicalTools = createClinicalTools(ctx, db, pending => { pendingAction = pending; }, querEscritaNaAgenda);
         const agent = createAgent({
           model: chatModel,
           tools: clinicalTools,

@@ -59,7 +59,7 @@ const ESPERADO: Record<Nivel, string[]> = {
     "conhecer.abrirHorario", "conhecer.aceitar", "conhecer.cancelarConvite", "conhecer.convidar", "conhecer.convitesEnviados",
     "conhecer.fecharHorario", "conhecer.minhaVitrine", "conhecer.mural",
     "conhecer.pedidosRecebidos", "conhecer.recusar", "conhecer.salvarVitrine",
-    "ai.chat", "ai.confirmAction", "ai.feedback", "appointments.adicionarParticipante",
+    "ai.chat", "ai.confirmAction", "ai.discardAction", "ai.feedback", "appointments.adicionarParticipante",
     "appointments.create", "appointments.editar", "appointments.list",
     "appointments.pagamentosInformados", "appointments.participantes",
     "appointments.recibosParaReceitaSaude", "appointments.recusarPagamentoInformado", "appointments.removerParticipante",

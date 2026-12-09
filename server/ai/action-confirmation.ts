@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 /**
  * Confirmação das ações de ESCRITA da Luma (agendar, remarcar, cancelar, pagamento).
@@ -8,21 +8,21 @@ import { createHash, randomBytes } from "node:crypto";
  * Um modelo aberto que alucinasse `true` na primeira chamada escrevia na agenda
  * real sem nenhum "sim" humano — prompt não é controle de acesso.
  *
- * Agora a autoridade é do servidor. A primeira chamada não executa nada: registra
- * a ação completa (ferramenta + parâmetros + resumo legível) e devolve um código
- * aleatório. Há dois caminhos para resgatá-lo, com regras diferentes:
+ * A autoridade é do servidor. A ferramenta não executa nada: registra a ação
+ * completa (ferramenta + parâmetros + resumo legível) e devolve um código, que a
+ * interface mostra num cartão com "Confirmar". Só o clique da terapeuta
+ * (`confirmPendingActionByHuman`, numa requisição autenticada dela) executa, e o
+ * modelo não participa da decisão.
  *
- *  - `confirmPendingActionByHuman` — a terapeuta clica no botão de confirmação na
- *    interface. É o caminho forte: a execução parte de uma requisição autenticada
- *    dela, e o modelo não participa da decisão.
- *  - `consumePendingAction` — o próprio agente devolve o código numa chamada
- *    seguinte. Serve de retaguarda quando ela responde "sim" por texto. Exige que
- *    os parâmetros sejam idênticos aos propostos e que a rodada de conversa tenha
- *    MUDADO: dentro de um mesmo `agent.invoke` o turnKey é constante, então o
- *    modelo não consegue propor e confirmar sozinho.
+ * Até 07/12/2026 havia também o caminho por texto: o agente devolvia o código
+ * depois de um "sim". A auditoria daquele dia mostrou que o servidor não tinha
+ * como saber se a resposta foi mesmo um sim (um "não" passava, se o modelo
+ * chamasse a ferramenta), e o Guilherme decidiu: só pelo botão. "Agora não"
+ * revoga o código (`revokePendingAction`) e uma proposta nova revoga as anteriores
+ * da mesma terapeuta: vale só o cartão que está na tela.
  *
  * O estado vive em memória: o TTL é curto e, no pior caso (restart, segunda
- * instância), o código é recusado e a terapeuta confirma de novo — falha fechada,
+ * instância), o código é recusado e a terapeuta pede de novo — falha fechada,
  * nunca aberta.
  */
 
@@ -30,26 +30,17 @@ const MAX_PENDING_ACTIONS = 500;
 
 export type PendingActionParams = Record<string, string | number | boolean | null | undefined>;
 
-export type PendingActionRequest = {
+export type PendingAction = {
   therapistId: number;
-  /** Identifica a rodada de conversa; muda quando a terapeuta manda outra mensagem. */
-  turnKey: string;
   toolName: string;
   params: PendingActionParams;
-};
-
-export type PendingAction = PendingActionRequest & {
   /** Texto que a terapeuta lê antes de confirmar. */
   resumo: string;
 };
 
-type PendingActionRecord = PendingAction & { expiresAt: number; fingerprint: string };
+type PendingActionRecord = PendingAction & { expiresAt: number };
 
-export type ConfirmationRejection = "missing" | "unknown" | "expired" | "foreign" | "mismatch" | "same_turn";
-
-export type ConfirmationResult =
-  | { ok: true }
-  | { ok: false; reason: ConfirmationRejection; message: string };
+export type ConfirmationRejection = "missing" | "unknown" | "expired" | "foreign";
 
 export type HumanConfirmationResult =
   | { ok: true; action: PendingAction }
@@ -59,20 +50,6 @@ const pendingActions = new Map<string, PendingActionRecord>();
 
 export function getConfirmationTtlMs(env: NodeJS.ProcessEnv = process.env): number {
   return Math.max(60, Number(env.AI_ACTION_CONFIRMATION_TTL_SECONDS ?? 900)) * 1_000;
-}
-
-/**
- * Impressão digital estável da ação. Ordena as chaves para que a mesma ação
- * descrita em ordem diferente produza o mesmo valor, e normaliza ausente/nulo
- * para "" — assim `duration: undefined` (que vira 60 por padrão) não gera uma
- * digital diferente de `duration: 60`.
- */
-export function actionFingerprint(toolName: string, params: PendingActionParams): string {
-  const canonical = Object.keys(params)
-    .sort()
-    .map(key => `${key}=${params[key] ?? ""}`)
-    .join("&");
-  return createHash("sha256").update(`${toolName}?${canonical}`).digest("hex").slice(0, 32);
 }
 
 function pruneExpired(now: number): void {
@@ -90,29 +67,29 @@ export function issuePendingAction(
   ttlMs = getConfirmationTtlMs(),
 ): string {
   pruneExpired(now);
+  // Vale só a proposta mais recente: a tela mostra um cartão por vez, e um código
+  // antigo esquecido não pode continuar valendo.
+  for (const code of Array.from(pendingActions.keys())) {
+    if (pendingActions.get(code)?.therapistId === action.therapistId) pendingActions.delete(code);
+  }
   // Teto de memória: descarta o mais antigo (Map preserva ordem de inserção).
   while (pendingActions.size >= MAX_PENDING_ACTIONS) {
     const oldest = pendingActions.keys().next().value as string | undefined;
     if (!oldest) break;
     pendingActions.delete(oldest);
   }
-  // 9 bytes -> 12 caracteres base64url, ~72 bits. O modelo não adivinha e não vê
-  // o código antes de a ferramenta devolvê-lo.
+  // 9 bytes -> 12 caracteres base64url, ~72 bits: não dá para adivinhar.
   const code = randomBytes(9).toString("base64url");
-  pendingActions.set(code, {
-    ...action,
-    fingerprint: actionFingerprint(action.toolName, action.params),
-    expiresAt: now + ttlMs,
-  });
+  pendingActions.set(code, { ...action, expiresAt: now + ttlMs });
   return code;
 }
 
-const REFAZER = "Chame a ferramenta de novo SEM codigoConfirmacao, mostre o resumo à terapeuta e peça a confirmação outra vez.";
+const REFAZER = "Peça de novo à Luma.";
 
 /**
- * Busca comum aos dois caminhos. Código inexistente, já usado ou de outra
- * terapeuta devolvem a MESMA mensagem de propósito: não vale entregar um oráculo
- * que diferencie "não existe" de "é de outra pessoa".
+ * Código inexistente, já usado ou de outra terapeuta devolvem a MESMA mensagem de
+ * propósito: não vale entregar um oráculo que diferencie "não existe" de "é de
+ * outra pessoa".
  */
 function lookup(code: string | undefined, therapistId: number, now: number):
   | { ok: true; code: string; record: PendingActionRecord }
@@ -126,47 +103,23 @@ function lookup(code: string | undefined, therapistId: number, now: number):
   // por TTL acontece na emissão (issuePendingAction).
   const record = pendingActions.get(chave);
   if (!record || record.therapistId !== therapistId) {
-    return { ok: false, reason: record ? "foreign" : "unknown", message: `Código de confirmação inválido ou já utilizado. ${REFAZER}` };
+    return {
+      ok: false,
+      reason: record ? "foreign" : "unknown",
+      message: `Esta proposta não vale mais: já foi confirmada, descartada ou trocada por outra. ${REFAZER}`,
+    };
   }
   if (record.expiresAt <= now) {
     pendingActions.delete(chave);
-    return { ok: false, reason: "expired", message: `O código de confirmação expirou. ${REFAZER}` };
+    return { ok: false, reason: "expired", message: `A proposta expirou. ${REFAZER}` };
   }
   return { ok: true, code: chave, record };
 }
 
-/** Caminho do agente: exige parâmetros idênticos e rodada de conversa diferente. */
-export function consumePendingAction(
-  code: string | undefined,
-  request: PendingActionRequest,
-  now = Date.now(),
-): ConfirmationResult {
-  const found = lookup(code, request.therapistId, now);
-  if (!found.ok) return found;
-
-  if (found.record.fingerprint !== actionFingerprint(request.toolName, request.params)) {
-    return {
-      ok: false,
-      reason: "mismatch",
-      message: "Os dados da ação mudaram depois da proposta (paciente, horário, duração ou valor diferente). Por segurança não executei nada. Apresente o novo resumo e peça uma nova confirmação.",
-    };
-  }
-  if (found.record.turnKey === request.turnKey) {
-    return {
-      ok: false,
-      reason: "same_turn",
-      message: "A confirmação precisa partir da terapeuta. Apresente o resumo, aguarde a resposta dela e só então chame a ferramenta com o código.",
-    };
-  }
-
-  pendingActions.delete(found.code); // uso único
-  return { ok: true };
-}
-
 /**
- * Caminho da interface: a terapeuta clicou em "Confirmar". Não há turnKey nem
- * parâmetros vindos do modelo — a ação executada é exatamente a que foi
- * registrada na proposta, e o clique autenticado já é a prova de consentimento.
+ * A terapeuta clicou em "Confirmar". Não há parâmetros vindos do modelo: a ação
+ * executada é exatamente a que foi registrada na proposta, e o clique autenticado
+ * é a prova de consentimento.
  */
 export function confirmPendingActionByHuman(
   code: string | undefined,
@@ -175,9 +128,15 @@ export function confirmPendingActionByHuman(
 ): HumanConfirmationResult {
   const found = lookup(code, therapistId, now);
   if (!found.ok) return found;
-  const { expiresAt: _expiresAt, fingerprint: _fingerprint, ...action } = found.record;
+  const { expiresAt: _expiresAt, ...action } = found.record;
   pendingActions.delete(found.code); // uso único
   return { ok: true, action };
+}
+
+/** "Agora não": o código deixa de valer. Só a dona revoga; código alheio ou inexistente é ignorado. */
+export function revokePendingAction(code: string, therapistId: number): void {
+  const chave = code.trim();
+  if (pendingActions.get(chave)?.therapistId === therapistId) pendingActions.delete(chave);
 }
 
 /** Só para os testes: zera o estado entre casos. */

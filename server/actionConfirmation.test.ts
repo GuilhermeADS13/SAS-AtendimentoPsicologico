@@ -1,95 +1,26 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  actionFingerprint,
   clearPendingActions,
   confirmPendingActionByHuman,
-  consumePendingAction,
   issuePendingAction,
+  revokePendingAction,
   type PendingAction,
 } from "./ai/action-confirmation";
+import { createClinicalTools } from "./ai/clinical-tools";
 
 const acao = (overrides: Partial<PendingAction> = {}): PendingAction => ({
   therapistId: 3,
-  turnKey: "turno-1",
   toolName: "cancelar_consulta",
   params: { appointmentId: 7 },
-  resumo: "Cancelar a consulta #7 de 25/08/2026 14:00.",
+  resumo: "Cancelar a consulta de Ana Souza (#7) de 25/08/2026 14:00.",
   ...overrides,
-});
-
-const pedido = (overrides: Partial<PendingAction> = {}) => {
-  const { resumo: _resumo, ...request } = acao(overrides);
-  return request;
-};
-
-describe("confirmação pelo agente", () => {
-  beforeEach(() => clearPendingActions());
-
-  it("recusa execução sem código", () => {
-    expect(consumePendingAction(undefined, pedido())).toMatchObject({ ok: false, reason: "missing" });
-  });
-
-  // A propriedade central: mesmo de posse do código, o modelo não executa dentro
-  // da mesma rodada em que a ação foi proposta. Um humano precisa ter falado.
-  it("recusa o código na mesma rodada em que foi emitido", () => {
-    const code = issuePendingAction(acao());
-    expect(consumePendingAction(code, pedido())).toMatchObject({ ok: false, reason: "same_turn" });
-  });
-
-  it("aceita o código na rodada seguinte", () => {
-    const code = issuePendingAction(acao());
-    expect(consumePendingAction(code, pedido({ turnKey: "turno-2" }))).toEqual({ ok: true });
-  });
-
-  it("consome o código uma única vez", () => {
-    const code = issuePendingAction(acao());
-    expect(consumePendingAction(code, pedido({ turnKey: "turno-2" })).ok).toBe(true);
-    expect(consumePendingAction(code, pedido({ turnKey: "turno-3" }))).toMatchObject({ ok: false, reason: "unknown" });
-  });
-
-  it("recusa código expirado", () => {
-    const code = issuePendingAction(acao(), 0, 60_000);
-    expect(consumePendingAction(code, pedido({ turnKey: "turno-2" }), 60_001)).toMatchObject({ ok: false, reason: "expired" });
-  });
-
-  it("recusa quando os parâmetros mudam entre a proposta e a execução", () => {
-    const code = issuePendingAction(acao());
-    const adulterado = pedido({ turnKey: "turno-2", params: { appointmentId: 8 } });
-    expect(consumePendingAction(code, adulterado)).toMatchObject({ ok: false, reason: "mismatch" });
-  });
-
-  it("recusa quando o modelo troca a ferramenta mantendo os parâmetros", () => {
-    const code = issuePendingAction(acao());
-    const trocado = pedido({ turnKey: "turno-2", toolName: "registrar_pagamento" });
-    expect(consumePendingAction(code, trocado)).toMatchObject({ ok: false, reason: "mismatch" });
-  });
-
-  it("recusa código emitido para outra terapeuta", () => {
-    const code = issuePendingAction(acao({ therapistId: 3 }));
-    expect(consumePendingAction(code, pedido({ turnKey: "turno-2", therapistId: 99 }))).toMatchObject({ ok: false, reason: "foreign" });
-  });
-
-  it("recusa código inventado", () => {
-    issuePendingAction(acao());
-    expect(consumePendingAction("codigo-falso-123", pedido({ turnKey: "turno-2" }))).toMatchObject({ ok: false, reason: "unknown" });
-  });
-
-  it("não vaza se o código existe: alheio e inexistente dão a mesma mensagem", () => {
-    const code = issuePendingAction(acao({ therapistId: 3 }));
-    const alheio = consumePendingAction(code, pedido({ turnKey: "turno-2", therapistId: 99 }));
-    const inexistente = consumePendingAction("nao-existe-abc", pedido({ turnKey: "turno-2", therapistId: 99 }));
-    expect(alheio.ok).toBe(false);
-    expect(inexistente.ok).toBe(false);
-    expect((alheio as { message: string }).message).toBe((inexistente as { message: string }).message);
-  });
 });
 
 describe("confirmação pela terapeuta na interface", () => {
   beforeEach(() => clearPendingActions());
 
-  // O clique autenticado é a prova de consentimento: não há rodada de conversa
-  // para comparar, e a regra de turno não se aplica.
-  it("aceita na mesma rodada em que a ação foi proposta", () => {
+  // O clique autenticado é a prova de consentimento.
+  it("executa a ação proposta", () => {
     const code = issuePendingAction(acao());
     const result = confirmPendingActionByHuman(code, 3);
     expect(result.ok).toBe(true);
@@ -100,6 +31,10 @@ describe("confirmação pela terapeuta na interface", () => {
     const code = issuePendingAction(acao({ params: { appointmentId: 7 } }));
     const result = confirmPendingActionByHuman(code, 3);
     expect(result.ok && result.action.params).toEqual({ appointmentId: 7 });
+  });
+
+  it("recusa sem código", () => {
+    expect(confirmPendingActionByHuman(undefined, 3)).toMatchObject({ ok: false, reason: "missing" });
   });
 
   it("é de uso único", () => {
@@ -113,28 +48,123 @@ describe("confirmação pela terapeuta na interface", () => {
     expect(confirmPendingActionByHuman(code, 99)).toMatchObject({ ok: false, reason: "foreign" });
   });
 
+  it("recusa código inventado", () => {
+    issuePendingAction(acao());
+    expect(confirmPendingActionByHuman("codigo-falso-123", 3)).toMatchObject({ ok: false, reason: "unknown" });
+  });
+
   it("recusa código expirado", () => {
     const code = issuePendingAction(acao(), 0, 60_000);
     expect(confirmPendingActionByHuman(code, 3, 60_001)).toMatchObject({ ok: false, reason: "expired" });
   });
 
-  it("um código gasto pelo agente não serve mais para o botão", () => {
-    const code = issuePendingAction(acao());
-    expect(consumePendingAction(code, pedido({ turnKey: "turno-2" })).ok).toBe(true);
-    expect(confirmPendingActionByHuman(code, 3)).toMatchObject({ ok: false, reason: "unknown" });
+  it("não vaza se o código existe: alheio e inexistente dão a mesma mensagem", () => {
+    const code = issuePendingAction(acao({ therapistId: 3 }));
+    const alheio = confirmPendingActionByHuman(code, 99);
+    const inexistente = confirmPendingActionByHuman("nao-existe-abc", 99);
+    expect(alheio.ok).toBe(false);
+    expect(inexistente.ok).toBe(false);
+    expect((alheio as { message: string }).message).toBe((inexistente as { message: string }).message);
   });
 });
 
-describe("impressão digital da ação", () => {
-  it("independe da ordem das chaves", () => {
-    expect(actionFingerprint("agendar_consulta", { patientId: 1, duration: 60 }))
-      .toBe(actionFingerprint("agendar_consulta", { duration: 60, patientId: 1 }));
+// Auditoria de 07/12/2026: "Agora não" só limpava a tela e propostas antigas
+// continuavam valendo no servidor.
+describe("só vale o cartão que está na tela", () => {
+  beforeEach(() => clearPendingActions());
+
+  it("'Agora não' revoga o código", () => {
+    const code = issuePendingAction(acao());
+    revokePendingAction(code, 3);
+    expect(confirmPendingActionByHuman(code, 3)).toMatchObject({ ok: false, reason: "unknown" });
   });
 
-  it("trata ausente e nulo como vazio, mas separa ferramentas diferentes", () => {
-    expect(actionFingerprint("agendar_consulta", { notes: undefined }))
-      .toBe(actionFingerprint("agendar_consulta", { notes: "" }));
-    expect(actionFingerprint("agendar_consulta", { appointmentId: 7 }))
-      .not.toBe(actionFingerprint("cancelar_consulta", { appointmentId: 7 }));
+  it("só a dona revoga", () => {
+    const code = issuePendingAction(acao({ therapistId: 3 }));
+    revokePendingAction(code, 99);
+    expect(confirmPendingActionByHuman(code, 3).ok).toBe(true);
+  });
+
+  it("proposta nova invalida a anterior da mesma terapeuta", () => {
+    const antiga = issuePendingAction(acao({ params: { appointmentId: 7 } }));
+    const nova = issuePendingAction(acao({ params: { appointmentId: 8 } }));
+    expect(confirmPendingActionByHuman(antiga, 3)).toMatchObject({ ok: false, reason: "unknown" });
+    const result = confirmPendingActionByHuman(nova, 3);
+    expect(result.ok && result.action.params).toEqual({ appointmentId: 8 });
+  });
+
+  it("proposta de outra terapeuta não mexe na dela", () => {
+    const dela = issuePendingAction(acao({ therapistId: 3 }));
+    issuePendingAction(acao({ therapistId: 99 }));
+    expect(confirmPendingActionByHuman(dela, 3).ok).toBe(true);
+  });
+});
+
+/**
+ * As 4 ferramentas de escrita só propõem: nenhuma grava, nem chamada de novo
+ * depois de um "sim". O banco falso responde as leituras em ordem e explode em
+ * qualquer escrita.
+ */
+describe("ferramentas de escrita da Luma", () => {
+  beforeEach(() => clearPendingActions());
+
+  const consulta = {
+    id: 7, therapistId: 3, patientId: 5, scheduledAt: new Date("2030-08-26T17:00:00Z"),
+    duration: 50, status: "scheduled", price: 15000, paid: false,
+  };
+  const paciente = { id: 5, therapistId: 3, firstName: "Ana", lastName: "Souza" };
+
+  function bancoFalso(leituras: unknown[][]) {
+    const escrita = () => { throw new Error("a ferramenta tentou gravar"); };
+    const consultaEmCadeia = (): unknown => {
+      const cadeia: Record<string, unknown> = {};
+      for (const metodo of ["from", "where", "limit", "orderBy", "innerJoin", "leftJoin"]) cadeia[metodo] = () => cadeia;
+      cadeia.then = (ok: (linhas: unknown[]) => unknown, erro: (e: unknown) => unknown) =>
+        Promise.resolve(leituras.shift() ?? []).then(ok, erro);
+      return cadeia;
+    };
+    return { select: consultaEmCadeia, update: escrita, insert: escrita, delete: escrita } as never;
+  }
+
+  async function chamar(nome: string, args: Record<string, unknown>, leituras: unknown[][]) {
+    const propostas: Array<{ code: string; resumo: string }> = [];
+    const ferramentas = createClinicalTools(
+      { userId: 1, role: "therapist", therapistId: 3 },
+      bancoFalso(leituras),
+      p => propostas.push(p),
+    ) as unknown as Array<{ name: string; invoke: (a: Record<string, unknown>) => Promise<string> }>;
+    const saida = await ferramentas.find(f => f.name === nome)!.invoke(args);
+    return { saida, propostas };
+  }
+
+  it("cancelar só propõe, com o nome do paciente no resumo", async () => {
+    const { saida, propostas } = await chamar("cancelar_consulta", { appointmentId: 7 }, [[consulta], [paciente]]);
+    expect(saida).toContain("AINDA NÃO EXECUTADO");
+    expect(propostas).toHaveLength(1);
+    expect(propostas[0].resumo).toContain("Ana Souza");
+  });
+
+  it("pagamento mostra paciente e valor", async () => {
+    const { propostas } = await chamar("registrar_pagamento", { appointmentId: 7 }, [[consulta], [paciente]]);
+    expect(propostas[0].resumo).toContain("Ana Souza");
+    expect(propostas[0].resumo).toMatch(/R\$\s?150,00/);
+  });
+
+  it("agendar mostra a observação que vai junto", async () => {
+    const { propostas } = await chamar("agendar_consulta", {
+      patientId: 5, scheduledAt: "2030-08-26T14:00:00", notes: "trazer exames",
+    }, [[paciente], []]);
+    expect(propostas[0].resumo).toContain("Ana Souza");
+    expect(propostas[0].resumo).toContain("trazer exames");
+  });
+
+  it("não aceita mais código de confirmação vindo do modelo", async () => {
+    const primeira = await chamar("cancelar_consulta", { appointmentId: 7 }, [[consulta], [paciente]]);
+    // O modelo repete a chamada com o código, como fazia depois de um "sim":
+    // a ferramenta ignora e só propõe de novo, sem gravar.
+    const segunda = await chamar("cancelar_consulta", { appointmentId: 7, codigoConfirmacao: primeira.propostas[0].code }, [[consulta], [paciente]]);
+    expect(segunda.saida).toContain("AINDA NÃO EXECUTADO");
+    expect(confirmPendingActionByHuman(primeira.propostas[0].code, 3).ok).toBe(false);
+    expect(confirmPendingActionByHuman(segunda.propostas[0].code, 3).ok).toBe(true);
   });
 });

@@ -139,11 +139,12 @@ describe("avaliarSumico", () => {
 describe("foco do prompt (custo por pergunta)", () => {
   const prompt = (foco?: Parameters<typeof clinicalSystemPrompt>[4]) =>
     clinicalSystemPrompt(therapistContext, 5, true, "Fulana", foco);
+  const PROTOCOLO_DE_ESCRITA = "A ferramenta NÃO executa nada";
   const semNada = { navegacao: false, acaoDeAgenda: false, gestao: false };
 
   it("sem foco declarado manda tudo (nenhum chamador antigo perde instrução)", () => {
     const completo = prompt();
-    expect(completo).toContain("codigoConfirmacao");
+    expect(completo).toContain(PROTOCOLO_DE_ESCRITA);
     expect(completo).toContain("ENCERRAMENTO:");
   });
 
@@ -157,8 +158,15 @@ describe("foco do prompt (custo por pergunta)", () => {
   });
 
   it("só manda o protocolo de escrita quando há ação de agenda", () => {
-    expect(prompt(semNada)).not.toContain("codigoConfirmacao");
-    expect(prompt({ acaoDeAgenda: true })).toContain("codigoConfirmacao");
+    expect(prompt(semNada)).not.toContain(PROTOCOLO_DE_ESCRITA);
+    expect(prompt({ acaoDeAgenda: true })).toContain(PROTOCOLO_DE_ESCRITA);
+  });
+
+  // Auditoria de 07/12/2026: um "sim" por mensagem não executa nada.
+  it("o protocolo manda clicar em Confirmar, sem confirmação por texto", () => {
+    const protocolo = prompt({ acaoDeAgenda: true });
+    expect(protocolo).toContain("NÃO chame a ferramenta de novo nem diga que foi feito");
+    expect(protocolo).not.toContain("codigoConfirmacao");
   });
 
   /**
@@ -288,7 +296,7 @@ describe("ferramentas enviadas por pergunta", () => {
   const ctx = { userId: 1, role: "therapist" as const, therapistId: 7 };
   const db = {} as never;
   const nomes = (incluirEscrita: boolean) =>
-    (createClinicalTools(ctx, db, "t", undefined, incluirEscrita) as Array<{ name: string }>)
+    (createClinicalTools(ctx, db, undefined, incluirEscrita) as Array<{ name: string }>)
       .map((t) => t.name);
 
   const ESCRITA = ["agendar_consulta", "remarcar_consulta", "cancelar_consulta", "registrar_pagamento"];
@@ -326,7 +334,7 @@ describe("ferramentas enviadas por pergunta", () => {
   });
 
   it("por padrao (sem informar) manda tudo, como antes", () => {
-    const padrao = (createClinicalTools(ctx, db, "t") as Array<{ name: string }>).map((t) => t.name);
+    const padrao = (createClinicalTools(ctx, db) as Array<{ name: string }>).map((t) => t.name);
     for (const escrita of ESCRITA) expect(padrao).toContain(escrita);
   });
 });

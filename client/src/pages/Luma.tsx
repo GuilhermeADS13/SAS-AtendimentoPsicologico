@@ -108,6 +108,7 @@ export default function Luma() {
   const chatMutation = trpc.ai.chat.useMutation();
   const siteHelpMutation = trpc.ai.siteHelp.useMutation();
   const confirmActionMutation = trpc.ai.confirmAction.useMutation();
+  const discardActionMutation = trpc.ai.discardAction.useMutation();
   const feedbackMutation = trpc.ai.feedback.useMutation({
     onSuccess: () => toast.success("Obrigada pelo retorno!"),
     onError: (e) => toast.error(e.message || "Não foi possível registrar a avaliação"),
@@ -191,7 +192,7 @@ export default function Luma() {
     setMessages([]);
     setConversationId(undefined);
     setFeedbackByMessageId({});
-    setPendingAction(null);
+    descartarProposta();
     setSugestoesPosAcao([]);
   }
 
@@ -201,8 +202,14 @@ export default function Luma() {
     setMessages([]);
     setConversationId(undefined);
     setFeedbackByMessageId({});
-    setPendingAction(null);
+    descartarProposta();
     setSugestoesPosAcao([]);
+  }
+
+  /** Tira o cartão da tela e invalida o código no servidor (auditoria de 07/12/2026). */
+  function descartarProposta() {
+    if (pendingAction) discardActionMutation.mutate({ code: pendingAction.code });
+    setPendingAction(null);
   }
 
   async function handleSend(content: string) {
@@ -214,9 +221,10 @@ export default function Luma() {
     // pergunta for sobre a AGENDA dele, a própria Luma pede para selecionar.
 
     const requestId = crypto.randomUUID();
-    // Uma mensagem nova invalida a proposta anterior: o resumo que a terapeuta
-    // leu pode não corresponder mais ao que ela acabou de pedir.
-    setPendingAction(null);
+    // O cartão FICA ao mandar mensagem: só o clique executa, então quem responde
+    // "sim" por texto precisa do cartão ainda na tela para clicar. Se ela mudar um
+    // detalhe, a Luma propõe de novo e o cartão novo substitui este (o servidor
+    // também invalida o código anterior).
     const nextMessages: Message[] = [...messages, { role: "user", content }];
     setMessages(nextMessages);
     try {
@@ -265,12 +273,12 @@ export default function Luma() {
         content: result.content,
         sources: result.sources,
       }]);
-      setPendingAction(result.pendingAction ?? null);
+      if (result.pendingAction) setPendingAction(result.pendingAction);
       // Sem proposta pendente para confirmar, oferece o "e agora?" da terapeuta —
       // para a conversa não parar depois de cada resposta (como já acontece com o
-      // paciente). Com proposta pendente, o foco é confirmar/descartar, então não
-      // polui com sugestões.
-      if (!result.pendingAction) setSugestoesPosAcao(proximosPassosTerapeuta(content));
+      // paciente). Com proposta pendente (nova ou a que continua na tela), o foco é
+      // confirmar/descartar, então não polui com sugestões.
+      if (!result.pendingAction && !pendingAction) setSugestoesPosAcao(proximosPassosTerapeuta(content));
     } catch (err) {
       // Rate limit do provedor de IA (429/TPM do plano) é temporário e não é
       // "falha do sistema": a mensagem genérica assustava ("informe a equipe")
@@ -362,7 +370,7 @@ export default function Luma() {
   }
 
   function handleDismissAction() {
-    setPendingAction(null);
+    descartarProposta();
     toast.info("Proposta descartada. Nada foi alterado na agenda.");
   }
 

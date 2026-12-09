@@ -70,7 +70,7 @@ import { relatorioDaPsicologa } from "./relatorioDeGestao";
 import { answerSiteHelp } from "./ai/site-help";
 import { mascararParaIA } from "./ai/data-loss-prevention";
 import { executarAcaoAgenda, horarioEmConflito, resolveAiAccessContext } from "./ai/clinical-tools";
-import { confirmPendingActionByHuman } from "./ai/action-confirmation";
+import { confirmPendingActionByHuman, revokePendingAction } from "./ai/action-confirmation";
 import { recordAiAuditEvent } from "./ai/audit";
 import {
   avisarPsicologaDoPagamentoInformado,
@@ -730,8 +730,8 @@ export const appRouter = router({
         return { success: true as const };
       }),
 
-    // Confirmação HUMANA de uma ação de escrita proposta pela Luma. Este é o
-    // caminho forte: a execução parte de um clique autenticado da terapeuta e o
+    // Confirmação HUMANA de uma ação de escrita proposta pela Luma. É o ÚNICO
+    // caminho que executa: a execução parte de um clique autenticado da terapeuta e o
     // modelo não participa da decisão. O código é de uso único, tem TTL curto e
     // só vale para quem o recebeu; a ação executada é exatamente a que foi
     // registrada na proposta, não a que o modelo disser agora.
@@ -790,6 +790,17 @@ export const appRouter = router({
         });
 
         return { content, messageId, toolName: confirmed.action.toolName };
+      }),
+
+    // "Agora não" no cartão: o código deixa de valer no servidor, não só na tela.
+    discardAction: therapistProcedure
+      .input(z.object({ code: z.string().trim().min(8).max(64) }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        const accessContext = await resolveAiAccessContext(db, { id: ctx.user.id, role: ctx.user.role });
+        if (accessContext.therapistId) revokePendingAction(input.code, accessContext.therapistId);
+        return { success: true as const };
       }),
   }),
 

@@ -5,7 +5,7 @@ import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
 import { appointments, patients, therapists, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import type { AiAccessContext } from "./access";
-import { consumePendingAction, issuePendingAction, type PendingActionParams } from "./action-confirmation";
+import { issuePendingAction, type PendingActionParams } from "./action-confirmation";
 import { formatarBRL } from "../../shared/dinheiro";
 import { DESLOCAMENTO_BR } from "../../shared/datas";
 import { pendenciasDoProntuario } from "../../shared/prontuario";
@@ -581,8 +581,6 @@ export async function executarAcaoAgenda(
 export function createClinicalTools(
   ctx: AiAccessContext,
   db: Db,
-  /** Rodada de conversa atual; muda a cada mensagem nova da terapeuta. Ver action-confirmation.ts. */
-  turnKey = "",
   /** Entrega a ação pendente à interface, que renderiza o botão de confirmação. */
   onPendingAction?: (pending: { code: string; toolName: string; resumo: string }) => void,
   /**
@@ -600,42 +598,28 @@ export function createClinicalTools(
 ) {
   const patientIdSchema = z.object({ patientId: z.number().int().positive().optional() });
 
-  const codigoConfirmacaoSchema = z.string().trim().min(8).max(64).optional()
-    .describe("Código devolvido pela PRÓPRIA ferramenta na chamada de proposta. Preencha somente DEPOIS que a terapeuta responder 'sim'; nunca invente um valor.");
-
   /**
-   * Trava única das 4 ferramentas de escrita. A primeira chamada não executa:
-   * registra a ação no servidor, avisa a interface (que mostra o botão de
-   * confirmação) e devolve um código. A execução só acontece com o código de
-   * volta — pelo botão da terapeuta ou por uma mensagem seguinte dela.
+   * Trava única das 4 ferramentas de escrita: nenhuma executa. Registra a ação no
+   * servidor e avisa a interface, que mostra o cartão com "Confirmar". Só o clique
+   * da terapeuta executa (ai.confirmAction → executarAcaoAgenda); por texto, nem
+   * com "sim" (auditoria de 07/12/2026, ver action-confirmation.ts).
    */
-  const confirmarOuPropor = (
-    toolName: string,
-    therapistId: number,
-    params: PendingActionParams,
-    codigo: string | undefined,
-    resumo: string,
-  ): { ok: true } | { ok: false; reply: string } => {
-    const request = { therapistId, turnKey, toolName, params };
-    if (!codigo?.trim()) {
-      const code = issuePendingAction({ ...request, resumo });
-      onPendingAction?.({ code, toolName, resumo });
-      return {
-        ok: false,
-        reply: `AINDA NÃO EXECUTADO. ${resumo} A terapeuta já está vendo um botão de confirmação na tela — peça que ela confirme por ali. Se ela preferir responder por texto, aguarde o "sim" e só então chame ${toolName} de novo com codigoConfirmacao="${code}".`,
-      };
-    }
-    const result = consumePendingAction(codigo, request);
-    return result.ok ? { ok: true } : { ok: false, reply: `NÃO EXECUTADO. ${result.message}` };
+  const propor = (toolName: string, therapistId: number, params: PendingActionParams, resumo: string): string => {
+    const code = issuePendingAction({ therapistId, toolName, params, resumo });
+    onPendingAction?.({ code, toolName, resumo });
+    return `AINDA NÃO EXECUTADO. ${resumo} A terapeuta está vendo na tela um cartão com o botão "Confirmar": a ação só acontece quando ELA clicar. Você não executa nada, nem se ela responder "sim" por mensagem.`;
   };
 
-  // Ferramentas de ESCRITA, só para terapeuta. TODAS passam pelo mesmo protocolo:
-  // propõem, esperam a confirmação e só então chamam executarAcaoAgenda — o
-  // único ponto do módulo que escreve na agenda. Nenhuma toca em prontuário,
-  // sessão ou documento.
+  /** Nome do paciente no resumo: só o número da consulta não diz de quem é. */
+  const pacienteDa = async (appt: typeof appointments.$inferSelect) =>
+    (await getScopedPatientName(db, ctx, appt.patientId)) ?? "paciente";
+
+  // Ferramentas de ESCRITA, só para terapeuta. TODAS só propõem; quem escreve na
+  // agenda é executarAcaoAgenda, chamado pelo clique em "Confirmar". Nenhuma toca
+  // em prontuário, sessão ou documento.
   const schedulingTools = ctx.role === "therapist" && incluirEscrita ? [
     // AGENDAR (com recorrência semanal opcional)
-    tool(async ({ patientId, scheduledAt, durationMinutes, notes, repetirSemanas, codigoConfirmacao }) => {
+    tool(async ({ patientId, scheduledAt, durationMinutes, notes, repetirSemanas }) => {
       const patient = await authorizedPatient(db, ctx, patientId);
       const when = parseHorarioSP(scheduledAt);
       if (!when) return "Data/hora inválida. Peça à terapeuta a data e a hora exatas (ex.: 25/08/2026 às 14:00).";
@@ -660,28 +644,27 @@ export function createClinicalTools(
       }
       if (emConflito === semanas) return `Todos os horários pedidos já têm consulta na sua agenda (a partir de ${fmtSP(when)}). Não propus nada: sugira outro horário à terapeuta.`;
       const aviso = emConflito ? ` Atenção: ${emConflito} data(s) já têm consulta e serão puladas.` : "";
+      // A observação vai gravada na consulta: ela precisa ver o que vai junto.
+      const observacao = params.notes ? ` Observação: "${params.notes}".` : "";
       const resumo = semanas > 1
-        ? `Agendar ${semanas} consultas semanais com ${nome}, ${duration} min, a partir de ${fmtSP(when)}.${aviso}`
-        : `Agendar consulta com ${nome} em ${fmtSP(when)}, ${duration} minutos.${aviso}`;
+        ? `Agendar ${semanas} consultas semanais com ${nome}, ${duration} min, a partir de ${fmtSP(when)}.${observacao}${aviso}`
+        : `Agendar consulta com ${nome} em ${fmtSP(when)}, ${duration} minutos.${observacao}${aviso}`;
 
-      const confirmacao = confirmarOuPropor("agendar_consulta", patient.therapistId, params, codigoConfirmacao, resumo);
-      if (!confirmacao.ok) return confirmacao.reply;
-      return executarAcaoAgenda(db, ctx, "agendar_consulta", params);
+      return propor("agendar_consulta", patient.therapistId, params, resumo);
     }, {
       name: "agendar_consulta",
-      description: "Cria uma consulta (ou várias semanais, via repetirSemanas) para o paciente autorizado (ESCRITA). Chame PRIMEIRO sem codigoConfirmacao: a ferramenta devolve o resumo e um código, e a terapeuta passa a ver um botão de confirmação na tela. Só repita a chamada com o código se ela confirmar por texto. Checa conflito. Não define preço nem toca em prontuários.",
+      description: "Propõe criar uma consulta (ou várias semanais, via repetirSemanas) para o paciente autorizado (ESCRITA). Não executa: a terapeuta vê o resumo num cartão e só o clique dela em 'Confirmar' agenda. Checa conflito. Não define preço nem toca em prontuários.",
       schema: z.object({
         patientId: z.number().int().positive().optional(),
         scheduledAt: z.string().min(10).describe("USO INTERNO — nunca mostre este formato nem o peça à pessoa. Preencha você a data e a hora que ela disser em linguagem natural, como 2026-08-25T14:00:00 (horário de Brasília)."),
         durationMinutes: z.number().int().positive().max(480).optional().describe("Duração em minutos (padrão 60)"),
         notes: z.string().trim().max(500).optional().describe("Observação opcional da consulta"),
         repetirSemanas: z.number().int().min(1).max(12).optional().describe("Recorrência: repetir semanalmente por N semanas (padrão 1)"),
-        codigoConfirmacao: codigoConfirmacaoSchema,
       }),
     }),
 
     // REMARCAR
-    tool(async ({ appointmentId, patientId, novoHorario, novaDuracaoMinutos, codigoConfirmacao }) => {
+    tool(async ({ appointmentId, patientId, novoHorario, novaDuracaoMinutos }) => {
       const { appt, error } = await findOwnedAppointment(db, ctx, appointmentId, patientId);
       if (error || !appt) return error ?? "Consulta não encontrada.";
       if (appt.status === "cancelled") return `A consulta #${appointmentId} está cancelada; agende uma nova em vez de remarcar.`;
@@ -692,63 +675,55 @@ export function createClinicalTools(
       const conflito = await horarioEmConflito(db, appt.therapistId, when, duration, appt.id);
       if (conflito) return `CONFLITO DE HORÁRIO: já existe uma consulta às ${fmtSP(conflito, false)}. Não remarquei. Sugira outro horário.`;
       const params = { appointmentId: appt.id, novoHorario: when.toISOString(), duration };
-      const resumo = `Mover a consulta #${appointmentId} de ${fmtSP(appt.scheduledAt, false)} para ${fmtSP(when)}, ${duration} min.`;
+      const resumo = `Mover a consulta de ${await pacienteDa(appt)} (#${appointmentId}) de ${fmtSP(appt.scheduledAt, false)} para ${fmtSP(when)}, ${duration} min.`;
 
-      const confirmacao = confirmarOuPropor("remarcar_consulta", appt.therapistId, params, codigoConfirmacao, resumo);
-      if (!confirmacao.ok) return confirmacao.reply;
-      return executarAcaoAgenda(db, ctx, "remarcar_consulta", params);
+      return propor("remarcar_consulta", appt.therapistId, params, resumo);
     }, {
       name: "remarcar_consulta",
-      description: "Muda a data/hora (e opcionalmente a duração) de uma consulta existente (ESCRITA). Descubra o número da consulta consultando os agendamentos. Chame primeiro sem codigoConfirmacao: a terapeuta recebe o resumo e um botão de confirmação. Checa conflito.",
+      description: "Propõe mudar a data/hora (e opcionalmente a duração) de uma consulta existente (ESCRITA). Descubra o número da consulta consultando os agendamentos. Não executa: só o clique da terapeuta em 'Confirmar' remarca. Checa conflito.",
       schema: z.object({
         appointmentId: z.number().int().positive(),
         patientId: z.number().int().positive().optional(),
         novoHorario: z.string().min(10).describe("USO INTERNO — nunca mostre este formato nem o peça à pessoa. Preencha você o novo horário que ela disser, como 2026-08-25T14:00:00 (horário de Brasília)."),
         novaDuracaoMinutos: z.number().int().positive().max(480).optional(),
-        codigoConfirmacao: codigoConfirmacaoSchema,
       }),
     }),
 
     // CANCELAR
-    tool(async ({ appointmentId, patientId, codigoConfirmacao }) => {
+    tool(async ({ appointmentId, patientId }) => {
       const { appt, error } = await findOwnedAppointment(db, ctx, appointmentId, patientId);
       if (error || !appt) return error ?? "Consulta não encontrada.";
       if (appt.status === "cancelled") return `A consulta #${appointmentId} já está cancelada.`;
       const params = { appointmentId: appt.id };
-      const resumo = `Cancelar a consulta #${appointmentId} de ${fmtSP(appt.scheduledAt, false)}.`;
+      const resumo = `Cancelar a consulta de ${await pacienteDa(appt)} (#${appointmentId}) de ${fmtSP(appt.scheduledAt, false)}.`;
 
-      const confirmacao = confirmarOuPropor("cancelar_consulta", appt.therapistId, params, codigoConfirmacao, resumo);
-      if (!confirmacao.ok) return confirmacao.reply;
-      return executarAcaoAgenda(db, ctx, "cancelar_consulta", params);
+      return propor("cancelar_consulta", appt.therapistId, params, resumo);
     }, {
       name: "cancelar_consulta",
-      description: "Cancela uma consulta existente (ESCRITA; marca status cancelada). Descubra o número da consulta consultando os agendamentos. Chame primeiro sem codigoConfirmacao: a terapeuta recebe o resumo e um botão de confirmação.",
+      description: "Propõe cancelar uma consulta existente (ESCRITA; marca status cancelada). Descubra o número da consulta consultando os agendamentos. Não executa: só o clique da terapeuta em 'Confirmar' cancela.",
       schema: z.object({
         appointmentId: z.number().int().positive(),
         patientId: z.number().int().positive().optional(),
-        codigoConfirmacao: codigoConfirmacaoSchema,
       }),
     }),
 
     // REGISTRAR PAGAMENTO
-    tool(async ({ appointmentId, patientId, pago, codigoConfirmacao }) => {
+    tool(async ({ appointmentId, patientId, pago }) => {
       const { appt, error } = await findOwnedAppointment(db, ctx, appointmentId, patientId);
       if (error || !appt) return error ?? "Consulta não encontrada.";
       const marcarPago = pago !== false; // padrão: marcar como paga
       const params = { appointmentId: appt.id, pago: marcarPago };
-      const resumo = `Marcar a consulta #${appointmentId} de ${fmtSP(appt.scheduledAt, false)} como ${marcarPago ? "paga" : "pendente"}.`;
+      const valor = appt.price != null ? formatarBRL(appt.price) : "sem valor definido";
+      const resumo = `Marcar como ${marcarPago ? "paga" : "pendente"} a consulta de ${await pacienteDa(appt)} (#${appointmentId}) de ${fmtSP(appt.scheduledAt, false)}, ${valor}.`;
 
-      const confirmacao = confirmarOuPropor("registrar_pagamento", appt.therapistId, params, codigoConfirmacao, resumo);
-      if (!confirmacao.ok) return confirmacao.reply;
-      return executarAcaoAgenda(db, ctx, "registrar_pagamento", params);
+      return propor("registrar_pagamento", appt.therapistId, params, resumo);
     }, {
       name: "registrar_pagamento",
-      description: "Marca uma consulta como paga ou pendente (ESCRITA; controle financeiro simples). Descubra o número da consulta consultando os agendamentos. Chame primeiro sem codigoConfirmacao: a terapeuta recebe o resumo e um botão de confirmação. pago=false volta para pendente.",
+      description: "Propõe marcar uma consulta como paga ou pendente (ESCRITA; controle financeiro simples). Descubra o número da consulta consultando os agendamentos. Não executa: só o clique da terapeuta em 'Confirmar' registra. pago=false volta para pendente.",
       schema: z.object({
         appointmentId: z.number().int().positive(),
         patientId: z.number().int().positive().optional(),
         pago: z.boolean().optional().describe("true (padrão) marca paga; false volta para pendente"),
-        codigoConfirmacao: codigoConfirmacaoSchema,
       }),
     }),
   ] : [];
