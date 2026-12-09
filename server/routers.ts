@@ -44,7 +44,7 @@ import {
 import { diaDeVencimentoValido, ehCortesia, novoPagoAte, situacaoDaAssinatura } from "../shared/assinatura";
 import { TIPOS_DE_CHAVE_PIX, lerPixCopiaECola, montarPixEstatico, normalizarChavePix } from "../shared/pix";
 import { pagamentoDaConsulta } from "../shared/pagamentoDaConsulta";
-import { MENSAGEM_PAGA_SEM_VALOR, jaComecou, podeMarcarComoPaga } from "../shared/situacaoDaConsulta";
+import { MENSAGEM_PAGA_SEM_VALOR, horarioJaPassou, jaComecou, podeMarcarComoPaga } from "../shared/situacaoDaConsulta";
 import { IDS_DA_TABELA, ehPlanoDaTabela, planoEfetivo, planoPara, planoPorId, valorDoPlano } from "../shared/precos";
 import { PASSWORD_MAX_LENGTH, validatePassword } from "../shared/passwordPolicy";
 import { CRP_REGEX } from "../shared/crp";
@@ -69,7 +69,7 @@ import { ANOTACOES_RETIRADAS, runOpenSourceAgent, trazAnotacoesClinicas } from "
 import { relatorioDaPsicologa } from "./relatorioDeGestao";
 import { answerSiteHelp } from "./ai/site-help";
 import { mascararParaIA } from "./ai/data-loss-prevention";
-import { executarAcaoAgenda, horarioEmConflito, resolveAiAccessContext } from "./ai/clinical-tools";
+import { comAgendaTravada, executarAcaoAgenda, horarioEmConflito, mudancaDeSituacaoPermitida, resolveAiAccessContext } from "./ai/clinical-tools";
 import { confirmPendingActionByHuman, revokePendingAction } from "./ai/action-confirmation";
 import { recordAiAuditEvent } from "./ai/audit";
 import {
@@ -3141,6 +3141,9 @@ export const appRouter = router({
         /** Pacientes EXTRAS (chamada em grupo: casal; responsáveis + criança).
          *  Valem para todas as semanas criadas juntas. */
         participantes: z.array(z.number().int()).max(MAX_PARTICIPANTES_EXTRAS).default([]),
+        /** Registro de uma consulta que JÁ ACONTECEU: só assim o servidor aceita a
+         *  primeira data no passado (auditoria de 07/12/2026, item 18). */
+        jaAconteceu: z.boolean().default(false),
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
@@ -3179,40 +3182,58 @@ export const appRouter = router({
 
         const base = new Date(input.scheduledAt);
         if (Number.isNaN(base.getTime())) throw new Error("Data/hora inválida");
+        const agora = Date.now();
+        if (horarioJaPassou(base) && !input.jaAconteceu) {
+          throw new Error("Esse horário já passou. Para registrar uma consulta que já aconteceu, marque \"Já aconteceu\".");
+        }
         const SEMANA_MS = 7 * 24 * 60 * 60 * 1000;
-        // Pula horários que já têm consulta (não cancelada): evita marcar duas no
-        // mesmo horário. Cada semana da recorrência é checada individualmente.
-        const linhas: Array<typeof appointments.$inferInsert> = [];
-        for (let i = 0; i < input.repetirSemanas; i++) {
-          const slot = new Date(base.getTime() + i * SEMANA_MS);
-          if (await horarioEmConflito(db, therapist[0].id, slot, input.duration)) continue;
-          linhas.push({
-            therapistId: therapist[0].id,
-            patientId: input.patientId,
-            scheduledAt: slot,
-            duration: input.duration,
-            notes: input.notes,
-            price: input.price ?? null,
-            // Token aleatório POR CONSULTA: o nome da sala vira apt<id>-<token>,
-            // impossível de adivinhar — cada semana tem a sua sala.
-            roomToken: nanoid(16),
-          });
-        }
-        if (!linhas.length) {
-          throw new Error(input.repetirSemanas > 1
-            ? "Todos os horários já têm consulta na agenda. Escolha outro horário."
-            : "Já existe uma consulta nesse horário. Escolha outro.");
-        }
-        const criadas = await db.insert(appointments).values(linhas).returning({ id: appointments.id });
-        if (participantes.length) {
-          await db
-            .insert(appointmentParticipants)
-            .values(criadas.flatMap((c) => participantes.map((patientId) => ({ appointmentId: c.id, patientId }))))
-            .onConflictDoNothing();
-        }
+        // Checar e gravar com a agenda travada: dois agendamentos ao mesmo tempo não
+        // passam juntos pela checagem (auditoria de 07/12/2026, item 3).
+        const { criadas, puladas } = await comAgendaTravada(db, therapist[0].id, async (tx) => {
+          // Pula horários que já têm consulta (não cancelada) e semanas que já passaram
+          // (só a primeira data pode ser passada, e só no registro do que já aconteceu).
+          // A tela recebe a lista do que ficou de fora (item 18).
+          const linhas: Array<typeof appointments.$inferInsert> = [];
+          const puladas: Array<{ quando: string; motivo: "conflito" | "passado" }> = [];
+          for (let i = 0; i < input.repetirSemanas; i++) {
+            const slot = new Date(base.getTime() + i * SEMANA_MS);
+            if (i > 0 && slot.getTime() < agora) {
+              puladas.push({ quando: slot.toISOString(), motivo: "passado" });
+              continue;
+            }
+            if (await horarioEmConflito(tx, therapist[0].id, slot, input.duration)) {
+              puladas.push({ quando: slot.toISOString(), motivo: "conflito" });
+              continue;
+            }
+            linhas.push({
+              therapistId: therapist[0].id,
+              patientId: input.patientId,
+              scheduledAt: slot,
+              duration: input.duration,
+              notes: input.notes,
+              price: input.price ?? null,
+              // Token aleatório POR CONSULTA: o nome da sala vira apt<id>-<token>,
+              // impossível de adivinhar — cada semana tem a sua sala.
+              roomToken: nanoid(16),
+            });
+          }
+          if (!linhas.length) {
+            throw new Error(input.repetirSemanas > 1
+              ? "Todos os horários já têm consulta na agenda. Escolha outro horário."
+              : "Já existe uma consulta nesse horário. Escolha outro.");
+          }
+          const criadas = await tx.insert(appointments).values(linhas).returning({ id: appointments.id });
+          if (participantes.length) {
+            await tx
+              .insert(appointmentParticipants)
+              .values(criadas.flatMap((c) => participantes.map((patientId) => ({ appointmentId: c.id, patientId }))))
+              .onConflictDoNothing();
+          }
+          return { criadas: criadas.length, puladas };
+        });
         // Avisa o paciente NA HORA (antes esperava o ciclo de até 15 min).
         if (process.env.NOTIFICATIONS_ENABLED === "true") void rodarCicloDeNotificacoes();
-        return { criadas: linhas.length } as const;
+        return { criadas, puladas };
       }),
 
     // Atualiza o status de um agendamento do terapeuta logado.
@@ -3233,10 +3254,26 @@ export const appRouter = router({
 
         if (!therapist.length) throw new Error("Therapist not found");
 
-        await db
-          .update(appointments)
-          .set({ status: input.status })
-          .where(and(eq(appointments.id, input.id), eq(appointments.therapistId, therapist[0].id)));
+        // Só as mudanças que a tela oferece, e "Desfazer" não volta por cima de outra
+        // consulta marcada no mesmo horário (auditoria de 07/12/2026, item 3).
+        await comAgendaTravada(db, therapist[0].id, async (tx) => {
+          const [atual] = await tx
+            .select({ status: appointments.status, scheduledAt: appointments.scheduledAt, duration: appointments.duration })
+            .from(appointments)
+            .where(and(eq(appointments.id, input.id), eq(appointments.therapistId, therapist[0].id)))
+            .limit(1);
+          if (!atual) throw new Error("Consulta não encontrada.");
+          if (atual.status === input.status) return;
+          const recusa = mudancaDeSituacaoPermitida(atual.status, input.status, atual.scheduledAt);
+          if (recusa) throw new Error(recusa);
+          if (input.status === "scheduled" && (await horarioEmConflito(tx, therapist[0].id, atual.scheduledAt, atual.duration ?? 60, input.id))) {
+            throw new Error("Já existe outra consulta nesse horário, então não dá para desfazer. Remarque uma das duas antes.");
+          }
+          await tx
+            .update(appointments)
+            .set({ status: input.status })
+            .where(and(eq(appointments.id, input.id), eq(appointments.therapistId, therapist[0].id)));
+        });
 
         return { success: true } as const;
       }),
@@ -3266,21 +3303,33 @@ export const appRouter = router({
         if (input.price !== undefined) set.price = input.price ?? null;
         if (input.notes !== undefined) set.notes = input.notes ?? null;
         if (Object.keys(set).length === 0) return { success: true } as const;
-        // Se a data/hora ou a duração mudou, recusa se colidir com outra consulta
-        // (ignora a própria). Mesma checagem que a Luma faz ao remarcar.
-        if (set.scheduledAt || set.duration != null) {
-          const [atual] = await db.select({ scheduledAt: appointments.scheduledAt, duration: appointments.duration })
+        const remarcou = await comAgendaTravada(db, therapist[0].id, async (tx) => {
+          const [atual] = await tx.select({ status: appointments.status, scheduledAt: appointments.scheduledAt, duration: appointments.duration })
             .from(appointments).where(and(eq(appointments.id, input.id), eq(appointments.therapistId, therapist[0].id))).limit(1);
           if (!atual) throw new Error("Consulta não encontrada.");
           const quando = set.scheduledAt ?? atual.scheduledAt;
           const dur = (set.duration ?? atual.duration) ?? 60;
-          if (await horarioEmConflito(db, therapist[0].id, quando, dur, input.id)) {
-            throw new Error("Já existe uma consulta nesse horário. Escolha outro.");
+          const mudouHorario = quando.getTime() !== atual.scheduledAt.getTime();
+          if (mudouHorario || dur !== atual.duration) {
+            if (atual.status !== "scheduled") throw new Error("Só dá para mudar o horário de uma consulta agendada.");
+            // Recusa se colidir com outra consulta (ignora a própria). Mesma checagem
+            // que a Luma faz ao remarcar, agora com a agenda travada (item 3).
+            if (await horarioEmConflito(tx, therapist[0].id, quando, dur, input.id)) {
+              throw new Error("Já existe uma consulta nesse horário. Escolha outro.");
+            }
           }
-        }
-        // Só edita se a consulta pertence a este terapeuta (escopo/segurança).
-        await db.update(appointments).set(set)
-          .where(and(eq(appointments.id, input.id), eq(appointments.therapistId, therapist[0].id)));
+          // Remarcou: a presença confirmada era para o horário antigo, e o paciente
+          // recebe o aviso do horário novo (item 4). Corrigir o horário de uma
+          // consulta que já passou não avisa ninguém.
+          if (mudouHorario) set.confirmedAt = null;
+          const avisar = mudouHorario && quando.getTime() > Date.now();
+          // Só edita se a consulta pertence a este terapeuta (escopo/segurança).
+          // remarcadaEm com o now() do banco: o dedup compara com o createdAt dos avisos.
+          await tx.update(appointments).set({ ...set, ...(avisar ? { remarcadaEm: sql`now()` } : {}) })
+            .where(and(eq(appointments.id, input.id), eq(appointments.therapistId, therapist[0].id)));
+          return avisar;
+        });
+        if (remarcou && process.env.NOTIFICATIONS_ENABLED === "true") void rodarCicloDeNotificacoes();
         return { success: true } as const;
       }),
 

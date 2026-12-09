@@ -28,6 +28,7 @@ import {
   processPendingNotifications,
   sendAppointmentReminders,
   sendCancellationAlerts,
+  sendRescheduleAlerts,
   sendTherapistAlerts,
 } from "./notifications";
 import { instanteEmBrasilia } from "../shared/datas";
@@ -117,6 +118,24 @@ describe.runIf(RUN)("lembretes e avisos por e-mail (Postgres real)", () => {
     await sendCancellationAlerts();
     await sendCancellationAlerts();
     expect(await avisos("appointment_cancelled", [consulta.cancelada])).toEqual([`${consulta.cancelada}:patient`]);
+  });
+
+  it("remarcar avisa o paciente uma vez por remarcação, e o lembrete sai de novo para o horário novo", async () => {
+    const id = await agendar(4, "scheduled", new Date(Date.now() - 30 * 60_000));
+    await sendAppointmentReminders();
+    expect(await avisos("appointment_reminder", [id])).toEqual([`${id}:patient`]);
+
+    await sql`update appointments set "scheduledAt" = ${new Date(Date.now() + 6 * HORA)}, "remarcadaEm" = now() where id = ${id}`;
+    await sendRescheduleAlerts();
+    await sendRescheduleAlerts(); // o ciclo roda de novo: não repete
+    await sendAppointmentReminders();
+    expect(await avisos("appointment_rescheduled", [id])).toEqual([`${id}:patient`]);
+    expect(await avisos("appointment_reminder", [id])).toEqual([`${id}:patient`, `${id}:patient`]);
+
+    // Remarcou outra vez: outro aviso.
+    await sql`update appointments set "scheduledAt" = ${new Date(Date.now() + 7 * HORA)}, "remarcadaEm" = now() where id = ${id}`;
+    await sendRescheduleAlerts();
+    expect(await avisos("appointment_rescheduled", [id])).toEqual([`${id}:patient`, `${id}:patient`]);
   });
 
   it("resumo de amanhã: um e-mail por dia para a psicóloga, só a partir das 18h de Brasília", async () => {

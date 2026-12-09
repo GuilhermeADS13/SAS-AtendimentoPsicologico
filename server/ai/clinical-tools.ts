@@ -1,7 +1,7 @@
 import { tool } from "langchain";
 import { z } from "zod";
 import { nanoid } from "nanoid";
-import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, ne, sql, type SQL } from "drizzle-orm";
 import { appointments, patients, therapists, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import type { AiAccessContext } from "./access";
@@ -101,6 +101,46 @@ export async function horarioEmConflito(
     if (ini < e && s < fim) return a.scheduledAt;
   }
   return null;
+}
+
+/**
+ * Trava a agenda DESTA psicóloga até o fim da transação. "Checar conflito e depois
+ * gravar" em duas etapas deixava dois agendamentos simultâneos (duas abas, a Luma e
+ * a tela, um aceite da busca) passarem pela checagem e gravarem no mesmo horário
+ * (auditoria de 07/12/2026, item 3). Com a trava, o segundo espera o primeiro
+ * terminar e, ao checar, já vê a consulta dele. Trava de sessão do Postgres: não
+ * muda o banco e só segura agendas da mesma psicóloga.
+ */
+const TRAVA_DA_AGENDA = 7311;
+export async function travarAgenda(tx: { execute: (query: SQL) => Promise<unknown> }, therapistId: number): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${TRAVA_DA_AGENDA}::int4, ${therapistId}::int4)`);
+}
+
+/** Roda `fn` numa transação com a agenda da psicóloga travada (ver travarAgenda). */
+export async function comAgendaTravada<T>(db: Db, therapistId: number, fn: (tx: Db) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await travarAgenda(tx, therapistId);
+    return fn(tx as unknown as Db);
+  });
+}
+
+type Situacao = (typeof appointments.$inferSelect)["status"];
+/**
+ * Mudanças de situação permitidas — as mesmas que a tela oferece. Antes qualquer
+ * uma valia, inclusive reativar consulta cancelada por cima de outra (item 3).
+ * - agendada → realizada, falta ou cancelada (falta só depois do horário);
+ * - realizada/falta → agendada ("Desfazer"), checando conflito;
+ * - cancelada não volta: marca-se uma nova.
+ */
+export function mudancaDeSituacaoPermitida(de: Situacao, para: Situacao, inicio: Date, agora = new Date()): string | null {
+  if (de === para) return null;
+  if (de === "scheduled") {
+    if (para === "no_show" && inicio.getTime() > agora.getTime()) return "Só dá para marcar falta depois do horário da consulta.";
+    return null;
+  }
+  if ((de === "completed" || de === "no_show") && para === "scheduled") return null;
+  if (de === "cancelled") return "Consulta cancelada não volta a valer. Marque uma nova consulta.";
+  return "Essa mudança não vale para esta consulta. Desfaça a situação atual primeiro.";
 }
 
 /** Consulta que pertence à terapeuta autenticada (e, se informado, ao paciente no escopo). */
@@ -494,25 +534,30 @@ async function executarAgendamento(db: Db, ctx: AiAccessContext, params: Pending
   // e a confirmação, que pode demorar até o TTL). Pula slots em conflito E os que
   // já passaram — uma confirmação atrasada não pode inserir consulta no passado.
   const agora = Date.now();
-  const livres: Date[] = [];
-  let emConflito = 0;
-  let passados = 0;
-  for (let i = 0; i < semanas; i++) {
-    const slot = new Date(inicio.getTime() + i * SEMANA_MS);
-    if (slot.getTime() < agora) passados++;
-    else if (await horarioEmConflito(db, patient.therapistId, slot, duration)) emConflito++;
-    else livres.push(slot);
-  }
-  if (!livres.length) return "Nenhuma consulta agendada: os horários já estão ocupados ou no passado. Sugira outro horário à terapeuta.";
-
-  const criadas = await db.insert(appointments).values(livres.map(slot => ({
-    therapistId: patient.therapistId,
-    patientId: patient.id,
-    scheduledAt: slot,
-    duration,
-    notes,
-    roomToken: nanoid(16),
-  }))).returning({ id: appointments.id });
+  // Checar e gravar com a agenda travada (auditoria de 07/12/2026, item 3).
+  const resultado = await comAgendaTravada(db, patient.therapistId, async (tx) => {
+    const livres: Date[] = [];
+    let emConflito = 0;
+    let passados = 0;
+    for (let i = 0; i < semanas; i++) {
+      const slot = new Date(inicio.getTime() + i * SEMANA_MS);
+      if (slot.getTime() < agora) passados++;
+      else if (await horarioEmConflito(tx, patient.therapistId, slot, duration)) emConflito++;
+      else livres.push(slot);
+    }
+    if (!livres.length) return null;
+    const criadas = await tx.insert(appointments).values(livres.map(slot => ({
+      therapistId: patient.therapistId,
+      patientId: patient.id,
+      scheduledAt: slot,
+      duration,
+      notes,
+      roomToken: nanoid(16),
+    }))).returning({ id: appointments.id });
+    return { criadas, livres, emConflito, passados };
+  });
+  if (!resultado) return "Nenhuma consulta agendada: os horários já estão ocupados ou no passado. Sugira outro horário à terapeuta.";
+  const { criadas, livres, emConflito, passados } = resultado;
   // Avisa o paciente na hora, como o agendamento pela tela.
   if (process.env.NOTIFICATIONS_ENABLED === "true") void rodarCicloDeNotificacoes();
   const motivos: string[] = [];
@@ -528,24 +573,48 @@ async function executarRemarcacao(db: Db, ctx: AiAccessContext, params: PendingA
   const appointmentId = numeroParam(params, "appointmentId");
   const { appt, error } = await findOwnedAppointment(db, ctx, appointmentId);
   if (error || !appt) return error ?? "Consulta não encontrada.";
-  if (appt.status === "cancelled") return `A consulta #${appointmentId} está cancelada; agende uma nova em vez de remarcar.`;
+  const naoAgendada = soAgendada(appt, "remarcar");
+  if (naoAgendada) return naoAgendada;
   const when = new Date(textoParam(params, "novoHorario"));
   if (Number.isNaN(when.getTime())) throw new Error("Data da ação confirmada é inválida");
+  // A confirmação pode chegar até o TTL depois da proposta: o horário pode ter passado.
+  if (when.getTime() < Date.now()) return "O novo horário já passou. Não remarquei. Sugira outro horário à terapeuta.";
   const duration = numeroParam(params, "duration");
-  const conflito = await horarioEmConflito(db, appt.therapistId, when, duration, appt.id);
+  const conflito = await comAgendaTravada(db, appt.therapistId, async (tx) => {
+    const ocupado = await horarioEmConflito(tx, appt.therapistId, when, duration, appt.id);
+    if (ocupado) return ocupado;
+    // Remarcou: a presença confirmada era do horário antigo, e o paciente recebe o
+    // aviso do horário novo (auditoria de 07/12/2026, item 4).
+    // now() do banco: o dedup compara com o createdAt dos avisos, que também vem dele.
+    await tx.update(appointments).set({ scheduledAt: when, duration, confirmedAt: null, remarcadaEm: sql`now()` })
+      .where(and(eq(appointments.id, appt.id), eq(appointments.therapistId, appt.therapistId), eq(appointments.status, "scheduled")));
+    return null;
+  });
   if (conflito) return `CONFLITO DE HORÁRIO: já existe uma consulta às ${fmtSP(conflito, false)}. Não remarquei. Sugira outro horário.`;
-  await db.update(appointments).set({ scheduledAt: when, duration })
-    .where(and(eq(appointments.id, appt.id), eq(appointments.therapistId, appt.therapistId)));
-  return `REMARCADA: consulta #${appointmentId} agora em ${fmtSP(when)}, ${duration} min.`;
+  if (process.env.NOTIFICATIONS_ENABLED === "true") void rodarCicloDeNotificacoes();
+  return `REMARCADA: consulta #${appointmentId} agora em ${fmtSP(when)}, ${duration} min. O paciente será avisado do horário novo.`;
+}
+
+/** A Luma só remarca ou cancela consulta AGENDADA: realizada, falta ou cancelada não (item 3). */
+function soAgendada(appt: typeof appointments.$inferSelect, acao: "remarcar" | "cancelar"): string | null {
+  if (appt.status === "scheduled") return null;
+  if (appt.status === "cancelled") {
+    return acao === "remarcar"
+      ? `A consulta #${appt.id} está cancelada; agende uma nova em vez de remarcar.`
+      : `A consulta #${appt.id} já está cancelada.`;
+  }
+  const situacao = appt.status === "completed" ? "realizada" : "marcada como falta";
+  return `A consulta #${appt.id} já foi ${situacao}; não dá para ${acao}. Se foi engano, ela desfaz na Agenda.`;
 }
 
 async function executarCancelamento(db: Db, ctx: AiAccessContext, params: PendingActionParams): Promise<string> {
   const appointmentId = numeroParam(params, "appointmentId");
   const { appt, error } = await findOwnedAppointment(db, ctx, appointmentId);
   if (error || !appt) return error ?? "Consulta não encontrada.";
-  if (appt.status === "cancelled") return `A consulta #${appointmentId} já está cancelada.`;
+  const naoAgendada = soAgendada(appt, "cancelar");
+  if (naoAgendada) return naoAgendada;
   await db.update(appointments).set({ status: "cancelled" })
-    .where(and(eq(appointments.id, appt.id), eq(appointments.therapistId, appt.therapistId)));
+    .where(and(eq(appointments.id, appt.id), eq(appointments.therapistId, appt.therapistId), eq(appointments.status, "scheduled")));
   return `CANCELADA: consulta #${appointmentId} de ${fmtSP(appt.scheduledAt, false)}. O aviso de cancelamento será enviado automaticamente.`;
 }
 
@@ -667,7 +736,8 @@ export function createClinicalTools(
     tool(async ({ appointmentId, patientId, novoHorario, novaDuracaoMinutos }) => {
       const { appt, error } = await findOwnedAppointment(db, ctx, appointmentId, patientId);
       if (error || !appt) return error ?? "Consulta não encontrada.";
-      if (appt.status === "cancelled") return `A consulta #${appointmentId} está cancelada; agende uma nova em vez de remarcar.`;
+      const naoAgendada = soAgendada(appt, "remarcar");
+      if (naoAgendada) return naoAgendada;
       const when = parseHorarioSP(novoHorario);
       if (!when) return "Novo horário inválido. Peça a data e a hora exatas.";
       if (when.getTime() < Date.now()) return "O novo horário já passou. Escolha uma data futura.";
@@ -693,7 +763,8 @@ export function createClinicalTools(
     tool(async ({ appointmentId, patientId }) => {
       const { appt, error } = await findOwnedAppointment(db, ctx, appointmentId, patientId);
       if (error || !appt) return error ?? "Consulta não encontrada.";
-      if (appt.status === "cancelled") return `A consulta #${appointmentId} já está cancelada.`;
+      const naoAgendada = soAgendada(appt, "cancelar");
+      if (naoAgendada) return naoAgendada;
       const params = { appointmentId: appt.id };
       const resumo = `Cancelar a consulta de ${await pacienteDa(appt)} (#${appointmentId}) de ${fmtSP(appt.scheduledAt, false)}.`;
 

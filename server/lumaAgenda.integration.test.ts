@@ -129,12 +129,48 @@ describe.runIf(RUN)("Luma na agenda: escopo e regras de horário (Postgres real)
     ).toMatch(/CONFLITO DE HORÁRIO/);
     expect(await linhaDaConsulta(consulta.id)).toBe(antes);
 
+    // A presença confirmada era para o horário antigo: remarcar tem que limpar.
+    await sql`update appointments set "confirmedAt" = now() where id = ${consulta.id}`;
     const livre = new Date(base.getTime() + 3 * HORA);
     expect(
       await executarAcaoAgenda(db, ctxA, "remarcar_consulta", { appointmentId: consulta.id, novoHorario: livre.toISOString(), duration: 50 }),
     ).toMatch(/REMARCADA/);
-    const [depois] = await sql`select "scheduledAt" from appointments where id = ${consulta.id}`;
+    const [depois] = await sql`select "scheduledAt", "confirmedAt", "remarcadaEm" from appointments where id = ${consulta.id}`;
     expect(new Date(depois.scheduledAt).getTime()).toBe(livre.getTime());
+    expect(depois.confirmedAt).toBeNull();
+    expect(depois.remarcadaEm).not.toBeNull();
+  });
+
+  it("remarcar para um horário que já passou é recusado", async () => {
+    const [consulta] = await sql`select id from appointments where "therapistId" = ${t.A} and status = 'scheduled' order by id limit 1`;
+    const antes = await linhaDaConsulta(consulta.id);
+    const ontem = new Date(Date.now() - 24 * HORA);
+    expect(
+      await executarAcaoAgenda(db, ctxA, "remarcar_consulta", { appointmentId: consulta.id, novoHorario: ontem.toISOString(), duration: 50 }),
+    ).toMatch(/já passou/);
+    expect(await linhaDaConsulta(consulta.id)).toBe(antes);
+  });
+
+  it("consulta já realizada não é remarcada nem cancelada pela Luma", async () => {
+    const antes = await linhaDaConsulta(consultaDoA);
+    expect(await executarAcaoAgenda(db, ctxA, "cancelar_consulta", { appointmentId: consultaDoA })).toMatch(/já foi realizada/);
+    expect(
+      await executarAcaoAgenda(db, ctxA, "remarcar_consulta", {
+        appointmentId: consultaDoA, novoHorario: new Date(base.getTime() + 5 * HORA).toISOString(), duration: 50,
+      }),
+    ).toMatch(/já foi realizada/);
+    expect(await linhaDaConsulta(consultaDoA)).toBe(antes);
+  });
+
+  it("dois pedidos ao mesmo tempo para o mesmo horário: só um vira consulta", async () => {
+    const horario = new Date(base.getTime() + 3 * SEMANA + 2 * HORA);
+    const pedido = () => executarAcaoAgenda(db, ctxA, "agendar_consulta", {
+      patientId: pac.A, scheduledAt: horario.toISOString(), duration: 50, semanas: 1, notes: "",
+    });
+    const respostas = await Promise.all([pedido(), pedido(), pedido()]);
+    expect(respostas.filter((r) => /AGENDADO: 1 consulta/.test(r))).toHaveLength(1);
+    const naquele = await sql`select id from appointments where "therapistId" = ${t.A} and "scheduledAt" = ${horario}`;
+    expect(naquele).toHaveLength(1);
   });
 
   it("cancelar duas vezes não quebra: a segunda avisa que já está cancelada", async () => {

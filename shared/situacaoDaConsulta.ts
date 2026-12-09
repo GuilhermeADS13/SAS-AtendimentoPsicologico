@@ -21,6 +21,14 @@ export function jaComecou(c: Pick<Consulta, "scheduledAt">, agora: Date = new Da
   return inicioDe(c) <= agora.getTime();
 }
 
+/**
+ * Para marcar consulta nova: começou há mais de 15 min. Até lá conta como "agora"
+ * (a psicóloga marca a sessão que está começando, e a tela só tem minutos).
+ */
+export function horarioJaPassou(inicio: Date, agora: Date = new Date()): boolean {
+  return inicio.getTime() < agora.getTime() - 15 * MINUTO;
+}
+
 /** Passou do fim previsto e da folga: o paciente não entra mais na sala. */
 export function salaEncerrada(c: Consulta, agora: Date = new Date()): boolean {
   return agora.getTime() > inicioDe(c) + ((c.duration ?? 60) + HORAS_DE_FOLGA_NA_SALA * 60) * MINUTO;

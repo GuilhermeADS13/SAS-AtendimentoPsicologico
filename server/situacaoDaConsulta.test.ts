@@ -3,12 +3,14 @@ import {
   aguardandoDesfecho,
   avisaCancelamento,
   contaComoAReceber,
+  horarioJaPassou,
   jaComecou,
   pagamentoNaAgenda,
   podeMarcarComoPaga,
   resumoAReceber,
   salaEncerrada,
 } from "../shared/situacaoDaConsulta";
+import { mudancaDeSituacaoPermitida } from "./ai/clinical-tools";
 import { montarRelatorioDeGestao } from "./relatorioDeGestao";
 import { salaDisponivel } from "./roomAccess";
 
@@ -124,5 +126,39 @@ describe("selo de pagamento na Agenda", () => {
     expect(podeMarcarComoPaga(undefined)).toBe(false);
     expect(podeMarcarComoPaga(0)).toBe(false);
     expect(podeMarcarComoPaga(1000)).toBe(true);
+  });
+});
+
+describe("mudança de situação da consulta (auditoria de 07/12/2026, item 3)", () => {
+  it("agendada vira realizada ou cancelada; falta só depois do horário", () => {
+    expect(mudancaDeSituacaoPermitida("scheduled", "completed", em(-HORA), agora)).toBeNull();
+    expect(mudancaDeSituacaoPermitida("scheduled", "cancelled", em(DIA), agora)).toBeNull();
+    expect(mudancaDeSituacaoPermitida("scheduled", "no_show", em(-HORA), agora)).toBeNull();
+    expect(mudancaDeSituacaoPermitida("scheduled", "no_show", em(DIA), agora)).toMatch(/depois do horário/);
+  });
+
+  it("realizada ou falta só voltam para agendada (desfazer)", () => {
+    expect(mudancaDeSituacaoPermitida("completed", "scheduled", em(-HORA), agora)).toBeNull();
+    expect(mudancaDeSituacaoPermitida("no_show", "scheduled", em(-HORA), agora)).toBeNull();
+    expect(mudancaDeSituacaoPermitida("completed", "no_show", em(-HORA), agora)).toMatch(/Desfaça/);
+    expect(mudancaDeSituacaoPermitida("no_show", "cancelled", em(-HORA), agora)).toMatch(/Desfaça/);
+  });
+
+  it("cancelada não volta a valer", () => {
+    for (const para of ["scheduled", "completed", "no_show"] as const) {
+      expect(mudancaDeSituacaoPermitida("cancelled", para, em(DIA), agora)).toMatch(/não volta a valer/);
+    }
+  });
+
+  it("marcar a mesma situação de novo não é erro", () => {
+    expect(mudancaDeSituacaoPermitida("cancelled", "cancelled", em(DIA), agora)).toBeNull();
+  });
+});
+
+describe("consulta nova com horário que já passou (item 18)", () => {
+  it("até 15 min atrás ainda conta como agora; antes disso, já passou", () => {
+    expect(horarioJaPassou(em(HORA), agora)).toBe(false);
+    expect(horarioJaPassou(em(-10 * 60_000), agora)).toBe(false);
+    expect(horarioJaPassou(em(-20 * 60_000), agora)).toBe(true);
   });
 });

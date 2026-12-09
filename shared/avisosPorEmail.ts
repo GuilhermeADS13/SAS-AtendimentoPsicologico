@@ -8,7 +8,7 @@
  */
 export const TIPOS_DE_AVISO = [
   { id: "lembrete", rotulo: "Lembrete da consulta", descricao: "Na véspera, com o horário e o link da sala." },
-  { id: "consultaNova", rotulo: "Consulta marcada", descricao: "Quando uma consulta nova entra na agenda." },
+  { id: "consultaNova", rotulo: "Consulta marcada", descricao: "Quando uma consulta nova entra na agenda ou muda de horário." },
   { id: "cancelamento", rotulo: "Consulta cancelada", descricao: "Quando uma consulta é desmarcada." },
 ] as const;
 

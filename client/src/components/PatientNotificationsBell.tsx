@@ -12,6 +12,7 @@ const TYPE_LABEL: Record<string, string> = {
   appointment_reminder: "Lembrete da sua consulta",
   appointment_cancelled: "Uma consulta foi cancelada",
   new_appointment: "Nova consulta agendada",
+  appointment_rescheduled: "Sua consulta mudou de horário",
 };
 
 /**

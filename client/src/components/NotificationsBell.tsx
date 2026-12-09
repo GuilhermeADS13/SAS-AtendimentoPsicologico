@@ -11,6 +11,7 @@ const TYPE_LABEL: Record<string, string> = {
   appointment_confirmation: "Confirmação de consulta",
   appointment_cancelled: "Consulta cancelada",
   new_appointment: "Novo agendamento",
+  appointment_rescheduled: "Consulta remarcada",
 };
 
 const STATUS_LABEL: Record<string, string> = {

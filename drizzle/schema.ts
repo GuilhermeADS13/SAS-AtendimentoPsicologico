@@ -44,6 +44,7 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "appointment_confirmation",
   "appointment_cancelled",
   "new_appointment",
+  "appointment_rescheduled", // migração 0058
 ]);
 export const notificationStatusEnum = pgEnum("notification_status", ["pending", "sent", "failed"]);
 export const videoCallStatusEnum = pgEnum("video_call_status", [
@@ -461,6 +462,9 @@ export const appointments = pgTable("appointments", {
   /** O paciente tocou em "Já paguei" (migração 0042). Só vira `paid` quando a
    *  psicóloga confirma; "Não recebi" volta para nulo. */
   pagamentoInformadoEm: timestamp("pagamentoInformadoEm", { withTimezone: true, mode: "date" }),
+  /** Última remarcação (migração 0058): o lembrete vale para o horário atual, e a
+   *  remarcação tem aviso próprio ao paciente. */
+  remarcadaEm: timestamp("remarcadaEm", { withTimezone: true, mode: "date" }),
   createdAt: timestamp("createdAt", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true, mode: "date" })
     .defaultNow()

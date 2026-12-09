@@ -53,7 +53,7 @@ import {
   statusVisivel,
 } from "../shared/conhecer";
 import { exigirAssinaturaAtiva, exigirVagaNoPlano, iniciarTesteNoPrimeiroPaciente, liberadaPelaLinha } from "./assinaturas";
-import { horarioEmConflito } from "./ai/clinical-tools";
+import { horarioEmConflito, travarAgenda } from "./ai/clinical-tools";
 import { getDb } from "./db";
 import { horarioEmFerias } from "./ferias";
 import { emailComMarca, esc } from "./emailLayout";
@@ -483,6 +483,18 @@ async function confirmarConversa(db: Db, pedido: Pedido, therapistId: number, qu
       throw new TRPCError({
         code: "CONFLICT",
         message: ehEla ? "Esse pedido acabou de ser respondido ou cancelado." : "Esse convite acabou de ser cancelado.",
+      });
+    }
+    // A checagem de conflito lá em cima corria solta: um agendamento da tela ou da Luma no
+    // mesmo instante passava junto. Com a agenda travada, confere de novo antes de gravar
+    // (auditoria de 07/12/2026, item 3).
+    await travarAgenda(tx, therapistId);
+    if (await horarioEmConflito(tx as unknown as Db, therapistId, pedido.inicio, pedido.duracao)) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: ehEla
+          ? "Você acabou de marcar outra consulta nesse horário. Recuse o pedido ou desmarque a outra consulta."
+          : "Esse horário acabou de ser ocupado na agenda dela. Recuse o convite e escolha outro horário no perfil dela.",
       });
     }
 

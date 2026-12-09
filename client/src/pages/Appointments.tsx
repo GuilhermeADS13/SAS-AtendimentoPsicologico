@@ -54,7 +54,7 @@ import { CalendarioAgenda } from "@/components/CalendarioAgenda";
 import AddToCalendar from "@/components/AddToCalendar";
 import { AvatarDaPessoa } from "@/components/AvatarDaPessoa";
 import { MAX_PARTICIPANTES_EXTRAS } from "@shared/chamadaEmGrupo";
-import { aguardandoDesfecho, jaComecou, pagamentoNaAgenda, type PagamentoNaAgenda } from "@shared/situacaoDaConsulta";
+import { aguardandoDesfecho, horarioJaPassou, jaComecou, pagamentoNaAgenda, type PagamentoNaAgenda } from "@shared/situacaoDaConsulta";
 import { reaisParaCentavos, centavosParaInput, formatarBRL } from "@shared/dinheiro";
 import { AvisoDeValorAlto, useConferirValor } from "@/components/ConferirValor";
 import { PedidosParaConhecer } from "@/components/PedidosParaConhecer";
@@ -93,7 +93,7 @@ const PERIODOS: { valor: Periodo | "todas"; rotulo: string }[] = [
 // link, e duas cópias divergiriam em silêncio.
 const roomUrlFor = urlDaSala;
 
-const emptyForm = { patientId: "", date: "", time: "", duration: "60", repetir: "1", valor: "", participantes: [] as number[] };
+const emptyForm = { patientId: "", date: "", time: "", duration: "60", repetir: "1", valor: "", participantes: [] as number[], jaAconteceu: false };
 
 export default function Appointments() {
   const [, setLocation] = useLocation();
@@ -217,6 +217,14 @@ export default function Appointments() {
           ? `${data.criadas} consultas agendadas, uma por semana!`
           : "Consulta agendada com sucesso!",
       );
+      // Semanas que ficaram de fora, com o motivo: antes a tela dizia só o número
+      // criado, e a psicóloga não sabia quais datas faltavam (item 18).
+      if (data.puladas.length) {
+        const lista = data.puladas
+          .map((p) => `${formatarData(new Date(p.quando))} (${p.motivo === "conflito" ? "já tem consulta" : "já passou"})`)
+          .join(", ");
+        toast.warning(`Não agendei ${data.puladas.length === 1 ? "esta data" : "estas datas"}: ${lista}.`, { duration: 12_000 });
+      }
     },
     onError: (e) => toast.error(e.message || "Erro ao agendar"),
   });
@@ -326,6 +334,9 @@ export default function Appointments() {
   };
 
   const valorLiberado = useConferirValor();
+  // Data e hora escolhidas já passaram? Aí a consulta só entra como registro.
+  const horarioPassado =
+    Boolean(formData.date && formData.time) && horarioJaPassou(instanteEmBrasilia(formData.date, formData.time));
 
   const handleAddAppointment = () => {
     if (!formData.patientId || !formData.date || !formData.time) {
@@ -338,12 +349,17 @@ export default function Appointments() {
       return;
     }
     if (!valorLiberado(formData.valor)) return;
+    if (horarioPassado && !formData.jaAconteceu) {
+      toast.error("Esse horário já passou. Marque \"Já aconteceu\" para registrar a consulta, ou escolha outra data.");
+      return;
+    }
     // Em Brasília: `new Date("2026-10-10T14:00")` leria no fuso do aparelho.
     const scheduledAt = instanteEmBrasilia(formData.date, formData.time).toISOString();
     createAppt.mutate({
       patientId: Number(formData.patientId),
       scheduledAt,
       duration: dur,
+      jaAconteceu: horarioPassado && formData.jaAconteceu,
       repetirSemanas: parseInt(formData.repetir) || 1,
       price: reaisParaCentavos(formData.valor),
       // Chamada em grupo: valem para todas as semanas criadas juntas.
@@ -363,6 +379,7 @@ export default function Appointments() {
       repetir: "1",
       valor: centavosParaInput(appointment.price),
       participantes: [], // ao editar, convida-se de dentro da chamada
+      jaAconteceu: false,
     });
     setEditingId(appointment.id);
     setIsOpen(true);
@@ -632,6 +649,22 @@ export default function Appointments() {
                   </p>
                 )}
               </div>
+              )}
+              {/* Data no passado só entra como registro do que já aconteceu (auditoria
+                  de 07/12/2026, item 18): antes a consulta passada entrava calada. */}
+              {editingId == null && horarioPassado && (
+                <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4"
+                    checked={formData.jaAconteceu}
+                    onChange={(e) => setFormData({ ...formData, jaAconteceu: e.target.checked })}
+                  />
+                  <span>
+                    <strong>Já aconteceu.</strong> Esse horário já passou: marque para só registrar a
+                    consulta. O paciente não recebe aviso.
+                  </span>
+                </label>
               )}
               <div className="space-y-2">
                 <Label htmlFor="valor">Valor da consulta</Label>

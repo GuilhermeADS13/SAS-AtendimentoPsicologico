@@ -461,6 +461,16 @@ export function composeEmail(row: NotificacaoComContexto): { subject: string; ht
           paraPsicologa ? "Se foi engano, é só agendar de novo pelo sistema." : "Se quiser remarcar, fale com a sua psicóloga pelas Mensagens.",
         ),
       };
+    case "appointment_rescheduled":
+      return {
+        subject: assunto("Consulta remarcada"),
+        html: montar(
+          "Sua consulta mudou de horário",
+          p(`${psicologa ? esc(psicologa) : "Sua psicóloga"} <strong>remarcou</strong> a consulta. O horário novo está abaixo; confirme sua presença de novo no sistema.`),
+          paraPsicologa ? "Ver agendamentos" : "Confirmar presença",
+          paraPsicologa ? undefined : entrarNaSala,
+        ),
+      };
     case "new_appointment": {
       if (paraPsicologa) {
         return {
@@ -626,7 +636,9 @@ export async function sendAppointmentReminders() {
             and(
               eq(notifications.appointmentId, record.appointment.id),
               eq(notifications.notificationType, "appointment_reminder"),
-              eq(notifications.recipientType, tipo)
+              eq(notifications.recipientType, tipo),
+              // Remarcada: o lembrete do horário antigo não vale para o novo (item 4).
+              record.appointment.remarcadaEm ? gte(notifications.createdAt, record.appointment.remarcadaEm) : undefined,
             )
           )
           .limit(1);
@@ -1077,6 +1089,7 @@ export function rodarCicloDeNotificacoes(): Promise<void> {
     try {
       do {
         rodarDeNovo = false;
+        await sendRescheduleAlerts();
         await sendAppointmentReminders();
         await enviarResumoDeAmanha();
         await sendTherapistAlerts();
@@ -1096,6 +1109,60 @@ export function rodarCicloDeNotificacoes(): Promise<void> {
     }
   })();
   return cicloEmCurso;
+}
+
+/**
+ * Aviso ao paciente quando a consulta muda de horário (auditoria de 07/12/2026, item
+ * 4). Um por remarcação: o dedup olha só avisos criados depois da última remarcação.
+ * Segue a preferência "Consulta marcada", porque é a consulta no horário novo.
+ */
+export async function sendRescheduleAlerts() {
+  const db = await getDb();
+  if (!db) return;
+
+  try {
+    const agora = new Date();
+    const umDiaAtras = new Date(agora.getTime() - 24 * 60 * 60 * 1000);
+    const remarcadas = await db
+      .select({ appointment: appointments, patient: patients })
+      .from(appointments)
+      .innerJoin(patients, eq(appointments.patientId, patients.id))
+      .where(
+        and(
+          gte(appointments.remarcadaEm, umDiaAtras),
+          eq(appointments.status, "scheduled"),
+          gt(appointments.scheduledAt, agora),
+        ),
+      );
+
+    const preferencias = new Map<number, unknown>();
+    for (const { appointment, patient } of remarcadas) {
+      if (!patient.email || !appointment.remarcadaEm) continue;
+      if (!(await querAviso(db, patient.userId, "consultaNova", preferencias))) continue;
+      const jaExiste = await db
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.appointmentId, appointment.id),
+            eq(notifications.notificationType, "appointment_rescheduled"),
+            eq(notifications.recipientType, "patient"),
+            gte(notifications.createdAt, appointment.remarcadaEm),
+          ),
+        )
+        .limit(1);
+      if (jaExiste.length) continue;
+      await db.insert(notifications).values({
+        appointmentId: appointment.id,
+        recipientType: "patient",
+        recipientEmail: patient.email,
+        notificationType: "appointment_rescheduled",
+        status: "pending",
+      });
+    }
+  } catch (error) {
+    console.error("[Notifications] Error sending reschedule alerts:", error);
+  }
 }
 
 /**

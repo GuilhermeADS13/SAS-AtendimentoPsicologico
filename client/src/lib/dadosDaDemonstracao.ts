@@ -64,6 +64,7 @@ function consulta(patientId: number, quando: Date, extra: Partial<O["appointment
     roomToken: "demonstracao",
     confirmedAt: passou ? quando : null,
     pagamentoInformadoEm: null,
+    remarcadaEm: null,
     createdAt: dia(-30, 9),
     updatedAt: quando,
     paymentUpdatedBy: null,
