@@ -181,7 +181,7 @@ export default function Dashboard() {
   }
   if (painel.aguardando > 0) {
     pendencias.push({
-      texto: `${plural(painel.aguardando, "paciente ainda não criou", "pacientes ainda não criaram")} a conta`,
+      texto: `${plural(painel.aguardando, "paciente ainda não aceitou", "pacientes ainda não aceitaram")} o convite`,
       destino: "/records",
       icone: UserPlus,
     });

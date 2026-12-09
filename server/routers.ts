@@ -82,7 +82,7 @@ import {
 // A regra de acesso à sala e o vínculo paciente↔usuário moram em ./roomAccess,
 // compartilhados com a sinalização e a presença do vídeo (mesma barreira nos dois
 // lugares). `normalizarEmail`/`pacienteDoUsuario` seguem usados aqui como antes.
-import { normalizarEmail, pacienteDoUsuario, resolverAcessoSala } from "./roomAccess";
+import { aceitarConvite, conviteParaAceitar, encerrarVinculo, normalizarEmail, pacienteDoUsuario, recusarConvite, resolverAcessoSala } from "./roomAccess";
 import { conhecerRouter, dadosDaBuscaParaExportar } from "./conhecer";
 import { feriasRouter } from "./ferias";
 import { darMesDaIndicacao, indicacaoRouter, listarIndicacoes } from "./indicacao";
@@ -1481,13 +1481,16 @@ export const appRouter = router({
 
         const dob = input.dateOfBirth ? new Date(input.dateOfBirth) : null;
 
-        // Acha a linha do paciente — vinculando o convite da psicóloga, se for a
-        // primeira vez. Não existe auto-cadastro: quem não foi cadastrado por
-        // ninguém não vira paciente sozinho, senão qualquer um entraria na grade
-        // clínica de uma psicóloga que nunca o aceitou.
+        // Acha a ficha ligada à conta (o vínculo nasce do aceite do convite). Não
+        // existe auto-cadastro: quem não foi cadastrado por ninguém não vira paciente
+        // sozinho, senão qualquer um entraria na grade clínica de uma psicóloga que
+        // nunca o aceitou.
         const paciente = await pacienteDoUsuario(db, ctx.user);
 
         if (!paciente) {
+          if (await conviteParaAceitar(db, ctx.user)) {
+            throw new Error("Aceite o convite da sua psicóloga, no topo da página, para completar o cadastro.");
+          }
           throw new Error(
             "Seu cadastro precisa ser feito pela sua psicóloga. Peça a ela para cadastrar este e-mail e tente de novo.",
           );
@@ -1597,34 +1600,39 @@ export const appRouter = router({
       }),
 
     /**
-     * O paciente já foi cadastrado por uma psicóloga e ainda não vinculou a conta?
-     *
-     * É a linha em `patients` com o e-mail dele e `userId` nulo — a psicóloga já
-     * disse que ele é paciente dela. Nesse caso ele NÃO escolhe psicóloga: o
-     * vínculo já existe, e `saveProfile` casa por e-mail antes de pedir escolha.
-     * Sem esta consulta a tela mostraria um menu cuja resposta o servidor
-     * descarta.
+     * O convite que o paciente pode aceitar: a psicóloga cadastrou o e-mail dele e a
+     * ficha espera o aceite (auditoria de 07/12/2026, item 5). Ele NÃO escolhe
+     * psicóloga por aqui: aceita ou diz "Não sou paciente dela".
      */
     invitation: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
-      const email = normalizarEmail(ctx.user.email);
-      if (!db || !email) return null;
+      if (!db) return null;
+      return conviteParaAceitar(db, ctx.user);
+    }),
 
-      const rows = await db
-        .select({
-          firstName: patients.firstName,
-          lastName: patients.lastName,
-          phone: patients.phone,
-          therapistName: users.name,
-          therapistCrp: therapists.crp,
-        })
-        .from(patients)
-        .innerJoin(therapists, eq(therapists.id, patients.therapistId))
-        .innerJoin(users, eq(users.id, therapists.userId))
-        .where(and(eq(patients.email, email), isNull(patients.userId)))
-        .limit(1);
+    /** "Aceitar": só agora a ficha se liga à conta, com a data do aceite. */
+    aceitarConvite: protectedProcedure
+      .input(z.object({ patientId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        return aceitarConvite(db, ctx.user, input.patientId);
+      }),
 
-      return rows[0] ?? null;
+    /** "Não sou paciente dela": a ficha fica com ela, marcada, e ela é avisada no sino. */
+    recusarConvite: protectedProcedure
+      .input(z.object({ patientId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        return recusarConvite(db, ctx.user, input.patientId);
+      }),
+
+    /** O paciente encerra o vínculo (Configurações). A ficha e o prontuário ficam com ela. */
+    encerrarVinculo: protectedProcedure.mutation(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database not available");
+      return encerrarVinculo(db, ctx.user);
     }),
 
     /**
@@ -2533,6 +2541,23 @@ export const appRouter = router({
 
   patients: router({
     /**
+     * Quem disse "Não sou paciente dela" ou encerrou o vínculo nos últimos 30 dias:
+     * entra no sino (auditoria de 07/12/2026, item 5). A ficha continua com ela.
+     */
+    vinculosRecusados: therapistProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const [therapist] = await db.select({ id: therapists.id }).from(therapists).where(eq(therapists.userId, ctx.user.id)).limit(1);
+      if (!therapist) return [];
+      return db
+        .select({ id: patients.id, firstName: patients.firstName, lastName: patients.lastName, quando: patients.vinculoRecusadoEm })
+        .from(patients)
+        .where(and(eq(patients.therapistId, therapist.id), sql`${patients.vinculoRecusadoEm} > now() - interval '30 days'`))
+        .orderBy(desc(patients.vinculoRecusadoEm))
+        .limit(20);
+    }),
+
+    /**
      * Pacientes da psicóloga logada — só o que as listas usam.
      *
      * Era `db.select()` sem argumentos, ou seja `SELECT *`: para montar uma lista
@@ -2567,6 +2592,7 @@ export const appRouter = router({
           phone: patients.phone,
           status: patients.status,
           createdAt: patients.createdAt,
+          vinculoRecusadoEm: patients.vinculoRecusadoEm,
           // Entram só para a conferência abaixo e NÃO vão para o cliente.
           initialDemand: patients.initialDemand,
           therapeuticGoals: patients.therapeuticGoals,
@@ -2900,6 +2926,8 @@ export const appRouter = router({
         if (input.lastName !== undefined) set.lastName = input.lastName;
         // Normalizado igual ao create: é a chave do vínculo com a conta.
         if (input.email !== undefined) set.email = normalizarEmail(input.email);
+        // E-mail novo é convite novo: a recusa era do endereço antigo.
+        if (input.email !== undefined && normalizarEmail(input.email) !== owned[0].email) set.vinculoRecusadoEm = null;
         if (input.phone !== undefined) set.phone = input.phone;
         if (input.address !== undefined) set.address = input.address;
         if (input.medicalHistory !== undefined) set.medicalHistory = input.medicalHistory;

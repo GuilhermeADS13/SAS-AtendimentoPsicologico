@@ -68,6 +68,25 @@ const DUVIDAS_PACIENTE: Duvida[] = [
     ),
   },
   {
+    pergunta: "Apareceu um convite de uma psicóloga",
+    resposta: (
+      <ul className="list-disc pl-5 space-y-1">
+        <li>
+          É a psicóloga que cadastrou o seu e-mail. Toque em <strong>“Aceitar”</strong> para ver as
+          consultas, as mensagens e os documentos dela por aqui.
+        </li>
+        <li>
+          Se não for sua psicóloga, toque em <strong>“Não sou paciente dela”</strong>: o convite some
+          e ela é avisada.
+        </li>
+        <li>
+          Para encerrar depois, abra <strong>Configurações da conta</strong> &gt; “Minha psicóloga” &gt;
+          “Encerrar vínculo”. O seu prontuário continua guardado com ela.
+        </li>
+      </ul>
+    ),
+  },
+  {
     pergunta: "Esqueci minha senha",
     resposta: (
       <ul className="list-disc pl-5 space-y-1">
@@ -384,7 +403,8 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
         <li>
           O <strong>e-mail é o dado mais importante</strong>: é ele que liga o cadastro à
           conta do paciente. Use o mesmo e-mail que ele vai usar para entrar (maiúsculas e
-          minúsculas não importam).
+          minúsculas não importam). Ao entrar, ele vê o seu convite e clica em{" "}
+          <strong>“Aceitar”</strong>; se clicar em “Não sou paciente dela”, você é avisada no sino.
         </li>
         <li>
           O telefone vale a pena preencher — sem ele o botão de avisar por WhatsApp fica

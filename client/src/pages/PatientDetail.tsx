@@ -485,6 +485,11 @@ export default function PatientDetail() {
     inactive: { label: "Inativo", cor: "text-muted-foreground" },
     archived: { label: "Arquivado", cor: "text-muted-foreground" },
   }[patient.status] ?? { label: patient.status, cor: "text-foreground" };
+  // O paciente disse "Não sou paciente dela" ou encerrou o vínculo: a ficha fica aqui,
+  // mas ele não vê mais nada nem recebe avisos (auditoria de 07/12/2026, item 5).
+  const recusou = !patient.userId && patient.vinculoRecusadoEm
+    ? { label: `Recusou o vínculo em ${formatarData(patient.vinculoRecusadoEm)}`, cor: "text-red-700 dark:text-red-400" }
+    : null;
 
   // Com conta vinculada, os dados pessoais vêm do "Meu Cadastro" do paciente e
   // chegam aqui sozinhos — editar por fora só criaria divergência (foi o que
@@ -589,7 +594,7 @@ export default function PatientDetail() {
           <Card>
             <CardContent>
               <p className="text-sm text-muted-foreground">Status</p>
-              <p className={`text-lg font-semibold ${statusInfo.cor}`}>{statusInfo.label}</p>
+              <p className={`text-lg font-semibold ${(recusou ?? statusInfo).cor}`}>{(recusou ?? statusInfo).label}</p>
               {/* Inativo não conta no limite de pacientes do plano (shared/precos.ts). */}
               {patient.status !== "archived" && (
                 <button

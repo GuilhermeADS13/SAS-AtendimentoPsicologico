@@ -34,7 +34,7 @@ import { linkWhatsAppDoSuporte } from "@/lib/suporte";
 const SUPORTE_PARA_TROCAR_EMAIL =
   linkWhatsAppDoSuporte("Olá! Perdi o acesso ao e-mail da minha conta no VozInterior e preciso trocar.") ??
   "mailto:suportevozinterior@gmail.com?subject=" + encodeURIComponent("Perdi o acesso ao e-mail da minha conta");
-import { AplicativoCard, AvisosPorEmailCard, MeusDados, SegurancaDaConta } from "@/components/ConfiguracoesDaConta";
+import { AplicativoCard, AvisosPorEmailCard, MeusDados, SegurancaDaConta, VinculoComAPsicologa } from "@/components/ConfiguracoesDaConta";
 
 /**
  * Configurações da conta: e-mail, senha e telefone.
@@ -464,6 +464,7 @@ export default function Configuracoes() {
         <SegurancaDaConta confirmaAparelho={isTherapist || isAdmin} />
         <AplicativoCard />
         <AvisosPorEmailCard psicologa={isTherapist} />
+        {!isTherapist && !isAdmin && <VinculoComAPsicologa />}
         <MeusDados psicologa={isTherapist || isAdmin} />
       </div>
 

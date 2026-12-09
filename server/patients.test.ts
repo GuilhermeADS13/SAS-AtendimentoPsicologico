@@ -77,8 +77,8 @@ describe("patients router", () => {
 
 /**
  * Quem inicia o vínculo é a psicóloga: ela cadastra o paciente (nome, sobrenome,
- * e-mail) e o vínculo se completa quando a pessoa cria a conta com aquele
- * e-mail. Não existe auto-cadastro nem escolha de psicóloga pelo paciente.
+ * e-mail) e o vínculo se completa quando a pessoa cria a conta com aquele e-mail
+ * e aceita o convite. Não existe auto-cadastro nem escolha de psicóloga por aqui.
  */
 describe("vínculo paciente ↔ psicóloga", () => {
   it("me.invitation é acessível ao paciente", async () => {
@@ -97,9 +97,8 @@ describe("vínculo paciente ↔ psicóloga", () => {
   });
 
   /**
-   * A ordem importa: procurar o paciente (inclusive casando o convite por
-   * e-mail) vem ANTES da recusa. Invertido, ninguém completaria o cadastro —
-   * nem quem foi devidamente cadastrado pela psicóloga.
+   * A ordem importa: procurar a ficha ligada vem ANTES da recusa. Invertido,
+   * ninguém completaria o cadastro — nem quem aceitou o convite da psicóloga.
    */
   it("saveProfile procura o convite antes de recusar o auto-cadastro", () => {
     const fonte = readFileSync(new URL("./routers.ts", import.meta.url), "utf8");
@@ -160,23 +159,23 @@ describe("vínculo paciente ↔ psicóloga", () => {
   });
 
   /**
-   * A psicóloga cadastra E agenda antes de o paciente entrar. Se o vínculo só
-   * fechasse quando ele clicasse em "Salvar cadastro", ele abriria "Minhas
-   * Consultas" vazia — com a consulta marcada e ele sem saber.
+   * O vínculo só fecha no aceite (auditoria de 07/12/2026, item 5): as rotas da área
+   * do paciente leem a ficha ligada, e quem liga é o "Aceitar" do convite. O teste
+   * de banco está em vinculo.integration.test.ts.
    */
-  it("as consultas e o perfil vinculam o convite sozinhos, sem depender de salvar", () => {
-    const fonte = readFileSync(new URL("./routers.ts", import.meta.url), "utf8");
-    const me = fonte.slice(fonte.indexOf("me: router({"), fonte.indexOf("admin: router({"));
-    // As três entradas da área do paciente passam pelo helper que vincula.
-    const usos = me.match(/pacienteDoUsuario\(db, ctx\.user\)/g) ?? [];
-    expect(usos.length).toBeGreaterThanOrEqual(4); // profile, saveProfile, therapist, appointments
-    // E o helper (agora em roomAccess.ts) de fato grava o vínculo.
+  it("o convite espera o aceite: ler a área do paciente não liga a ficha", () => {
     const roomAccess = readFileSync(new URL("./roomAccess.ts", import.meta.url), "utf8");
     const helper = roomAccess.slice(
       roomAccess.indexOf("export async function pacienteDoUsuario"),
-      roomAccess.indexOf("export type AcessoSala"),
+      roomAccess.indexOf("const FICHA_EM_USO"),
     );
-    expect(helper).toContain("userId: user.id");
+    expect(helper).not.toContain(".update(");
+    const aceitar = roomAccess.slice(
+      roomAccess.indexOf("export async function aceitarConvite"),
+      roomAccess.indexOf("export async function recusarConvite"),
+    );
+    expect(aceitar).toContain("userId: user.id");
+    expect(aceitar).toContain("vinculoAceitoEm");
   });
 });
 

@@ -2,7 +2,7 @@ import { formatarData } from "@shared/datas";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import { BASE_DOS_AVISOS_DA_REDE, NotificationsMenu, useAvisosDaRedeOcultos, type NotifItem } from "./NotificationsMenu";
+import { BASE_DOS_AVISOS_DA_REDE, BASE_DOS_AVISOS_DO_VINCULO, NotificationsMenu, useAvisosDaRedeOcultos, type NotifItem } from "./NotificationsMenu";
 
 const FORMATO_DO_HORARIO = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -51,12 +51,22 @@ export function NotificationsBell() {
     }))
     .filter((a) => !ocultos.has(a.id));
 
-  const pending = notifications.filter((n) => n.status === "pending").length + avisosDaRede.length;
+  // Paciente que disse "Não sou paciente dela" ou encerrou o vínculo (últimos 30 dias).
+  const { data: recusas } = trpc.patients.vinculosRecusados.useQuery(undefined, { refetchInterval: 5 * 60_000, retry: false });
+  const avisosDoVinculo: NotifItem[] = (recusas ?? [])
+    .map((r) => ({
+      id: BASE_DOS_AVISOS_DO_VINCULO + r.id,
+      titulo: "Paciente recusou ou encerrou o vínculo",
+      subtitulo: `${r.firstName} ${r.lastName}`.trim() + (r.quando ? ` · ${formatarData(r.quando)}` : ""),
+    }))
+    .filter((a) => !ocultos.has(a.id));
+
+  const pending = notifications.filter((n) => n.status === "pending").length + avisosDaRede.length + avisosDoVinculo.length;
 
   // O som de notificação nova toca no NotificationsMenu, junto com o aviso na
   // tela — lá vale para a psicóloga e para o paciente.
 
-  const items: NotifItem[] = [...avisosDaRede, ...notifications.map((n) => ({
+  const items: NotifItem[] = [...avisosDoVinculo, ...avisosDaRede, ...notifications.map((n) => ({
     id: n.id,
     titulo: TYPE_LABEL[n.notificationType] ?? "Notificação",
     subtitulo: `${n.recipientEmail} · ${formatarData(n.createdAt)} · ${
@@ -65,6 +75,7 @@ export function NotificationsBell() {
   }))];
 
   const irParaConsulta = (id: number) => {
+    if (id >= BASE_DOS_AVISOS_DO_VINCULO) return setLocation(`/records/${id - BASE_DOS_AVISOS_DO_VINCULO}`);
     if (id >= BASE_DOS_AVISOS_DA_REDE) return setLocation("/rede?aba=pedidos");
     const n = notifications.find((x) => x.id === id);
     if (n) setLocation(`/appointments?ap=${n.appointmentId}`);
@@ -78,7 +89,7 @@ export function NotificationsBell() {
       onItemClick={irParaConsulta}
       onDismiss={(id) => (id >= BASE_DOS_AVISOS_DA_REDE ? ocultar([id]) : dismiss.mutate({ id }))}
       onClearAll={() => {
-        ocultar(avisosDaRede.map((a) => a.id));
+        ocultar([...avisosDaRede, ...avisosDoVinculo].map((a) => a.id));
         dismissAll.mutate();
       }}
     />

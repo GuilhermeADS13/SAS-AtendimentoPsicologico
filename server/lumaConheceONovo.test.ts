@@ -85,6 +85,24 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
   });
 });
 
+describe("aceite do vínculo (auditoria de 07/12/2026, item 5)", () => {
+  it("a Luma da psicóloga sabe que o paciente aceita o convite e pode recusar", () => {
+    const semMapa = clinicalSystemPrompt(psicologa, undefined, true, undefined, { navegacao: false });
+    expect(semMapa).toMatch(/clica em 'Aceitar'/);
+    expect(semMapa).toMatch(/Recusou o vínculo/);
+  });
+
+  it.each(["a psicóloga me cadastrou, e agora?", "não sou paciente dessa psicóloga", "como encerro o vínculo com a psicóloga?"])(
+    "a Luma do paciente explica o convite: %s",
+    (pergunta) => {
+      const r = answerSiteHelp(pergunta);
+      expect(r.topic).toBe("vinculo");
+      expect(r.content).toMatch(/Não sou paciente dela/);
+      expect(r.content).toMatch(/Encerrar vínculo/);
+    },
+  );
+});
+
 describe("Luma do paciente", () => {
   it("entrar na sala: não promete trava de 15 minutos (o botão não tem)", () => {
     const r = answerSiteHelp("como eu entro na videochamada da consulta?");

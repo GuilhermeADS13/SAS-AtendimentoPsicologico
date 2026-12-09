@@ -85,8 +85,8 @@ async function minhaFicha(db: Db, userId: number) {
 
 /**
  * O usuário já é paciente (ficha ativa ou aguardando) de alguma psicóloga? Conta também o
- * convite pelo e-mail que ainda não foi ligado à conta: quem a psicóloga já cadastrou é
- * paciente dela, mesmo antes de abrir "Minha Psicóloga" pela primeira vez.
+ * convite pelo e-mail que ele ainda não aceitou: quem a psicóloga já cadastrou é paciente
+ * dela até dizer "Não sou paciente dela" (aí o convite recusado deixa de contar).
  */
 async function vinculoAtivo(db: Db, user: { id: number; email: string | null }): Promise<boolean> {
   const email = normalizarEmail(user.email);
@@ -97,7 +97,7 @@ async function vinculoAtivo(db: Db, user: { id: number; email: string | null }):
       and(
         inArray(patients.status, ["active", "pending"]),
         email
-          ? or(eq(patients.userId, user.id), and(isNull(patients.userId), eq(patients.email, email)))
+          ? or(eq(patients.userId, user.id), and(isNull(patients.userId), eq(patients.email, email), isNull(patients.vinculoRecusadoEm)))
           : eq(patients.userId, user.id),
       ),
     )
@@ -455,6 +455,7 @@ async function confirmarConversa(db: Db, pedido: Pedido, therapistId: number, qu
           and(
             isNull(patients.userId),
             eq(patients.email, email),
+            isNull(patients.vinculoRecusadoEm),
             inArray(patients.status, ["active", "pending"]),
             sql`${patients.therapistId} <> ${therapistId}`,
           ),
@@ -528,7 +529,11 @@ async function confirmarConversa(db: Db, pedido: Pedido, therapistId: number, qu
 
     let patientId: number;
     if (ficha) {
-      await tx.update(patients).set({ userId: pessoa.id, status: "active" }).where(eq(patients.id, ficha.id));
+      // Ele mesmo pediu a conversa (ou aceitou o convite dela): é o aceite do vínculo.
+      await tx
+        .update(patients)
+        .set({ userId: pessoa.id, status: "active", vinculoAceitoEm: agora, vinculoRecusadoEm: null })
+        .where(eq(patients.id, ficha.id));
       patientId = ficha.id;
     } else {
       const { firstName, lastName } = separarNome(pessoa.name);
@@ -542,6 +547,7 @@ async function confirmarConversa(db: Db, pedido: Pedido, therapistId: number, qu
           email: email || `sem-email-${pessoa.id}@vozinterior.invalid`,
           phone: telefone ? telefone.slice(0, 20) : null,
           status: "active",
+          vinculoAceitoEm: agora,
         })
         .returning({ id: patients.id });
       patientId = nova.id;

@@ -342,6 +342,12 @@ export const patients = pgTable("patients", {
    *  ON DELETE SET NULL: se a conta for removida, o paciente é DESVINCULADO (userId → null),
    *  mas o prontuário FICA — guarda clínica obrigatória (5 anos). Nunca CASCADE. */
   userId: integer("userId").unique().references(() => users.id, { onDelete: "set null" }),
+  /** O paciente aceitou o convite e a ficha foi ligada à conta (auditoria de 07/12/2026,
+   *  item 5). Nulo nas fichas ligadas antes de existir o aceite. */
+  vinculoAceitoEm: timestamp("vinculoAceitoEm", { withTimezone: true, mode: "date" }),
+  /** O paciente disse que não é paciente dela, ou encerrou o vínculo. A ficha fica
+   *  com a psicóloga (guarda do prontuário) e não é oferecida de novo. */
+  vinculoRecusadoEm: timestamp("vinculoRecusadoEm", { withTimezone: true, mode: "date" }),
   firstName: varchar("firstName", { length: 128 }).notNull(),
   lastName: varchar("lastName", { length: 128 }).notNull(),
   email: varchar("email", { length: 320 }).notNull(),

@@ -1,0 +1,157 @@
+/**
+ * Aceite do vínculo (auditoria de 07/12/2026, item 5), contra o Postgres real:
+ * a ficha que a psicóloga cadastra pelo e-mail só se liga à conta quando o
+ * paciente aceita; ele pode dizer "Não sou paciente dela" e encerrar o vínculo
+ * depois; ficha antiga encerrada não bloqueia o convite de outra psicóloga.
+ *
+ * - A e B: psicólogas.  P: paciente convidado.  X: outra conta (tenta aceitar o convite alheio).
+ *
+ * Só roda com RUN_INTEGRATION=true e DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import postgres from "postgres";
+import { appRouter } from "./routers";
+import type { TrpcContext } from "./_core/context";
+import { getDb } from "./db";
+import { criarAssinaturaNaAprovacao } from "./assinaturas";
+
+const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.DATABASE_URL);
+const ID = { A: 990801, B: 990802, P: 990803, X: 990804 } as const;
+const email = (id: number) => `vinculo-${id}@teste.local`;
+
+function ctx(userId: number, role: "therapist" | "user" = "user"): TrpcContext {
+  return {
+    user: {
+      id: userId, openId: `sb:vinculo-${userId}`, email: email(userId), name: `Pessoa ${userId}`,
+      loginMethod: "test", role, createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(),
+    },
+    aparelhoVerificado: true,
+    req: { protocol: "https", headers: {}, ip: "127.0.0.1", socket: {} } as unknown as TrpcContext["req"],
+    res: { clearCookie: () => {}, cookie: () => {} } as unknown as TrpcContext["res"],
+  } as TrpcContext;
+}
+
+describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)", () => {
+  let sql: ReturnType<typeof postgres>;
+  const a = appRouter.createCaller(ctx(ID.A, "therapist"));
+  const b = appRouter.createCaller(ctx(ID.B, "therapist"));
+  const p = appRouter.createCaller(ctx(ID.P));
+  const x = appRouter.createCaller(ctx(ID.X));
+  const t = { A: 0, B: 0 };
+  let fichaDaA = 0;
+
+  async function limpar() {
+    for (const userId of [ID.A, ID.B]) {
+      const [ter] = await sql`select id from therapists where "userId" = ${userId}`;
+      if (!ter) continue;
+      await sql`delete from notifications where "appointmentId" in (select id from appointments where "therapistId" = ${ter.id})`;
+      await sql`delete from appointments where "therapistId" = ${ter.id}`;
+      await sql`delete from patients where "therapistId" = ${ter.id}`;
+      await sql`delete from assinaturas where "therapistId" = ${ter.id}`;
+      await sql`delete from therapists where id = ${ter.id}`;
+    }
+    await sql`delete from assinaturas where crp in ('VINCULO01', 'VINCULO02')`;
+    await sql`delete from users where id in ${sql(Object.values(ID))}`;
+  }
+
+  beforeAll(async () => {
+    sql = postgres(process.env.DATABASE_URL as string, { prepare: false, max: 1 });
+    await limpar();
+    for (const [nome, id] of Object.entries(ID)) {
+      await sql`insert into users (id, "openId", name, email, role)
+                values (${id}, ${`sb:vinculo-${id}`}, ${`Pessoa ${nome}`}, ${email(id)}, ${nome === "A" || nome === "B" ? "therapist" : "user"})`;
+    }
+    const db = (await getDb())!;
+    for (const [caller, nome, crp] of [[a, "A", "VINCULO01"], [b, "B", "VINCULO02"]] as const) {
+      await caller.therapists.upsert({ crp });
+      [{ id: t[nome] }] = await sql`select id from therapists where "userId" = ${ID[nome]}`;
+      await criarAssinaturaNaAprovacao(db, { therapistId: t[nome], crp, celular: null });
+    }
+    // A cadastra P pelo e-mail (com letra maiúscula: a chave é normalizada) e agenda.
+    await a.patients.create({ firstName: "Paula", lastName: "Convidada", email: email(ID.P).toUpperCase() });
+    [{ id: fichaDaA }] = await sql`select id from patients where "therapistId" = ${t.A}`;
+    await a.appointments.create({ patientId: fichaDaA, scheduledAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), duration: 50 });
+  });
+
+  afterAll(async () => {
+    if (!sql) return;
+    await limpar();
+    await sql.end();
+  });
+
+  it("entrar não liga a ficha: o paciente vê o convite e nada da agenda dela", async () => {
+    const convite = await p.me.invitation();
+    expect(convite).toMatchObject({ patientId: fichaDaA, therapistCrp: "VINCULO01", firstName: "Paula" });
+    expect(await p.me.profile()).toBeNull();
+    expect(await p.me.appointments()).toEqual([]);
+    const [ficha] = await sql`select "userId", status from patients where id = ${fichaDaA}`;
+    expect(ficha).toEqual({ userId: null, status: "pending" });
+    await expect(p.me.saveProfile({ firstName: "Paula", lastName: "C", phone: "(81) 99999-9999" })).rejects.toThrow(/Aceite o convite/);
+  });
+
+  it("outra conta não aceita nem recusa o convite alheio", async () => {
+    await expect(x.me.aceitarConvite({ patientId: fichaDaA })).rejects.toThrow(/não está mais disponível/);
+    await expect(x.me.recusarConvite({ patientId: fichaDaA })).rejects.toThrow(/não está mais disponível/);
+    const [ficha] = await sql`select "userId", "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
+    expect(ficha).toEqual({ userId: null, vinculoRecusadoEm: null });
+  });
+
+  it("aceitar liga a ficha, registra a data e mostra a consulta", async () => {
+    await p.me.aceitarConvite({ patientId: fichaDaA });
+    const [ficha] = await sql`select "userId", status, "vinculoAceitoEm" from patients where id = ${fichaDaA}`;
+    expect(ficha.userId).toBe(ID.P);
+    expect(ficha.status).toBe("active");
+    expect(ficha.vinculoAceitoEm).not.toBeNull();
+    expect(await p.me.appointments()).toHaveLength(1);
+    expect(await p.me.invitation()).toBeNull();
+  });
+
+  it("encerrar o vínculo solta a conta, a ficha fica com ela e não volta como convite", async () => {
+    await p.me.encerrarVinculo();
+    const [ficha] = await sql`select "userId", "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
+    expect(ficha.userId).toBeNull();
+    expect(ficha.vinculoRecusadoEm).not.toBeNull();
+    expect(await p.me.appointments()).toEqual([]);
+    expect(await p.me.invitation()).toBeNull();
+    // A psicóloga vê no sino.
+    expect((await a.patients.vinculosRecusados()).map((v) => v.id)).toEqual([fichaDaA]);
+    expect(await b.patients.vinculosRecusados()).toEqual([]);
+    // Sem convite pendente ele está livre para a Rede.
+    expect((await p.conhecer.minhaSituacao()).motivo).not.toBe("vinculado");
+    // E-mail novo na ficha é convite novo.
+    await a.patients.update({ id: fichaDaA, email: "vinculo-outro@teste.local" });
+    const [depois] = await sql`select "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
+    expect(depois.vinculoRecusadoEm).toBeNull();
+  });
+
+  it("'Não sou paciente dela' some com o convite e avisa a psicóloga", async () => {
+    await b.patients.create({ firstName: "Paula", lastName: "B", email: email(ID.P) });
+    const [fichaDaB] = await sql`select id from patients where "therapistId" = ${t.B}`;
+    expect((await p.me.invitation())?.patientId).toBe(fichaDaB.id);
+    await p.me.recusarConvite({ patientId: fichaDaB.id });
+    expect(await p.me.invitation()).toBeNull();
+    await expect(p.me.aceitarConvite({ patientId: fichaDaB.id })).rejects.toThrow(/não está mais disponível/);
+    expect((await b.patients.vinculosRecusados()).map((v) => v.id)).toEqual([fichaDaB.id]);
+    await sql`delete from patients where id = ${fichaDaB.id}`;
+  });
+
+  it("ficha antiga encerrada não bloqueia o convite de outra psicóloga", async () => {
+    // P volta a ser da A e a A encerra (inativa); depois a B convida.
+    await sql`update patients set "userId" = ${ID.P}, email = ${email(ID.P)}, status = 'inactive', "vinculoRecusadoEm" = null where id = ${fichaDaA}`;
+    await b.patients.create({ firstName: "Paula", lastName: "Nova", email: email(ID.P) });
+    const [fichaDaB] = await sql`select id from patients where "therapistId" = ${t.B}`;
+    expect((await p.me.invitation())?.patientId).toBe(fichaDaB.id);
+    await p.me.aceitarConvite({ patientId: fichaDaB.id });
+    const fichas = await sql`select id, "userId" from patients where id in (${fichaDaA}, ${fichaDaB.id}) order by id`;
+    expect(fichas).toEqual([
+      { id: fichaDaA, userId: null },
+      { id: fichaDaB.id, userId: ID.P },
+    ]);
+  });
+
+  it("com psicóloga ativa, o convite de outra espera", async () => {
+    await a.patients.update({ id: fichaDaA, email: email(ID.P), status: "active" });
+    expect(await p.me.invitation()).toBeNull();
+    await expect(p.me.aceitarConvite({ patientId: fichaDaA })).rejects.toThrow(/não está mais disponível/);
+  });
+});

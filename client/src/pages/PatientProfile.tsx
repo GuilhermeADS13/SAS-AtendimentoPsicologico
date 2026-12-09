@@ -38,7 +38,7 @@ export default function PatientProfile({ embedded = false }: { embedded?: boolea
   });
 
   // Quem inicia o vínculo é a psicóloga: ela cadastra o paciente pelo e-mail, e
-  // este `convite` é aquele registro esperando a conta ser criada.
+  // este `convite` é aquele registro esperando o paciente aceitar.
   const { data: convite, isLoading: carregandoConvite } = trpc.me.invitation.useQuery(
     undefined,
     { enabled: !isLoading && !profile },
@@ -46,6 +46,8 @@ export default function PatientProfile({ embedded = false }: { embedded?: boolea
 
   // Sem cadastro e sem convite: não há o que salvar — o servidor recusaria.
   const semConvite = !isLoading && !profile && !carregandoConvite && !convite;
+  // Com convite, o cadastro só abre depois do "Aceitar" (auditoria de 07/12/2026, item 5).
+  const aguardandoAceite = !isLoading && !profile && Boolean(convite);
 
   // Celular informado ao criar a conta (fica nos dados da conta, como no cadastro
   // por e-mail ou no "Falta pouco" do Google): entra quando a psicóloga não pôs um.
@@ -145,19 +147,6 @@ export default function PatientProfile({ embedded = false }: { embedded?: boolea
         </div>
       )}
 
-      {!profile && convite && (
-        <Card className="border-primary/40 bg-primary/5">
-          <CardContent className="flex items-start gap-3">
-            <BadgeCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-            <p className="text-sm text-foreground">
-              <strong>{convite.therapistName}</strong> já cadastrou você como
-              paciente{convite.therapistCrp ? ` (CRP ${convite.therapistCrp})` : ""}.
-              Confira seus dados e salve.
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
       {/* Sem convite não há o que salvar: quem cria o cadastro é a psicóloga.
           Melhor dizer isso aqui do que deixar a pessoa preencher tudo e tomar
           um erro no botão. */}
@@ -186,6 +175,12 @@ export default function PatientProfile({ embedded = false }: { embedded?: boolea
         <CardContent className="space-y-4">
           {isLoading || carregandoConvite ? (
             <p className="text-muted-foreground">Carregando...</p>
+          ) : aguardandoAceite ? (
+            // O convite com "Aceitar" fica no topo da página (ConviteDaPsicologa, no layout).
+            <p className="flex items-start gap-2 text-sm text-muted-foreground">
+              <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+              Aceite o convite de {convite?.therapistName ?? "sua psicóloga"}, no topo da página, para preencher seu cadastro.
+            </p>
           ) : semConvite ? (
             <p className="text-sm text-muted-foreground">
               O formulário aparece assim que sua psicóloga cadastrar este e-mail.

@@ -60,57 +60,34 @@ describe("resolverAcessoSala — parsing do roomId", () => {
 });
 
 /**
- * Fecho do vínculo: a psicóloga cadastra o paciente (linha "pending", sem
- * userId) e, quando ele entra pela primeira vez, `pacienteDoUsuario` casa o
- * convite pelo e-mail, grava o userId e — só se estava "pending" — passa a
- * "active". Um paciente inativado/arquivado de propósito NÃO revive ao entrar.
+ * Desde a auditoria de 07/12/2026 (item 5) o vínculo só fecha quando o paciente
+ * aceita o convite (aceitarConvite, testado contra o Postgres em
+ * vinculo.integration.test.ts). Ler a ficha não grava nada: antes, o primeiro
+ * acesso ligava a ficha sozinho, sem ele saber.
  */
-describe("pacienteDoUsuario — vínculo e ativação", () => {
-  // Fake db: 1º select (por userId) devolve []; 2º (convite por e-mail) devolve
-  // o convite; o update captura o payload do .set() para conferência.
-  function fakeDb(convite: Record<string, unknown>, capture: { set?: Record<string, unknown> }) {
-    let selectCall = 0;
-    const selectChain = (call: number) => {
-      const chain = {
-        from: () => chain,
-        where: () => chain,
-        orderBy: () => chain,
-        limit: () => Promise.resolve(call === 0 ? [] : [convite]),
-      };
-      return chain;
-    };
-    return {
-      select: () => selectChain(selectCall++),
+describe("pacienteDoUsuario só lê", () => {
+  it("devolve a ficha ligada à conta e nunca grava", async () => {
+    const ficha = { id: 9, status: "active", userId: 42 };
+    const chain = { from: () => chain, where: () => chain, limit: () => Promise.resolve([ficha]) };
+    const db = {
+      select: () => chain,
       update: () => {
-        const chain = {
-          set: (payload: Record<string, unknown>) => {
-            capture.set = payload;
-            return chain;
-          },
-          where: () => Promise.resolve(),
-        };
-        return chain;
+        throw new Error("pacienteDoUsuario não pode gravar");
       },
     };
-  }
-
-  const user = { id: 42, email: "Paciente@Example.com" };
-
-  it("vincula o userId e ativa um paciente que estava pending", async () => {
-    const convite = { id: 9, status: "pending", email: "paciente@example.com", userId: null };
-    const capture: { set?: Record<string, unknown> } = {};
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const result = await pacienteDoUsuario(fakeDb(convite, capture) as any, user);
-    expect(capture.set).toEqual({ userId: 42, status: "active" });
-    expect(result).toMatchObject({ id: 9, userId: 42, status: "active" });
+    expect(await pacienteDoUsuario(db as any, { id: 42, email: "paciente@example.com" })).toBe(ficha);
   });
 
-  it("não reativa um paciente arquivado ao vincular a conta", async () => {
-    const convite = { id: 9, status: "archived", email: "paciente@example.com", userId: null };
-    const capture: { set?: Record<string, unknown> } = {};
+  it("sem ficha ligada, devolve null mesmo havendo convite pelo e-mail", async () => {
+    const chain = { from: () => chain, where: () => chain, limit: () => Promise.resolve([]) };
+    const db = {
+      select: () => chain,
+      update: () => {
+        throw new Error("pacienteDoUsuario não pode gravar");
+      },
+    };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const result = await pacienteDoUsuario(fakeDb(convite, capture) as any, user);
-    expect(capture.set).toEqual({ userId: 42, status: "archived" });
-    expect(result).toMatchObject({ id: 9, userId: 42, status: "archived" });
+    expect(await pacienteDoUsuario(db as any, { id: 42, email: "paciente@example.com" })).toBeNull();
   });
 });

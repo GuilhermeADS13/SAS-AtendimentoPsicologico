@@ -30,6 +30,7 @@ import { PatientNotificationsBell } from "./PatientNotificationsBell";
 import { LogoFull, LogoLockup, LumaOwlIcon } from "./Logo";
 import LumaOnboarding from "./LumaOnboarding";
 import { AvisoDoPlano } from "./SeuPlano";
+import { ConviteDaPsicologa } from "./ConviteDaPsicologa";
 import { BadgeCheck, Brain, Calendar, CircleHelp, CreditCard, FileText, Gift, Handshake, LayoutDashboard, LogOut, MessageSquare, PanelLeft, Settings, Stethoscope, UserRound, Users, Video, Wallet } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -419,7 +420,7 @@ function DashboardLayoutContent({
         </div>
         {/* div, não main: o SidebarInset já é o <main> da página (dois confundem o leitor de tela). */}
         <div id="conteudo" tabIndex={-1} className="flex-1 p-4 outline-none">
-          {isTherapist && <AvisoDoPlano />}
+          {isTherapist ? <AvisoDoPlano /> : <ConviteDaPsicologa />}
           <AvisoInstalarApp />
           {children}
         </div>

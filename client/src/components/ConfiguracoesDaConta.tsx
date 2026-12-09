@@ -1,6 +1,6 @@
 import { ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { Bell, Download, LogOut, ShieldCheck, Smartphone, UserX } from "lucide-react";
+import { Bell, Download, LogOut, ShieldCheck, Smartphone, UserMinus, UserX } from "lucide-react";
 import { abertoComoApp, ehAparelhoApple, ehSafariNoMacQueInstala, instalarApp, usePodeInstalar } from "@/lib/instalarApp";
 import { LogoDoNavegador } from "@/components/LogoDoNavegador";
 import { trpc } from "@/lib/trpc";
@@ -447,6 +447,71 @@ export function AvisosPorEmailCard({ psicologa = false }: { psicologa?: boolean 
 }
 
 /** "Meus dados" (LGPD, art. 18): baixar o que o sistema guarda e pedir a exclusão. */
+/**
+ * O paciente encerra o vínculo com a psicóloga (auditoria de 07/12/2026, item 5). A
+ * conta solta a ficha; o prontuário fica com ela, que é avisada no sino.
+ */
+export function VinculoComAPsicologa() {
+  const utils = trpc.useUtils();
+  const { data: psicologa } = trpc.me.therapist.useQuery(undefined, { retry: false });
+  const [confirmar, setConfirmar] = useState(false);
+  const encerrar = trpc.me.encerrarVinculo.useMutation({
+    onSuccess: () => {
+      setConfirmar(false);
+      void utils.invalidate();
+      toast.success("Vínculo encerrado. A psicóloga foi avisada.");
+    },
+    onError: (e) => toast.error(e.message || "Não foi possível encerrar o vínculo."),
+  });
+  if (!psicologa) return null;
+  const nome = psicologa.nome ?? "sua psicóloga";
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <UserMinus className="w-5 h-5 text-primary" />
+          Minha psicóloga
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        <Linha
+          titulo={`Encerrar o vínculo com ${nome}`}
+          descricao="Você deixa de ver as consultas, as mensagens e os documentos dela por aqui. O seu prontuário continua guardado com ela, como exige o Conselho Federal de Psicologia."
+        >
+          <Button variant="outline" size="sm" className="h-10 sm:h-8" onClick={() => setConfirmar(true)}>
+            <UserMinus className="mr-2 h-4 w-4" />
+            Encerrar vínculo
+          </Button>
+        </Linha>
+      </CardContent>
+      <AlertDialog open={confirmar} onOpenChange={setConfirmar}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Encerrar o vínculo com {nome}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Ela será avisada. Consultas já marcadas não são desmarcadas sozinhas: combine com ela. Para voltar,
+              ela precisa cadastrar o seu e-mail de novo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={encerrar.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                encerrar.mutate();
+              }}
+            >
+              {encerrar.isPending ? "Encerrando..." : "Encerrar vínculo"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Card>
+  );
+}
+
 export function MeusDados({ psicologa }: { psicologa: boolean }) {
   const exportar = trpc.me.exportarMeusDados.useMutation({
     onSuccess: (dados) => {

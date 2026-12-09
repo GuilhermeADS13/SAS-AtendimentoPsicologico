@@ -1,5 +1,6 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { appointmentParticipants, appointments, patients, therapists } from "../drizzle/schema";
+import { TRPCError } from "@trpc/server";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { appointmentParticipants, appointments, patients, therapists, users } from "../drizzle/schema";
 import type { getDb } from "./db";
 import { psicologaLiberada } from "./assinaturas";
 import { salaEncerrada } from "../shared/situacaoDaConsulta";
@@ -12,54 +13,116 @@ export function normalizarEmail(email: string | null | undefined): string {
 }
 
 /**
- * A linha de `patients` do usuário logado, vinculando o convite se preciso.
+ * A linha de `patients` ligada à conta do usuário logado.
  *
- * Quando a psicóloga cadastra alguém, a linha nasce com `userId` nulo — ela não
- * tem como saber o id de uma conta que talvez nem exista. O vínculo se fecha
- * aqui, na primeira vez que o paciente abre a área dele.
- *
- * Por que não deixar isso só no `saveProfile`: a psicóloga cadastra e agenda a
- * consulta; se o vínculo dependesse de o paciente clicar em "Salvar cadastro",
- * ele entraria e veria "Minhas Consultas" VAZIA — com a consulta marcada e ele
- * sem saber. O efeito colateral numa leitura é feio, mas é idempotente: roda uma
- * vez só, porque na próxima o `userId` já está lá.
+ * Desde a auditoria de 07/12/2026 (item 5) a ficha que a psicóloga cadastra pelo
+ * e-mail NÃO se liga sozinha: o paciente vê o convite (`conviteParaAceitar`) e
+ * escolhe "Aceitar" ou "Não sou paciente dela". Antes o vínculo fechava no
+ * primeiro acesso, sem ele saber, e não havia como desfazer.
  */
 export async function pacienteDoUsuario(db: Db, user: Usuario) {
-  const porUserId = await db
-    .select()
-    .from(patients)
-    .where(eq(patients.userId, user.id))
-    .limit(1);
+  const [ficha] = await db.select().from(patients).where(eq(patients.userId, user.id)).limit(1);
+  return ficha ?? null;
+}
 
-  if (porUserId.length) return porUserId[0];
+const FICHA_EM_USO = ["active", "pending"] as const;
 
+/**
+ * O convite que o paciente pode aceitar agora: ficha com o e-mail da conta, ainda sem
+ * conta ligada, ativa ou aguardando, que ele não recusou. Só aparece se ele não tem
+ * psicóloga (ficha própria ativa ou aguardando); ficha antiga inativa ou arquivada
+ * não bloqueia o convite novo.
+ */
+export async function conviteParaAceitar(db: Db, user: Usuario) {
   const email = normalizarEmail(user.email);
   if (!email) return null;
-
-  // ORDER BY id: se por acaso houver mais de um convite com este e-mail (ex.:
-  // duas psicólogas cadastrando a mesma pessoa, no futuro multi-clínica), o
-  // vínculo precisa ser estável — sem ordenar, o "escolhido" pelo LIMIT 1 seria
-  // arbitrário e poderia mudar de uma chamada para outra.
-  const convite = await db
-    .select()
+  const atual = await pacienteDoUsuario(db, user);
+  if (atual && (FICHA_EM_USO as readonly string[]).includes(atual.status)) return null;
+  // ORDER BY id: com mais de um convite (duas psicólogas cadastraram a mesma pessoa),
+  // o que aparece é estável entre uma chamada e outra.
+  const [convite] = await db
+    .select({
+      patientId: patients.id,
+      therapistId: patients.therapistId,
+      firstName: patients.firstName,
+      lastName: patients.lastName,
+      phone: patients.phone,
+      therapistName: users.name,
+      therapistCrp: therapists.crp,
+    })
     .from(patients)
-    .where(and(eq(patients.email, email), isNull(patients.userId)))
+    .innerJoin(therapists, eq(therapists.id, patients.therapistId))
+    .innerJoin(users, eq(users.id, therapists.userId))
+    .where(
+      and(
+        eq(patients.email, email),
+        isNull(patients.userId),
+        isNull(patients.vinculoRecusadoEm),
+        inArray(patients.status, [...FICHA_EM_USO]),
+      ),
+    )
     .orderBy(patients.id)
     .limit(1);
+  return convite ?? null;
+}
 
-  if (!convite.length) return null;
+/**
+ * "Aceitar": liga a ficha à conta. A ficha antiga encerrada (inativa ou arquivada)
+ * solta a conta e fica com quem atendeu, como no aceite da primeira conversa
+ * (server/conhecer.ts): `patients.userId` é único.
+ */
+export async function aceitarConvite(db: Db, user: Usuario, patientId: number) {
+  const convite = await conviteParaAceitar(db, user);
+  if (!convite || convite.patientId !== patientId) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Esse convite não está mais disponível. Recarregue a página." });
+  }
+  const agora = new Date();
+  return db.transaction(async (tx) => {
+    await tx
+      .update(patients)
+      .set({ userId: null })
+      .where(and(eq(patients.userId, user.id), inArray(patients.status, ["inactive", "archived"])));
+    const ligadas = await tx
+      .update(patients)
+      // Só "pending" vira "active": ficha que ela deixou ativa continua como está.
+      .set({ userId: user.id, vinculoAceitoEm: agora, status: sql`CASE WHEN ${patients.status} = 'pending' THEN 'active'::patient_status ELSE ${patients.status} END` })
+      .where(and(eq(patients.id, patientId), isNull(patients.userId), isNull(patients.vinculoRecusadoEm)))
+      .returning({ id: patients.id });
+    if (!ligadas.length) {
+      throw new TRPCError({ code: "CONFLICT", message: "Esse convite acabou de mudar. Recarregue a página." });
+    }
+    return { patientId };
+  });
+}
 
-  // Vínculo fechado agora: o paciente criou a conta e entrou. Se estava
-  // "pending" (só o convite da psicóloga), passa a "active". Não mexe em quem
-  // foi inativado/arquivado de propósito — o set repõe o mesmo valor.
-  const status = convite[0].status === "pending" ? ("active" as const) : convite[0].status;
+/** "Não sou paciente dela": a ficha fica com a psicóloga, marcada, e o convite some. */
+export async function recusarConvite(db: Db, user: Usuario, patientId: number) {
+  const email = normalizarEmail(user.email);
+  const recusadas = email
+    ? await db
+        .update(patients)
+        .set({ vinculoRecusadoEm: new Date() })
+        .where(and(eq(patients.id, patientId), eq(patients.email, email), isNull(patients.userId), isNull(patients.vinculoRecusadoEm)))
+        .returning({ id: patients.id })
+    : [];
+  if (!recusadas.length) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Esse convite não está mais disponível. Recarregue a página." });
+  }
+  return { patientId };
+}
 
-  await db
+/**
+ * O paciente encerra o vínculo (Configurações). A conta solta a ficha, que continua com
+ * a psicóloga (guarda do prontuário); ela é avisada e decide o que fazer com a agenda.
+ */
+export async function encerrarVinculo(db: Db, user: Usuario) {
+  const encerradas = await db
     .update(patients)
-    .set({ userId: user.id, status })
-    .where(eq(patients.id, convite[0].id));
-
-  return { ...convite[0], userId: user.id, status };
+    .set({ userId: null, vinculoRecusadoEm: new Date() })
+    .where(eq(patients.userId, user.id))
+    .returning({ id: patients.id });
+  if (!encerradas.length) throw new TRPCError({ code: "NOT_FOUND", message: "Você não está ligado a nenhuma psicóloga." });
+  return { patientId: encerradas[0].id };
 }
 
 export type AcessoSala = {

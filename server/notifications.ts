@@ -611,6 +611,8 @@ export async function sendAppointmentReminders() {
       .innerJoin(users, eq(users.id, therapists.userId))
       .where(
         and(
+          // Quem recusou o convite ou encerrou o vínculo não recebe mais avisos dela.
+          isNull(patients.vinculoRecusadoEm),
           eq(appointments.status, "scheduled"),
           gte(appointments.scheduledAt, now),
           lt(appointments.scheduledAt, janelaLembrete)
@@ -839,6 +841,8 @@ export async function sendTherapistAlerts() {
       .innerJoin(users, eq(therapists.userId, users.id))
       .where(
         and(
+          // Quem recusou o convite ou encerrou o vínculo não recebe mais avisos dela.
+          isNull(patients.vinculoRecusadoEm),
           gte(appointments.createdAt, oneDayAgo),
           eq(appointments.status, "scheduled"),
           gt(appointments.scheduledAt, agora),
@@ -1129,6 +1133,8 @@ export async function sendRescheduleAlerts() {
       .innerJoin(patients, eq(appointments.patientId, patients.id))
       .where(
         and(
+          // Quem recusou o convite ou encerrou o vínculo não recebe mais avisos dela.
+          isNull(patients.vinculoRecusadoEm),
           gte(appointments.remarcadaEm, umDiaAtras),
           eq(appointments.status, "scheduled"),
           gt(appointments.scheduledAt, agora),
@@ -1192,6 +1198,8 @@ export async function sendCancellationAlerts() {
       .innerJoin(users, eq(therapists.userId, users.id))
       .where(
         and(
+          // Quem recusou o convite ou encerrou o vínculo não recebe mais avisos dela.
+          isNull(patients.vinculoRecusadoEm),
           gte(appointments.updatedAt, oneDayAgo),
           eq(appointments.status, "cancelled")
         )

@@ -108,6 +108,8 @@ const STATUS: Record<string, { rotulo: string; classe: string }> = {
   inactive: { rotulo: "Inativo", classe: "bg-muted text-muted-foreground" },
   archived: { rotulo: "Arquivado", classe: "bg-muted text-muted-foreground" },
 };
+/** A pessoa disse "Não sou paciente dela" ou encerrou o vínculo (auditoria de 07/12/2026, item 5). */
+const RECUSOU = { rotulo: "Recusou o vínculo", classe: "bg-red-100 text-red-800" };
 
 export default function Records() {
   const [, setLocation] = useLocation();
@@ -351,7 +353,7 @@ export default function Records() {
                     <ul className="list-disc space-y-1 pl-4">
                       <li>
                         Depois de salvar, peça para ele criar a conta em vozinterior.app.br, em “Criar conta”, com{" "}
-                        <strong>este mesmo e-mail</strong>. A ficha se liga sozinha.
+                        <strong>este mesmo e-mail</strong>. Ao entrar, ele vê o seu convite e clica em “Aceitar”: só então a ficha se liga à conta.
                       </li>
                       <li>
                         Até lá ele aparece como “Aguardando cadastro”: não vê as consultas, não confirma presença, não
@@ -571,7 +573,7 @@ export default function Records() {
           ) : (
             <ul className="divide-y">
               {visiveis.map((p) => {
-                const status = STATUS[p.status] ?? STATUS.inactive;
+                const status = p.vinculoRecusadoEm ? RECUSOU : (STATUS[p.status] ?? STATUS.inactive);
                 const whatsapp = linkWhatsApp(p.phone);
                 return (
                   <li

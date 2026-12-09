@@ -1,0 +1,80 @@
+import { useState } from "react";
+import { BadgeCheck } from "lucide-react";
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+
+/**
+ * Convite da psicóloga que cadastrou o e-mail deste paciente (auditoria de
+ * 07/12/2026, item 5). A ficha só se liga à conta quando ele clica em "Aceitar";
+ * "Não sou paciente dela" tira o convite e avisa a psicóloga no sino. Aparece no
+ * topo de todas as páginas do paciente até ele responder.
+ */
+export function ConviteDaPsicologa() {
+  const utils = trpc.useUtils();
+  const { data: convite } = trpc.me.invitation.useQuery(undefined, { retry: false });
+  const [confirmarRecusa, setConfirmarRecusa] = useState(false);
+
+  const aceitar = trpc.me.aceitarConvite.useMutation({
+    onSuccess: () => {
+      // A área inteira muda (consultas, psicóloga, mensagens, Rede): recarrega tudo.
+      void utils.invalidate();
+      toast.success(`Pronto! Agora você é paciente de ${convite?.therapistName ?? "sua psicóloga"}.`);
+    },
+    onError: (e) => toast.error(e.message || "Não foi possível aceitar o convite."),
+  });
+  const recusar = trpc.me.recusarConvite.useMutation({
+    onSuccess: () => {
+      void utils.invalidate();
+      toast.success("Convite recusado. A psicóloga foi avisada.");
+    },
+    onError: (e) => toast.error(e.message || "Não foi possível recusar o convite."),
+  });
+
+  if (!convite) return null;
+  const nome = convite.therapistName ?? "Uma psicóloga";
+  const ocupado = aceitar.isPending || recusar.isPending;
+
+  return (
+    <section
+      aria-labelledby="convite-da-psicologa"
+      className="mb-4 rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm"
+    >
+      <div className="flex items-start gap-3">
+        <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+        <div className="space-y-3">
+          <p id="convite-da-psicologa" className="text-foreground">
+            <strong>{nome}</strong>
+            {convite.therapistCrp ? ` (CRP ${convite.therapistCrp})` : ""} cadastrou você como paciente.
+            Ao aceitar, você vê suas consultas, conversa com ela e entra nas videochamadas por aqui.
+          </p>
+          {confirmarRecusa ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-muted-foreground">Ela será avisada e o convite some. Confirma?</span>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={ocupado}
+                onClick={() => recusar.mutate({ patientId: convite.patientId })}
+              >
+                Sim, não sou paciente dela
+              </Button>
+              <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => setConfirmarRecusa(false)}>
+                Voltar
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={ocupado} onClick={() => aceitar.mutate({ patientId: convite.patientId })}>
+                {aceitar.isPending ? "Aceitando..." : "Aceitar"}
+              </Button>
+              <Button size="sm" variant="outline" disabled={ocupado} onClick={() => setConfirmarRecusa(true)}>
+                Não sou paciente dela
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

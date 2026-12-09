@@ -17,6 +17,8 @@ import {
  * bater com os ids das notificações de consulta.
  */
 export const BASE_DOS_AVISOS_DA_REDE = 1_000_000_000;
+/** Paciente que recusou o convite ou encerrou o vínculo: id da ficha somado a esta base. */
+export const BASE_DOS_AVISOS_DO_VINCULO = 2_000_000_000;
 const CHAVE_OCULTOS = "vozinterior-avisos-da-rede-ocultos";
 
 export function useAvisosDaRedeOcultos() {

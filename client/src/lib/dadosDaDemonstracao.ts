@@ -155,7 +155,7 @@ export function respostaDaDemonstracao(caminho: string, entrada: unknown): unkno
         const { id, firstName, lastName, email, phone, status, createdAt } = paciente(p)!;
         // Um prontuário com pendência, para o aviso aparecer como apareceria de verdade.
         const pendencias = p.id === 104 ? ["avaliação da demanda inicial", "TCLE assinado"] : [];
-        return { id, firstName, lastName, email, phone, status, createdAt, pendencias };
+        return { id, firstName, lastName, email, phone, status, createdAt, vinculoRecusadoEm: null, pendencias };
       }) satisfies O["patients"]["list"];
     case "patients.get": {
       const p = pacienteDoId(e.id);
@@ -289,6 +289,7 @@ export function respostaDaDemonstracao(caminho: string, entrada: unknown): unkno
       // A Luma lê `messages` direto: com [] a tela quebrava ao escolher o paciente.
       return { conversationId: undefined, messages: [] } satisfies O["ai"]["history"];
     case "notifications.list":
+    case "patients.vinculosRecusados":
     case "noteTemplates.list":
     case "chat.threads":
     case "chat.messages":

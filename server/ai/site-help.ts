@@ -5,6 +5,7 @@ export type SiteHelpTopic =
   | "support"
   | "boundary"
   | "appointments"
+  | "vinculo"
   | "reschedule"
   | "payments"
   | "receipt"
@@ -84,6 +85,16 @@ export function answerSiteHelp(question: string): SiteHelpResponse {
 
 /** Roteamento por palavra-chave. A ORDEM importa: específicos antes do genérico. */
 function rotearPorPalavraChave(normalized: string): SiteHelpResponse {
+  // Convite da psicóloga que cadastrou o e-mail (auditoria de 07/12/2026, item 5).
+  // Antes da Rede: "convite da psicóloga" lá é o do mural.
+  if (/(cadastrou (?:voce|me)|me cadastrou|nao sou paciente|encerr\w* (?:o |meu )?vinculo|desvincul|sair da (?:minha )?psicolog|trocar de psicolog|deixar de ser paciente)/.test(normalized)) {
+    return {
+      model: "site-help-local",
+      topic: "vinculo",
+      content:
+        "Quando uma psicóloga cadastra o seu e-mail, aparece no topo da página um convite com “Aceitar” e “Não sou paciente dela”. Ao aceitar, você vê as consultas, as mensagens e os documentos dela por aqui. Se não for sua psicóloga, toque em “Não sou paciente dela”: o convite some e ela é avisada. Para encerrar o vínculo depois, abra “Configurações da conta” > “Minha psicóloga” > “Encerrar vínculo”; o seu prontuário continua guardado com ela, como exige o Conselho Federal de Psicologia.",
+    };
+  }
   // Busca de psicólogas (2026-11-13). Antes de remarcar ("cancelar meu pedido") e de
   // pagamento ("a primeira conversa é paga?").
   if (/(encontr|ach|procur)(?:ar|o|ando) (?:uma? )?(?:psicolog|terapeuta)|nao tenho (?:uma? )?(?:psicolog|terapeuta)|primeira conversa|conversa gratuita|meu pedido|pedido de horario|convite (?:de|da) (?:uma )?psicolog|convite para (?:uma )?primeira|mural|aparecer para psicolog|(?:aba|menu|area) rede\b/.test(normalized)) {
