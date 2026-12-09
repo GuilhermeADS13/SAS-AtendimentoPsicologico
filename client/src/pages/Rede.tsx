@@ -120,10 +120,23 @@ function ConvidarDialog({ paciente, aoFechar }: { paciente: { id: number; primei
   );
 }
 
-function Mural() {
-  const [uf, setUf] = useState(TODOS);
-  const [modalidade, setModalidade] = useState(TODOS);
-  const [pagina, setPagina] = useState(1);
+type FiltrosDoMural = { uf: string; modalidade: string; pagina: number };
+const FILTROS_INICIAIS: FiltrosDoMural = { uf: TODOS, modalidade: TODOS, pagina: 1 };
+
+/**
+ * Os filtros vêm de fora: a aba do mural desmonta ao trocar de aba, e o filtro
+ * sumia calado na volta (QA de 09/12/2026).
+ */
+function Mural({ filtros, setFiltros }: { filtros: FiltrosDoMural; setFiltros: (f: FiltrosDoMural) => void }) {
+  const { uf, modalidade, pagina } = filtros;
+  const setPagina = (p: number) => setFiltros({ ...filtros, pagina: p });
+  const comFiltro = uf !== TODOS || modalidade !== TODOS;
+  const descricaoDoFiltro = [
+    modalidade === "online" ? "online" : modalidade === "presencial" ? "presencial" : null,
+    uf !== TODOS ? `em ${uf}` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
   const [convidando, setConvidando] = useState<{ id: number; primeiroNome: string } | null>(null);
   const { data, isLoading, error } = trpc.conhecer.mural.useQuery(
     {
@@ -143,10 +156,7 @@ function Mural() {
       <div className="flex flex-wrap gap-2">
         <Select
           value={modalidade}
-          onValueChange={(m) => {
-            setModalidade(m);
-            setPagina(1);
-          }}
+          onValueChange={(m) => setFiltros({ ...filtros, modalidade: m, pagina: 1 })}
         >
           <SelectTrigger className="w-48" aria-label="Modalidade">
             <SelectValue />
@@ -159,10 +169,7 @@ function Mural() {
         </Select>
         <Select
           value={uf}
-          onValueChange={(u) => {
-            setUf(u);
-            setPagina(1);
-          }}
+          onValueChange={(u) => setFiltros({ ...filtros, uf: u, pagina: 1 })}
         >
           <SelectTrigger className="w-40" aria-label="Estado">
             <SelectValue />
@@ -188,10 +195,17 @@ function Mural() {
         <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{error.message}</p>
       ) : !data?.itens.length ? (
         <div className="rounded-2xl border bg-card px-6 py-10 text-center">
-          <p className="font-medium text-foreground">Ninguém no mural por enquanto.</p>
+          <p className="font-medium text-foreground">
+            {comFiltro ? `Ninguém no mural procurando atendimento ${descricaoDoFiltro}.` : "Ninguém no mural por enquanto."}
+          </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Quem procura psicóloga e liga “Aparecer para psicólogas” no perfil aparece aqui.
           </p>
+          {comFiltro && (
+            <Button variant="outline" size="sm" className="mt-4" onClick={() => setFiltros(FILTROS_INICIAIS)}>
+              Limpar filtros
+            </Button>
+          )}
         </div>
       ) : (
         <>
@@ -288,6 +302,7 @@ function ConvitesEnviados() {
 }
 
 function RedeDaPsicologa() {
+  const [filtrosDoMural, setFiltrosDoMural] = useState(FILTROS_INICIAIS);
   return (
     // O sino leva direto aos pedidos (/rede?aba=pedidos).
     <Tabs defaultValue={ABAS_DA_REDE.find((a) => a === new URLSearchParams(window.location.search).get("aba")) ?? "mural"} className="space-y-4">
@@ -298,7 +313,7 @@ function RedeDaPsicologa() {
         <TabsTrigger value="vitrine">Meu perfil na busca</TabsTrigger>
       </TabsList>
       <TabsContent value="mural">
-        <Mural />
+        <Mural filtros={filtrosDoMural} setFiltros={setFiltrosDoMural} />
       </TabsContent>
       <TabsContent value="pedidos">
         <PedidosParaConhecer
