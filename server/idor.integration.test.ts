@@ -72,6 +72,11 @@ describe.runIf(RUN)("IDOR: ninguém mexe no que é de outra conta (Postgres real
   const alvo = { paciente: 0, pacienteDoB: 0, consulta: 0, sessao: 0, documento: 0, sala: "" };
 
   async function limpar() {
+    // O Supabase só deixa apagar direto no storage.objects com esta liberação.
+    await sql.begin(async (tx) => {
+      await tx`select set_config('storage.allow_delete_query', 'true', true)`;
+      await tx`delete from storage.objects where bucket_id = 'documents' and starts_with(name, ${`idor-${ID.A}/`})`;
+    });
     for (const userId of [ID.A, ID.B]) {
       const [t] = await sql`select id from therapists where "userId" = ${userId}`;
       if (!t) continue;
@@ -130,6 +135,9 @@ describe.runIf(RUN)("IDOR: ninguém mexe no que é de outra conta (Postgres real
     alvo.sessao = (await a.sessions.getByPatient({ patientId: alvo.paciente }))[0].id;
     await a.sessionNotes.save({ appointmentId: alvo.consulta, patientId: alvo.paciente, notes: `${SEGREDO} anotação` });
 
+    // O servidor confere no storage.objects o arquivo que o navegador subiu.
+    await sql`insert into storage.objects (bucket_id, name, metadata)
+              values ('documents', ${`idor-${ID.A}/${alvo.paciente}/1700000000000_laudo.pdf`}, ${sql.json({ size: 1024, mimetype: "application/pdf" })})`;
     await a.documents.create({
       patientId: alvo.paciente, fileName: `${SEGREDO}-laudo.pdf`, fileKey: `idor-${ID.A}/${alvo.paciente}/1700000000000_laudo.pdf`,
       fileUrl: "x", fileType: "application/pdf", fileSize: 1024, documentType: "report",

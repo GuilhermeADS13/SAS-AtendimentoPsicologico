@@ -71,6 +71,11 @@ describe.runIf(RUN)("fluxo de integração (Postgres real)", () => {
   let appointmentId = 0;
 
   async function cleanup() {
+    // O Supabase só deixa apagar direto no storage.objects com esta liberação.
+    await sql.begin(async (tx) => {
+      await tx`select set_config('storage.allow_delete_query', 'true', true)`;
+      await tx`delete from storage.objects where bucket_id = 'documents' and starts_with(name, ${`it-${TEST_USER_ID}/`})`;
+    });
     await sql`delete from "aiAuditEvents" where "userId" = ${TEST_USER_ID}`;
     await sql`delete from "aiMessages" where "conversationId" in (select id from "aiConversations" where "userId" = ${TEST_USER_ID})`;
     await sql`delete from "aiConversations" where "userId" = ${TEST_USER_ID}`;
@@ -191,6 +196,9 @@ describe.runIf(RUN)("fluxo de integração (Postgres real)", () => {
 
     // O caminho que o upload do navegador gera: <uid>/<patientId>/<arquivo>.
     const fileKey = `it-${TEST_USER_ID}/${patientId}/1700000000000_laudo.pdf`;
+    // O servidor confere no storage.objects o arquivo que o navegador subiu.
+    await sql`insert into storage.objects (bucket_id, name, metadata)
+              values ('documents', ${fileKey}, ${sql.json({ size: 1024, mimetype: "application/pdf" })})`;
     await caller.documents.create({
       patientId,
       fileName: "laudo.pdf",

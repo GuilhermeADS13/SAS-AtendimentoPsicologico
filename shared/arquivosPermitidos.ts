@@ -39,6 +39,9 @@ export const TIPOS_DE_ARQUIVO_PERMITIDOS = [
 /** 20 MB — o mesmo teto que o chat já mostrava. */
 export const TAMANHO_MAXIMO_DE_ARQUIVO = 20 * 1024 * 1024;
 
+/** Espaço de cada conta no bucket (documentos, anexos do chat e modelos), em qualquer plano. */
+export const ESPACO_POR_CONTA_MB = 200;
+
 /** null se pode enviar; senão, a frase para a pessoa. */
 export function problemaNoArquivo(arquivo: { type: string; size: number }): string | null {
   if (arquivo.size > TAMANHO_MAXIMO_DE_ARQUIVO) return "Arquivo muito grande (máximo 20 MB).";

@@ -30,6 +30,7 @@ import {
   planoPara,
   precoDoPlano,
 } from "@shared/precos";
+import { ESPACO_POR_CONTA_MB } from "@shared/arquivosPermitidos";
 import { ArrowRight, Check } from "lucide-react";
 
 /** O que todo plano tem. A diferença entre eles é a quantidade (pacientes, Luma, anexos). */
@@ -38,6 +39,7 @@ const INCLUSO_EM_TODOS = [
   "Agenda com lembrete por e-mail e pelo WhatsApp em um toque",
   "Videochamada no navegador, também em grupo (até 4 pessoas)",
   "Mensagens com o paciente",
+  `${ESPACO_POR_CONTA_MB} MB para documentos e anexos`,
   "Financeiro",
   "Recibos do Receita Saúde do mês num arquivo só, para o Carnê-Leão",
   "Seu perfil na busca de psicólogas, com primeira conversa grátis",

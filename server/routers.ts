@@ -10,6 +10,7 @@ import { STUN_PADRAO, iceServersParaChamada } from "./turn";
 import { getDb } from "./db";
 import { aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas } from "../drizzle/schema";
 import { signDocumentUrl, downloadDocumentFile, apagarArquivoDoDocumento, removeDocumentFile as removeStorageFile, assinarFotos } from "./storage";
+import { conferirArquivoEnviado } from "./espacoDeArquivos";
 import { extractClinicalDocument, textoSemCortes } from "./ai/document-ingestion";
 import {
   COOKIE_DO_APARELHO,
@@ -4081,9 +4082,11 @@ export const appRouter = router({
         patientId: z.number(),
         fileName: z.string(),
         fileKey: z.string(),
-        fileUrl: z.string(),
-        fileType: z.string(),
-        fileSize: z.number(),
+        // Ignorados: o servidor grava o caminho, o tipo e o tamanho que o Storage
+        // registrou (o navegador podia declarar qualquer coisa).
+        fileUrl: z.string().optional(),
+        fileType: z.string().optional(),
+        fileSize: z.number().optional(),
         documentType: z.enum(["prescription", "report", "exam", "attachment", "other"]).default("other"),
         description: z.string().optional(),
       }))
@@ -4114,15 +4117,16 @@ export const appRouter = router({
         if (!chavePertenceAoUsuario(input.fileKey, ctx.user.openId, String(input.patientId))) {
           throw new Error("Arquivo inválido.");
         }
+        const arquivo = await conferirArquivoEnviado(db, input.fileKey, ctx.user.openId);
 
         const inserted = await db.insert(documents).values({
           patientId: input.patientId,
           therapistId: therapist[0].id,
           fileName: input.fileName,
           fileKey: input.fileKey,
-          fileUrl: input.fileUrl,
-          fileType: input.fileType,
-          fileSize: input.fileSize,
+          fileUrl: input.fileKey,
+          fileType: arquivo.tipo,
+          fileSize: arquivo.bytes,
           documentType: input.documentType,
           description: input.description,
         }).returning({ id: documents.id });
@@ -4614,10 +4618,13 @@ export const appRouter = router({
           throw new Error("Arquivo inválido.");
         }
         // Tamanho do anexo pelo plano da psicóloga (Sussurro 5 MB, Voz 10 MB), valendo
-        // para os dois lados da conversa. O teto duro de 20 MB fica no bucket.
-        if (input.fileKey && input.fileSize) {
+        // para os dois lados da conversa, medido no que o Storage gravou (o tamanho
+        // que o navegador manda podia ser omitido ou diminuído). O teto duro de 20 MB
+        // e o espaço da conta ficam no conferirArquivoEnviado.
+        const anexo = input.fileKey ? await conferirArquivoEnviado(db, input.fileKey, ctx.user.openId) : null;
+        if (input.fileKey && anexo) {
           const maxMb = await anexoMaxMbDaPsicologa(db, part.therapistId);
-          if (maxMb !== null && input.fileSize > maxMb * 1024 * 1024) {
+          if (maxMb !== null && anexo.bytes > maxMb * 1024 * 1024) {
             await removeStorageFile(input.fileKey).catch(() => undefined);
             throw new Error(`Arquivo muito grande (máximo ${maxMb} MB).`);
           }
@@ -4632,8 +4639,8 @@ export const appRouter = router({
             content: input.content || null,
             fileKey: input.fileKey || null,
             fileName: input.fileName || null,
-            fileType: input.fileType || null,
-            fileSize: input.fileSize ?? null,
+            fileType: anexo?.tipo || null,
+            fileSize: anexo?.bytes ?? null,
           })
           .returning({ id: chatMessages.id, createdAt: chatMessages.createdAt });
         // Aviso ao destinatário (best-effort; não derruba o envio se falhar).
