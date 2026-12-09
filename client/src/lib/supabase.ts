@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { problemaNoArquivo } from "@shared/arquivosPermitidos";
+import { AVISO_DA_DEMONSTRACAO, emDemonstracao } from "./demonstracao";
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
@@ -19,6 +20,16 @@ export async function getAccessToken(): Promise<string | null> {
 }
 
 const DOCS_BUCKET = "documents";
+
+/**
+ * Na demonstração nada é salvo. Os arquivos vão direto ao Storage, por fora do
+ * tRPC que a demonstração intercepta: com uma sessão de verdade aberta no mesmo
+ * navegador, subiriam para a conta real (a foto de perfil, por cima da real).
+ * Auditoria de 07/12/2026.
+ */
+function exigirForaDaDemonstracao() {
+  if (emDemonstracao()) throw new Error(AVISO_DA_DEMONSTRACAO);
+}
 
 /**
  * Confere tipo e tamanho ANTES de subir (a mesma regra está gravada no bucket),
@@ -41,6 +52,7 @@ function erroDeUpload(error: { message?: string }): Error {
 
 /** Faz upload de um documento e devolve o path (fileKey) no Storage. */
 export async function uploadDocumentFile(patientId: number, file: File): Promise<string> {
+  exigirForaDaDemonstracao();
   if (!supabase) throw new Error("Supabase não configurado.");
   const { data: userData } = await supabase.auth.getUser();
   const uid = userData.user?.id;
@@ -61,6 +73,7 @@ export async function uploadDocumentFile(patientId: number, file: File): Promise
  * cross-uid pelo cliente. Devolve o path (fileKey).
  */
 export async function uploadChatFile(file: File): Promise<string> {
+  exigirForaDaDemonstracao();
   if (!supabase) throw new Error("Supabase não configurado.");
   const { data: userData } = await supabase.auth.getUser();
   const uid = userData.user?.id;
@@ -78,6 +91,7 @@ export async function uploadChatFile(file: File): Promise<string> {
  * o servidor baixa, extrai o texto e remove o arquivo (só o texto é guardado).
  */
 export async function uploadModelFile(file: File): Promise<string> {
+  exigirForaDaDemonstracao();
   if (!supabase) throw new Error("Supabase não configurado.");
   const { data: userData } = await supabase.auth.getUser();
   const uid = userData.user?.id;
@@ -102,6 +116,7 @@ export const AVATAR_MIME = ["image/jpeg", "image/png", "image/webp"];
  * exibir exige `getAvatarSignedUrl`.
  */
 export async function uploadAvatarFile(file: File): Promise<string> {
+  exigirForaDaDemonstracao();
   if (!supabase) throw new Error("Supabase não configurado.");
 
   if (!AVATAR_MIME.includes(file.type)) {
@@ -135,6 +150,7 @@ export async function getAvatarSignedUrl(path: string): Promise<string | null> {
 
 /** Lança se não conseguir apagar — ver removeDocumentFile (o `remove()` não lança sozinho). */
 export async function removeAvatarFile(path: string): Promise<void> {
+  exigirForaDaDemonstracao();
   if (!supabase || !path) return;
   const { error } = await supabase.storage.from(AVATARS_BUCKET).remove([path]);
   if (error) throw new Error(`Não foi possível apagar a foto: ${error.message}`);

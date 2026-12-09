@@ -27,14 +27,22 @@ export function emDemonstracao(): boolean {
   }
 }
 
-/** Entra e recarrega: o cliente tRPC é montado uma vez, no carregamento. */
-export function entrarNaDemonstracao(destino = "/dashboard"): void {
+export const DEMONSTRACAO_BLOQUEADA =
+  "Este navegador não deixou abrir a demonstração (armazenamento do site bloqueado). Tente em outra aba ou outro navegador.";
+
+/**
+ * Entra e recarrega: o cliente tRPC é montado uma vez, no carregamento.
+ * Devolve false, sem sair da página, se a marca não ficou gravada (aba privada
+ * ou armazenamento bloqueado): sem ela o painel abriria a conta DE VERDADE de
+ * quem já está logada, achando que é a demonstração.
+ */
+export function entrarNaDemonstracao(destino = "/dashboard"): boolean {
   try {
     sessionStorage.setItem(CHAVE, "1");
-  } catch {
-    // Sem sessionStorage (aba privada bloqueada) a demonstração não abre.
-  }
+  } catch {}
+  if (!emDemonstracao()) return false;
   window.location.href = destino;
+  return true;
 }
 
 export function sairDaDemonstracao(destino = "/"): void {

@@ -24,7 +24,8 @@ import {
 import { useEffect, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { LINK_CADASTRO_PSICOLOGA } from "@shared/entradaNoSite";
-import { entrarNaDemonstracao } from "@/lib/demonstracao";
+import { DEMONSTRACAO_BLOQUEADA, entrarNaDemonstracao } from "@/lib/demonstracao";
+import { toast } from "sonner";
 import {
   DESCONTO_FUNDADOR,
   DIAS_DE_TESTE_GRATIS,
@@ -261,7 +262,7 @@ export default function Home() {
                   <ArrowRight className="w-4 h-4" />
                 </Button>
                 {/* O sistema de verdade, com dados fictícios e sem cadastro (lib/demonstracao.ts). */}
-                <Button onClick={() => entrarNaDemonstracao()} size="lg" variant="outline">
+                <Button onClick={() => entrarNaDemonstracao() || toast.error(DEMONSTRACAO_BLOQUEADA)} size="lg" variant="outline">
                   Ver por dentro, sem cadastro
                 </Button>
               </div>

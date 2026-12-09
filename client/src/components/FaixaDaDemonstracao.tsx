@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Eye, X } from "lucide-react";
 import { LINK_CADASTRO_PSICOLOGA } from "@shared/entradaNoSite";
-import { emDemonstracao, entrarNaDemonstracao, sairDaDemonstracao } from "@/lib/demonstracao";
+import { DEMONSTRACAO_BLOQUEADA, emDemonstracao, entrarNaDemonstracao, sairDaDemonstracao } from "@/lib/demonstracao";
 
 /**
  * Aviso fixo enquanto a pessoa navega pela demonstração: dados fictícios, nada
@@ -42,6 +42,17 @@ export function FaixaDaDemonstracao() {
 
 /** /demonstracao: marca a aba e abre o painel com os dados fictícios. */
 export function EntrarNaDemonstracao() {
-  useEffect(() => entrarNaDemonstracao("/dashboard"), []);
-  return null;
+  const [bloqueada, setBloqueada] = useState(false);
+  useEffect(() => {
+    if (!entrarNaDemonstracao("/dashboard")) setBloqueada(true);
+  }, []);
+  if (!bloqueada) return null;
+  return (
+    <div role="alert" className="mx-auto max-w-md p-6 text-center text-sm text-muted-foreground">
+      <p>{DEMONSTRACAO_BLOQUEADA}</p>
+      <a href="/" className="mt-3 inline-block font-medium text-primary underline-offset-4 hover:underline">
+        Voltar ao site
+      </a>
+    </div>
+  );
 }

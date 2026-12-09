@@ -2,9 +2,55 @@
  * Demonstração sem cadastro (client/src/lib/demonstracao.ts): as telas da
  * psicóloga leem estas rotas; sem dado, a tela quebra ou aparece vazia.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { respostaDaDemonstracao } from "../client/src/lib/dadosDaDemonstracao";
+import { AVISO_DA_DEMONSTRACAO, entrarNaDemonstracao } from "../client/src/lib/demonstracao";
+import { removeAvatarFile, uploadAvatarFile, uploadChatFile, uploadDocumentFile, uploadModelFile } from "../client/src/lib/supabase";
+
+/** sessionStorage de mentira; `bloqueado` imita a aba privada que recusa gravar. */
+function abaCom(marcas: Record<string, string>, bloqueado = false) {
+  vi.stubGlobal("sessionStorage", {
+    getItem: (k: string) => {
+      if (bloqueado) throw new Error("SecurityError");
+      return marcas[k] ?? null;
+    },
+    setItem: (k: string, v: string) => {
+      if (bloqueado) throw new Error("SecurityError");
+      marcas[k] = v;
+    },
+  });
+}
+
+describe("demonstração não grava na conta de verdade (auditoria de 07/12/2026)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("os arquivos não sobem nem são apagados do Storage", async () => {
+    abaCom({ "vozinterior-demonstracao": "1" });
+    const foto = new File(["x"], "foto.png", { type: "image/png" });
+    for (const tentativa of [
+      () => uploadDocumentFile(101, foto),
+      () => uploadChatFile(foto),
+      () => uploadModelFile(foto),
+      () => uploadAvatarFile(foto),
+      () => removeAvatarFile("uid/avatar.png"),
+    ]) {
+      await expect(tentativa()).rejects.toThrow(AVISO_DA_DEMONSTRACAO);
+    }
+  });
+
+  it("com o armazenamento bloqueado, o botão não abre o painel (seria a conta real)", () => {
+    const location = { href: "/" };
+    vi.stubGlobal("window", { location });
+    abaCom({}, true);
+    expect(entrarNaDemonstracao()).toBe(false);
+    expect(location.href).toBe("/");
+
+    abaCom({});
+    expect(entrarNaDemonstracao()).toBe(true);
+    expect(location.href).toBe("/dashboard");
+  });
+});
 
 describe("dados da demonstração", () => {
   it("responde as rotas que o painel, a agenda, os pacientes e o financeiro leem", () => {
