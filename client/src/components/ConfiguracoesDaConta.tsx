@@ -19,6 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { remocaoDoAparelho, saidaDaSessao } from "@/lib/remocaoDeAparelho";
 import { formatarDataHora } from "@shared/datas";
 import { AVISOS_DA_PSICOLOGA, TIPOS_DE_AVISO, type AvisosPorEmail } from "@shared/avisosPorEmail";
 
@@ -144,6 +145,7 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {aparelhos.map((a) => {
                     const nome = nomeDoAparelho(a);
+                    const textos = remocaoDoAparelho({ nome, esteAparelho: a.esteAparelho });
                     return (
                       <li key={a.id} className="flex flex-wrap items-center gap-3 p-3">
                         <LogoDoNavegador navegador={a.navegador} />
@@ -156,14 +158,20 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
                             {a.ultimoUsoEm ? `Último uso: ${formatarDataHora(a.ultimoUsoEm)}` : `Confirmado em ${formatarDataHora(a.confirmadoEm)}`}
                             {" · "}vale até {formatarDataHora(a.expiraEm)}
                           </p>
+                          {textos.aviso && (
+                            <p id={`aviso-aparelho-${a.id}`} className="text-xs text-amber-700 dark:text-amber-400">
+                              {textos.aviso}
+                            </p>
+                          )}
                         </div>
                         <Button
                           variant="outline"
                           size="sm"
                           className="h-10 sm:h-8"
+                          aria-describedby={textos.aviso ? `aviso-aparelho-${a.id}` : undefined}
                           onClick={() => setParaRemover({ id: a.id, nome, esteAparelho: a.esteAparelho })}
                         >
-                          Remover
+                          {textos.botao}
                         </Button>
                       </li>
                     );
@@ -187,6 +195,7 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
               ) : (
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {sessoes.map((s) => {
+                    const textos = saidaDaSessao({ nome: nomeDaSessao(s), estaSessao: s.estaSessao });
                     return (
                       <li key={s.id} className="flex flex-wrap items-center gap-3 p-3">
                         <LogoDoNavegador navegador={s.navegador} />
@@ -199,14 +208,20 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
                             Último uso: {formatarDataHora(s.ultimoUso)}
                             {" · "}entrou em {formatarDataHora(s.criadaEm)}
                           </p>
+                          {textos.aviso && (
+                            <p id={`aviso-sessao-${s.id}`} className="text-xs text-amber-700 dark:text-amber-400">
+                              {textos.aviso}
+                            </p>
+                          )}
                         </div>
                         <Button
                           variant="outline"
                           size="sm"
                           className="h-10 sm:h-8"
+                          aria-describedby={textos.aviso ? `aviso-sessao-${s.id}` : undefined}
                           onClick={() => setSessaoParaEncerrar({ id: s.id, nome: nomeDaSessao(s), estaSessao: s.estaSessao })}
                         >
-                          Sair
+                          {textos.botao}
                         </Button>
                       </li>
                     );
@@ -231,12 +246,8 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
       <AlertDialog open={!!paraRemover} onOpenChange={(o) => !o && setParaRemover(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remover {paraRemover?.nome}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {paraRemover?.esteAparelho
-                ? "É o aparelho que você está usando agora: logo em seguida o sistema vai pedir um código novo, enviado para o seu e-mail."
-                : "Quem estiver nesse aparelho vai precisar de um código novo, enviado para o seu e-mail, para continuar."}
-            </AlertDialogDescription>
+            <AlertDialogTitle>{paraRemover && remocaoDoAparelho(paraRemover).titulo}</AlertDialogTitle>
+            <AlertDialogDescription>{paraRemover && remocaoDoAparelho(paraRemover).descricao}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
@@ -247,7 +258,7 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
                 if (paraRemover) remover.mutate({ id: paraRemover.id });
               }}
             >
-              {remover.isPending ? "Removendo..." : "Remover"}
+              {remover.isPending ? "Removendo..." : paraRemover ? remocaoDoAparelho(paraRemover).confirmar : "Remover"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -256,12 +267,8 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
       <AlertDialog open={!!sessaoParaEncerrar} onOpenChange={(o) => !o && setSessaoParaEncerrar(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Sair do {sessaoParaEncerrar?.nome}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {sessaoParaEncerrar?.estaSessao
-                ? "É o aparelho que você está usando agora: você sai da conta em seguida e precisa entrar de novo."
-                : "Esse aparelho sai da sua conta em até 1 hora e, para voltar, vai precisar entrar de novo."}
-            </AlertDialogDescription>
+            <AlertDialogTitle>{sessaoParaEncerrar && saidaDaSessao(sessaoParaEncerrar).titulo}</AlertDialogTitle>
+            <AlertDialogDescription>{sessaoParaEncerrar && saidaDaSessao(sessaoParaEncerrar).descricao}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
@@ -272,7 +279,7 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
                 if (sessaoParaEncerrar) encerrar.mutate({ id: sessaoParaEncerrar.id });
               }}
             >
-              {encerrar.isPending ? "Saindo..." : "Sair"}
+              {encerrar.isPending ? "Saindo..." : sessaoParaEncerrar ? saidaDaSessao(sessaoParaEncerrar).confirmar : "Sair"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
