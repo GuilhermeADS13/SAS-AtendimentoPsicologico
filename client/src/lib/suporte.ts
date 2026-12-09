@@ -1,3 +1,5 @@
+import { numeroDoWhatsApp } from "@shared/telefone";
+
 /**
  * Número do suporte técnico, em dígitos com DDD (o 55 do Brasil é acrescentado
  * na hora de montar o link). É informação pública — por isso fica no código, e
@@ -32,8 +34,7 @@ export const REDES_SOCIAIS = [
 ] as const;
 
 export function linkWhatsAppDoSuporte(mensagem: string): string | null {
-  const digitos = SUPORTE_WHATSAPP.replace(/\D/g, "");
-  if (!digitos) return null;
-  const numero = digitos.startsWith("55") ? digitos : `55${digitos}`;
+  const numero = numeroDoWhatsApp(SUPORTE_WHATSAPP);
+  if (!numero) return null;
   return `https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}`;
 }

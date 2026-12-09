@@ -466,8 +466,8 @@ export default function PatientDetail() {
     return (
       <DashboardLayout>
         <div className="space-y-4">
-          <Button variant="ghost" onClick={() => setLocation("/records")} className="p-0">
-            <ArrowLeft className="w-6 h-6" />
+          <Button variant="ghost" onClick={() => setLocation("/records")} className="p-0" aria-label="Voltar para os prontuários">
+            <ArrowLeft aria-hidden="true" className="w-6 h-6" />
           </Button>
           <p className="text-muted-foreground">
             Paciente não encontrado (ou você não tem acesso a ele).

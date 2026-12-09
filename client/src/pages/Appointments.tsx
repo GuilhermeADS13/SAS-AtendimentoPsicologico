@@ -4,6 +4,7 @@ import { HorarioLivre, ListaDeEspera } from "@/components/ListaDeEspera";
 import { LembretesDoDia } from "@/components/LembretesDoDia";
 import { FeriasDaAgenda } from "@/components/FeriasDaAgenda";
 import { querEsteHorario } from "@shared/listaDeEspera";
+import { numeroDoWhatsApp } from "@shared/telefone";
 import DashboardLayout from "@/components/DashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { formatarData, formatarHora, instanteEmBrasilia, partesEmBrasilia } from "@shared/datas";
@@ -181,9 +182,8 @@ export default function Appointments() {
     appt: (typeof appointments)[number],
     tipo: "lembrete" | "cancelamento" = "lembrete",
   ): string | null => {
-    const digits = (patientOf(appt.patientId)?.phone ?? "").replace(/\D/g, "");
-    if (!digits) return null;
-    const numero = digits.startsWith("55") ? digits : `55${digits}`; // 55 = Brasil
+    const numero = numeroDoWhatsApp(patientOf(appt.patientId)?.phone);
+    if (!numero) return null;
 
     const dt = new Date(appt.scheduledAt);
     const data = formatarData(dt);

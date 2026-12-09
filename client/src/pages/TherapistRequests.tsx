@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatarData } from "@shared/datas";
+import { numeroDoWhatsApp } from "@shared/telefone";
 import { DIAS_DE_TESTE_GRATIS, DIAS_PARA_O_PRIMEIRO_PACIENTE } from "@shared/precos";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -49,9 +50,8 @@ function avisoDeAprovacaoNoWhatsApp(r: {
   telefone: string | null;
   testeAguardando: boolean | null;
 }): string | null {
-  const digitos = (r.celular || r.telefone || "").replace(/\D/g, "");
-  if (!digitos) return null;
-  const numero = digitos.startsWith("55") ? digitos : `55${digitos}`; // 55 = Brasil
+  const numero = numeroDoWhatsApp(r.celular || r.telefone);
+  if (!numero) return null;
   return `https://wa.me/${numero}?text=${encodeURIComponent(mensagemDeAprovacao(r))}`;
 }
 

@@ -1,6 +1,19 @@
 /** Só os dígitos ("(81) 99999-0000" → "81999990000"). */
 export const soDigitos = (valor: string) => valor.replace(/\D/g, "");
 
+/**
+ * Número para o link wa.me (55 + DDD + número), ou null se não dá para ligar.
+ * Decide pelo TAMANHO, não por começar com 55: um celular de DDD 55 (RS) tem 11
+ * dígitos e começa com 55, e era tratado como se já tivesse o código do país
+ * (auditoria de 07/12/2026, item 17).
+ */
+export function numeroDoWhatsApp(valor: string | null | undefined): string | null {
+  const d = soDigitos(valor ?? "");
+  if (d.length === 10 || d.length === 11) return `55${d}`;
+  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) return d;
+  return null;
+}
+
 /** "(81) 99999-0000" enquanto digita. Aceita fixo (10 dígitos) e celular (11). */
 export function mascaraTelefone(valor: string): string {
   const d = soDigitos(valor).slice(0, 11);

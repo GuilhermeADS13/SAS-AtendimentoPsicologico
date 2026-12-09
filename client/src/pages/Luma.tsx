@@ -136,7 +136,7 @@ export default function Luma() {
   useEffect(() => {
     if (!historyQuery.data) return;
     setConversationId(historyQuery.data.conversationId);
-    const restoredMessages: Message[] = historyQuery.data.messages.flatMap(message => {
+    const restoredMessages: Message[] = (historyQuery.data.messages ?? []).flatMap(message => {
       if (message.role !== "user" && message.role !== "assistant") return [];
       return [{
         id: message.id,

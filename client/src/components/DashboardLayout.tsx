@@ -23,7 +23,6 @@ import {
 } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/useMobile";
 import { useRole } from "@/hooks/useRole";
-import { supabase } from "@/lib/supabase";
 import { trpc } from "@/lib/trpc";
 import { guardarVoltaDepoisDoLogin } from "@/lib/voltarDepoisDoLogin";
 import { NotificationsBell } from "./NotificationsBell";
@@ -203,13 +202,8 @@ function DashboardLayoutContent({
     retry: false,
   });
 
-  // Logout: encerra a sessão do Supabase e a do backend, e volta ao login.
+  // Logout: encerra a sessão do Supabase e a do backend (useAuth), e volta ao login.
   const handleLogout = async () => {
-    try {
-      await supabase?.auth.signOut();
-    } catch {
-      /* ignora erro de signOut do supabase */
-    }
     await logout();
     setLocation("/login");
   };

@@ -62,7 +62,7 @@ import { useAgora } from "@/hooks/useAgora";
 import { iniciais } from "@/lib/iniciais";
 import { cn } from "@/lib/utils";
 import { FUSO_BR, formatarData, formatarHora } from "@shared/datas";
-import { mascaraTelefone } from "@shared/telefone";
+import { mascaraTelefone, numeroDoWhatsApp } from "@shared/telefone";
 import { SugestaoDeEmail } from "@/components/SugestaoDeEmail";
 import { ImportarPacientes } from "@/components/ImportarPacientes";
 
@@ -98,9 +98,8 @@ function diaEHora(d: Date): string {
 
 /** Link do WhatsApp com o número do paciente (sem mensagem pronta). */
 function linkWhatsApp(telefone: string | null | undefined): string | null {
-  const digitos = (telefone ?? "").replace(/\D/g, "");
-  if (digitos.length < 10) return null;
-  return `https://wa.me/${digitos.startsWith("55") ? digitos : `55${digitos}`}`;
+  const numero = numeroDoWhatsApp(telefone);
+  return numero ? `https://wa.me/${numero}` : null;
 }
 
 const STATUS: Record<string, { rotulo: string; classe: string }> = {

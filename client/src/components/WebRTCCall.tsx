@@ -582,7 +582,7 @@ export default function WebRTCCall({
       // 2) Servidores ICE do servidor (credenciais TURN temporárias); se a busca
       //    falhar, segue com STUN em vez de abortar.
       try {
-        const config = await utils.videoCalls.iceServers.fetch();
+        const config = await utils.videoCalls.iceServers.fetch({ roomId: roomName });
         if (config?.iceServers?.length) servidoresIce = config.iceServers as RTCIceServer[];
       } catch {
         /* sem TURN: a maioria das redes conecta só com STUN */

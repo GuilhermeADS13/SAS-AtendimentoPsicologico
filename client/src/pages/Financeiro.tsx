@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { formatarData } from "@shared/datas";
+import { numeroDoWhatsApp } from "@shared/telefone";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -122,9 +123,8 @@ export default function Financeiro() {
   // direto por ela (antes era só um lembrete, e ele ainda tinha que pedir a chave).
   const meuPix = useMeuPix();
   const lembrarGrupoHref = (g: Grupo): string | null => {
-    const digits = (pacienteDe(g.patientId)?.phone ?? "").replace(/\D/g, "");
-    if (!digits) return null;
-    const numero = digits.startsWith("55") ? digits : `55${digits}`;
+    const numero = numeroDoWhatsApp(pacienteDe(g.patientId)?.phone);
+    if (!numero) return null;
     const nome = nomePaciente(g.patientId).split(" ")[0];
     const corpo =
       g.consultas.length === 1

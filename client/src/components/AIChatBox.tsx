@@ -470,7 +470,9 @@ export function AIChatBox({
           </div>
         ) : (
           <ScrollArea className="h-full">
-            <div className="flex flex-col space-y-4 p-4">
+            {/* aria-live: o leitor de tela anuncia cada resposta nova da Luma sem a
+                pessoa precisar procurar (auditoria de 07/12/2026, P3). */}
+            <div className="flex flex-col space-y-4 p-4" aria-live="polite" aria-relevant="additions">
               {displayMessages.map((message, index) => {
                 // Apply min-height to last message only if NOT loading (when loading, the loading indicator gets it)
                 const isLastMessage = index === displayMessages.length - 1;

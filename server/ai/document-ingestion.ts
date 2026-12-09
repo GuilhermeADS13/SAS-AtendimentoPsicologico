@@ -5,6 +5,9 @@ import { createWorker } from "tesseract.js";
 const CHUNK_SIZE = 1800;
 const CHUNK_OVERLAP = 250;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_PAGINAS_OCR = 20;
+const LARGURA_OCR = 1000; // ~ a escala 1,5 de antes numa A4, e com teto em página gigante
+const TEMPO_MAX_OCR_MS = 90_000;
 
 export type ExtractedChunk = {
   content: string;
@@ -50,11 +53,19 @@ export async function extractPdfText(buffer: Buffer, partir = chunkExtractedText
     if (textChunks.length > 0) return textChunks.map(chunk => ({ ...chunk }));
     if (!ocr) return [];
 
-    const screenshots = await parser.getScreenshot({ scale: 1.5, imageBuffer: true, imageDataUrl: false });
+    // PDF escaneado (sem texto): o OCR é caro e roda no próprio servidor. Teto de
+    // páginas, de largura da imagem e de tempo, para um arquivo de 300 páginas não
+    // segurar o servidor (auditoria de 07/12/2026, item 13). Um modelo de prontuário
+    // ou contrato cabe com folga nas primeiras páginas.
+    const screenshots = await parser.getScreenshot({
+      first: MAX_PAGINAS_OCR, desiredWidth: LARGURA_OCR, imageBuffer: true, imageDataUrl: false,
+    });
+    const prazo = Date.now() + TEMPO_MAX_OCR_MS;
     const worker = await createWorker("por");
     try {
       const ocrChunks: ExtractedChunk[] = [];
-      for (const page of screenshots.pages) {
+      for (const page of screenshots.pages.slice(0, MAX_PAGINAS_OCR)) {
+        if (Date.now() > prazo) break;
         const recognized = await worker.recognize(Buffer.from(page.data));
         ocrChunks.push(...partir(recognized.data.text, page.pageNumber).map(chunk => ({
           ...chunk,

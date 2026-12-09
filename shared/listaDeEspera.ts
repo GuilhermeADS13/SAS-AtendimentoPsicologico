@@ -9,6 +9,7 @@
  */
 
 import { FUSO_BR } from "./datas";
+import { numeroDoWhatsApp } from "./telefone";
 
 export const PERIODOS = [
   { id: "manha", rotulo: "Manhã", ate: 12 },
@@ -62,9 +63,8 @@ export function descricaoDaPreferencia(pref: Preferencia): string {
 
 /** Link do WhatsApp para um telefone brasileiro, ou null sem telefone. */
 export function linkDoWhatsApp(telefone: string | null | undefined, mensagem: string): string | null {
-  const digitos = (telefone ?? "").replace(/\D/g, "");
-  if (digitos.length < 10) return null;
-  const numero = digitos.startsWith("55") && digitos.length >= 12 ? digitos : `55${digitos}`;
+  const numero = numeroDoWhatsApp(telefone);
+  if (!numero) return null;
   return `https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}`;
 }
 

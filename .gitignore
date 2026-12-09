@@ -25,9 +25,9 @@ node_modules
 
 # Node / Vite build
 dist
-.env
-.env.local
-.env.*.local
+# Qualquer .env (inclusive .env.production); só o exemplo vai para o Git.
+.env*
+!.env.example
 
 # Sondas temporárias de diagnóstico (não versionar)
 .poll*.mjs

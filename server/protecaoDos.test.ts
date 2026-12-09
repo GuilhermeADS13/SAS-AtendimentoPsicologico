@@ -17,6 +17,18 @@ describe("proteção contra DoS e vazamento por erro", () => {
     expect(dentroDoLimite("teste:a", 3, 60_000, t + 60_001)).toBe(true);
   });
 
+  // Auditoria de 07/12/2026 (P3): no teto de chaves, o clear() zerava todo mundo,
+  // inclusive quem estava bloqueado. Agora só saem as chaves usadas há mais tempo.
+  it("encher o contador de chaves novas não solta quem está no limite", () => {
+    const t = 9_000_000;
+    for (let i = 0; i < 2; i++) dentroDoLimite("teste:bloqueado", 2, 60 * 60_000, t);
+    for (let i = 0; i < 20_001; i++) {
+      dentroDoLimite(`teste:enchimento:${i}`, 2, 60 * 60_000, t);
+      if (i % 5000 === 0) expect(dentroDoLimite("teste:bloqueado", 2, 60 * 60_000, t)).toBe(false);
+    }
+    expect(dentroDoLimite("teste:bloqueado", 2, 60 * 60_000, t)).toBe(false);
+  });
+
   /**
    * Cada mensagem do chat mandava um e-mail: um laço esgotava a cota diária da
    * Brevo e derrubava TODOS os e-mails do sistema. Agora é 1 a cada 15 min.

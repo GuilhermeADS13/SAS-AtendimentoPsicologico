@@ -22,7 +22,7 @@ export type IceServer = {
 };
 
 /** STUN público do Google: só descobre o endereço externo, não trafega mídia. */
-const STUN_PADRAO: IceServer[] = [
+export const STUN_PADRAO: IceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
 ];
 

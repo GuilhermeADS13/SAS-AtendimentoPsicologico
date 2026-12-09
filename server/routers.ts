@@ -6,7 +6,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, contaProcedure, protectedProcedure, therapistProcedure, adminProcedure, router } from "./_core/trpc";
 import { z } from "zod";
-import { iceServersParaChamada } from "./turn";
+import { STUN_PADRAO, iceServersParaChamada } from "./turn";
 import { getDb } from "./db";
 import { aiConversations, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas } from "../drizzle/schema";
 import { signDocumentUrl, downloadDocumentFile, apagarArquivoDoDocumento, removeDocumentFile as removeStorageFile, assinarFotos } from "./storage";
@@ -127,13 +127,26 @@ const ultimoPedidoDeTrocaDeEmail = new Map<number, number>();
 const usosPorChave = new Map<string, number[]>();
 export function dentroDoLimite(chave: string, maximo: number, janelaMs: number, agora = Date.now()): boolean {
   const recentes = (usosPorChave.get(chave) ?? []).filter((t) => agora - t < janelaMs);
-  if (recentes.length >= maximo) {
-    usosPorChave.set(chave, recentes);
-    return false;
+  const permitido = recentes.length < maximo;
+  // Reinsere no fim (o Map guarda a ordem de inserção), inclusive quem foi barrado,
+  // e no teto descarta só as chaves usadas há mais tempo. Antes o clear() zerava
+  // TODOS os contadores de uma vez, inclusive o de quem estava no limite
+  // (auditoria de 07/12/2026, P3).
+  usosPorChave.delete(chave);
+  usosPorChave.set(chave, permitido ? [...recentes, agora] : recentes);
+  while (usosPorChave.size > 20_000) {
+    const maisAntiga = usosPorChave.keys().next().value as string | undefined;
+    if (maisAntiga === undefined) break;
+    usosPorChave.delete(maisAntiga);
   }
-  if (usosPorChave.size > 20_000) usosPorChave.clear();
-  usosPorChave.set(chave, [...recentes, agora]);
-  return true;
+  return permitido;
+}
+
+/** Ler PDF escaneado roda OCR no servidor: poucos por conta (auditoria de 07/12/2026, item 13). */
+function exigirLimiteDeLeituraDePdf(userId: number) {
+  if (!dentroDoLimite(`leitura-pdf:${userId}`, 5, 10 * 60_000)) {
+    throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Muitos arquivos enviados seguidos. Espere alguns minutos e tente de novo." });
+  }
 }
 const enviosPorIp = new Map<string, number[]>();
 /**
@@ -148,8 +161,13 @@ export function podeEnviarRecuperacao(email: string, ip: string, agora = Date.no
   if (agora - (ultimoEnvioPorEmail.get(email) ?? 0) < 2 * 60_000) return false;
   const recentes = (enviosPorIp.get(ip) ?? []).filter((t) => agora - t < 10 * 60_000);
   if (recentes.length >= 5) return false;
-  if (ultimoEnvioPorEmail.size > 5000) ultimoEnvioPorEmail.clear();
-  if (enviosPorIp.size > 5000) enviosPorIp.clear();
+  // No teto, tira só o que já venceu (não zera quem ainda está dentro da janela).
+  if (ultimoEnvioPorEmail.size > 5000) {
+    ultimoEnvioPorEmail.forEach((t, chave) => { if (agora - t >= 2 * 60_000) ultimoEnvioPorEmail.delete(chave); });
+  }
+  if (enviosPorIp.size > 5000) {
+    enviosPorIp.forEach((ts, chave) => { if (ts.every((t) => agora - t >= 10 * 60_000)) enviosPorIp.delete(chave); });
+  }
   ultimoEnvioPorEmail.set(email, agora);
   enviosPorIp.set(ip, [...recentes, agora]);
   return true;
@@ -3807,6 +3825,7 @@ export const appRouter = router({
     saveModelo: therapistProcedure
       .input(z.object({ fileKey: z.string().max(512), fileName: z.string().max(256), fileType: z.string().max(120) }))
       .mutation(async ({ ctx, input }) => {
+        exigirLimiteDeLeituraDePdf(ctx.user.id);
         const db = await getDb();
         if (!db) throw new Error("Database not available");
         const therapist = await db
@@ -3889,6 +3908,7 @@ export const appRouter = router({
     importarContrato: therapistProcedure
       .input(z.object({ fileKey: z.string().max(512), fileName: z.string().max(256), fileType: z.string().max(120) }))
       .mutation(async ({ ctx, input }) => {
+        exigirLimiteDeLeituraDePdf(ctx.user.id);
         const db = await getDb();
         if (!db) throw new Error("Database not available");
         // O fileKey vem do cliente e o download fura a RLS: só o prefixo do próprio usuário.
@@ -4216,13 +4236,19 @@ export const appRouter = router({
 
   videoCalls: router({
     /**
-     * Servidores ICE da chamada. Protegido de propósito: as credenciais TURN
-     * valem enquanto a chave viver, então só vão para quem está autenticado —
-     * não para qualquer visitante. A chave fica no servidor (ver server/turn.ts).
+     * Servidores ICE da chamada. As credenciais TURN valem enquanto a chave
+     * viver, então só vão para quem tem acesso aprovado a ESTA sala (a mesma regra
+     * da sinalização), não para qualquer conta logada (auditoria de 07/12/2026,
+     * item 11). Sem acesso, só o STUN público. A chave fica no servidor (server/turn.ts).
      */
-    iceServers: protectedProcedure.query(async () => {
-      return { iceServers: await iceServersParaChamada() };
-    }),
+    iceServers: protectedProcedure
+      .input(z.object({ roomId: z.string().min(1).max(200) }))
+      .query(async ({ ctx, input }) => {
+        const db = await getDb();
+        const acesso = db ? await resolverAcessoSala(db, ctx.user, input.roomId) : null;
+        if (!acesso) return { iceServers: STUN_PADRAO };
+        return { iceServers: await iceServersParaChamada() };
+      }),
 
     // Histórico de videochamadas de um paciente, com URLs de gravação.
     getByPatient: therapistProcedure
