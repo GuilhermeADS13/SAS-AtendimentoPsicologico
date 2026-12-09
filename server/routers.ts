@@ -2029,6 +2029,9 @@ export const appRouter = router({
 
         if (!found.length) throw new Error("Solicitação não encontrada.");
         const req = found[0];
+        // Só pedido pendente. Recusar um já aprovado marcava "recusado" e deixava a
+        // psicóloga com o acesso e o perfil, como se tivesse sido tirada.
+        if (req.status !== "pending") throw new Error("Essa solicitação já foi analisada.");
 
         if (input.action === "reject") {
           await db
@@ -2131,6 +2134,8 @@ export const appRouter = router({
           ciclo,
           fundador,
           diaVencimento: l.diaVencimento,
+          // O "Registrar Pix" devolve este valor: o servidor só soma se ainda for ele.
+          pagoAte: l.pagoAte,
           // Sob medida (o que o admin combinou) e o que vale de fato.
           sobMedida: { valorCombinado: l.valorCombinado, lumaPorDia: l.lumaPorDia, anexoMb: l.anexoMb },
           limites: limitesDoPlano(plano, l),
@@ -2140,30 +2145,41 @@ export const appRouter = router({
       }));
     }),
 
-    /** Registra um Pix recebido: soma 1 mês (ou 12, no anual) ao que já estava pago. */
+    /**
+     * Registra um Pix recebido: soma 1 mês (ou 12, no anual) ao que já estava pago.
+     * `pagoAteVisto` é o "liberada até" que o admin tinha na tela: se mudou, o Pix
+     * já foi registrado (duplo clique, requisição repetida, outra aba) e nada soma.
+     */
     registrarPix: adminProcedure
-      .input(z.object({ therapistId: z.number().int().positive(), ciclo: z.enum(["mensal", "anual"]) }))
+      .input(z.object({ therapistId: z.number().int().positive(), ciclo: z.enum(["mensal", "anual"]), pagoAteVisto: z.date().nullable() }))
       .mutation(async ({ input }) => {
         const db = await getDb();
         if (!db) throw new Error("Database not available");
-        const [a] = await db.select().from(assinaturas).where(eq(assinaturas.therapistId, input.therapistId)).limit(1);
-        if (!a) {
-          // Psicóloga sem assinatura (aprovada antes de existir a tabela): cria já paga.
-          const [perfil] = await db.select({ crp: therapists.crp, phone: therapists.phone }).from(therapists).where(eq(therapists.id, input.therapistId)).limit(1);
-          if (!perfil) throw new Error("Psicóloga não encontrada.");
-          const pagoAte = novoPagoAte({ testeAte: null, pagoAte: null }, input.ciclo);
-          await db.insert(assinaturas).values({
-            therapistId: input.therapistId,
-            crp: perfil.crp.replace(/\D/g, ""),
-            celular: (perfil.phone ?? "").replace(/\D/g, "") || null,
-            pagoAte,
-            ciclo: input.ciclo,
-          });
+        return db.transaction(async (tx) => {
+          const [a] = await tx.select().from(assinaturas).where(eq(assinaturas.therapistId, input.therapistId)).for("update").limit(1);
+          if ((a?.pagoAte?.getTime() ?? null) !== (input.pagoAteVisto?.getTime() ?? null)) {
+            throw new Error("Esse Pix já foi registrado: a data de pagamento mudou. Confira a lista antes de registrar de novo.");
+          }
+          if (!a) {
+            // Psicóloga sem assinatura (aprovada antes de existir a tabela): cria já paga.
+            const [perfil] = await tx.select({ crp: therapists.crp, phone: therapists.phone }).from(therapists).where(eq(therapists.id, input.therapistId)).limit(1);
+            if (!perfil) throw new Error("Psicóloga não encontrada.");
+            const pagoAte = novoPagoAte({ testeAte: null, pagoAte: null }, input.ciclo);
+            // therapistId é único: o segundo de dois cliques simultâneos não cria outra.
+            const criada = await tx.insert(assinaturas).values({
+              therapistId: input.therapistId,
+              crp: perfil.crp.replace(/\D/g, ""),
+              celular: (perfil.phone ?? "").replace(/\D/g, "") || null,
+              pagoAte,
+              ciclo: input.ciclo,
+            }).onConflictDoNothing({ target: assinaturas.therapistId }).returning({ id: assinaturas.id });
+            if (!criada.length) throw new Error("Esse Pix já foi registrado. Confira a lista antes de registrar de novo.");
+            return { pagoAte };
+          }
+          const pagoAte = novoPagoAte(a, input.ciclo);
+          await tx.update(assinaturas).set({ pagoAte, ciclo: input.ciclo }).where(eq(assinaturas.id, a.id));
           return { pagoAte };
-        }
-        const pagoAte = novoPagoAte(a, input.ciclo);
-        await db.update(assinaturas).set({ pagoAte, ciclo: input.ciclo }).where(eq(assinaturas.id, a.id));
-        return { pagoAte };
+        });
       }),
 
     /**
@@ -4413,13 +4429,17 @@ export const appRouter = router({
         if (!therapist.length) throw new Error("Therapist not found");
         const therapistId = therapist[0].id;
 
-        const patient = await db
-          .select()
-          .from(patients)
-          .where(and(eq(patients.id, input.patientId), eq(patients.therapistId, therapistId)))
-          .limit(1);
-
-        if (!patient.length) throw new Error("Patient not found for this therapist");
+        // A sala precisa ser DESTA consulta e a consulta, dela com este paciente: a
+        // mesma regra da tela e da sinalização (token da sala, dona da consulta).
+        // Antes valia qualquer roomId e qualquer appointmentId de outra psicóloga.
+        const acesso = await resolverAcessoSala(db, ctx.user, input.roomId);
+        if (
+          acesso?.role !== "therapist" ||
+          acesso.appointmentId !== input.appointmentId ||
+          acesso.patientId !== input.patientId
+        ) {
+          throw new Error("Sala inválida para esta consulta.");
+        }
 
         // Idempotente: se a sala já foi registrada, não duplica.
         const existing = await db

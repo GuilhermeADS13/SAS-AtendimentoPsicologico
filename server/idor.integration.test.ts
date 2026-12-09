@@ -84,6 +84,7 @@ describe.runIf(RUN)("IDOR: ninguém mexe no que é de outra conta (Postgres real
       await sql`delete from "sessionNotes" where "therapistId" = ${t.id}`;
       await sql`delete from documents where "therapistId" = ${t.id}`;
       await sql`delete from sessions where "therapistId" = ${t.id}`;
+      await sql`delete from "videoCalls" where "therapistId" = ${t.id}`;
       await sql`delete from appointments where "therapistId" = ${t.id}`;
       await sql`delete from "chatMessages" where "therapistId" = ${t.id}`;
       await sql`delete from patients where "therapistId" = ${t.id}`;
@@ -243,6 +244,17 @@ describe.runIf(RUN)("IDOR: ninguém mexe no que é de outra conta (Postgres real
     expect(vazamentos).toEqual([]);
     expect(await fotografia()).toBe(antes);
     expect(storageDuble.chamadas).toEqual([]);
+  });
+
+  it("registrar a chamada exige a sala e o paciente DESTA consulta", async () => {
+    // A outra psicóloga, com o paciente dela, não registra chamada na sala do A.
+    await expect(b.videoCalls.start({ appointmentId: alvo.consulta, patientId: alvo.pacienteDoB, roomId: alvo.sala })).rejects.toThrow(/Sala inválida/);
+    // A própria dona: sala inventada ou paciente trocado também não.
+    await expect(a.videoCalls.start({ appointmentId: alvo.consulta, patientId: alvo.paciente, roomId: `apt${alvo.consulta}-inventada` })).rejects.toThrow(/Sala inválida/);
+    await expect(a.videoCalls.start({ appointmentId: alvo.consulta + 1, patientId: alvo.paciente, roomId: alvo.sala })).rejects.toThrow(/Sala inválida/);
+    expect(await sql`select id from "videoCalls" where "roomId" like ${`apt${alvo.consulta}-%`}`).toHaveLength(0);
+    // E a chamada certa registra.
+    await expect(a.videoCalls.start({ appointmentId: alvo.consulta, patientId: alvo.paciente, roomId: alvo.sala })).resolves.toMatchObject({ status: "created" });
   });
 
   it("sala com token errado não abre, e consulta cancelada fecha a sala até para o dono", async () => {

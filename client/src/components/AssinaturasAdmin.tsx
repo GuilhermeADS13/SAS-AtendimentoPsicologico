@@ -27,7 +27,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-type Pix = { therapistId: number; nome: string; ciclo: Ciclo; valor: number | null };
+/** `pagoAte` é o que está na tela: o servidor só soma se ainda for o mesmo (sem Pix em dobro). */
+type Pix = { therapistId: number; nome: string; ciclo: Ciclo; valor: number | null; pagoAte: Date | null };
 
 /**
  * Controle do Pix (só admin): cada psicóloga com plano, valor do ciclo e até
@@ -116,6 +117,7 @@ export function AssinaturasAdmin() {
                         nome: l.nome || l.email || "",
                         ciclo,
                         valor: mensal === null ? null : ciclo === "anual" ? mensal * 10 : mensal,
+                        pagoAte: l.pagoAte,
                       })
                     }
                   >
@@ -155,7 +157,7 @@ export function AssinaturasAdmin() {
               disabled={registrar.isPending}
               onClick={(e) => {
                 e.preventDefault();
-                if (confirmar) registrar.mutate({ therapistId: confirmar.therapistId, ciclo: confirmar.ciclo });
+                if (confirmar) registrar.mutate({ therapistId: confirmar.therapistId, ciclo: confirmar.ciclo, pagoAteVisto: confirmar.pagoAte });
               }}
             >
               {registrar.isPending ? "Registrando..." : "Registrar Pix"}

@@ -132,16 +132,38 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
     }
   }, [notesEnabled, savedNotes.isLoading, savedNotes.data, templatesQuery.isLoading, modeloPadrao]);
 
-  // Auto-save real: persiste no router sessionNotes (debounce de 1,5s).
+  // Auto-save real: persiste no router sessionNotes (debounce de 1,5s). Depois de
+  // carregar o que já estava salvo, texto apagado também é salvo (antes o texto
+  // vazio era ignorado e a anotação antiga voltava). O que ainda não foi salvo
+  // vai na hora ao sair da chamada ou esconder a aba, para não perder o fim.
   const saveNotes = trpc.sessionNotes.save.useMutation();
+  const notasPendentesRef = useRef<string | null>(null);
+  const salvarNotasAgoraRef = useRef<() => void>(() => {});
+  salvarNotasAgoraRef.current = () => {
+    const notas = notasPendentesRef.current;
+    if (notas === null || !notesEnabled) return;
+    notasPendentesRef.current = null;
+    saveNotes.mutate({ appointmentId, patientId, notes: notas });
+  };
   useEffect(() => {
-    if (!notesEnabled || !sessionNotes.trim()) return;
-    const timer = setTimeout(() => {
-      saveNotes.mutate({ appointmentId, patientId, notes: sessionNotes });
-    }, 1500);
+    if (!notesEnabled || !notesInitRef.current) return;
+    notasPendentesRef.current = sessionNotes;
+    const timer = setTimeout(() => salvarNotasAgoraRef.current(), 1500);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionNotes, appointmentId, patientId, notesEnabled]);
+  useEffect(() => {
+    const salvar = () => salvarNotasAgoraRef.current();
+    const aoEsconder = () => {
+      if (document.visibilityState === "hidden") salvar();
+    };
+    document.addEventListener("visibilitychange", aoEsconder);
+    window.addEventListener("pagehide", salvar);
+    return () => {
+      document.removeEventListener("visibilitychange", aoEsconder);
+      window.removeEventListener("pagehide", salvar);
+      salvar();
+    };
+  }, []);
 
   const autoSaveStatus: "idle" | "saving" | "saved" | "error" = saveNotes.isPending
     ? "saving"

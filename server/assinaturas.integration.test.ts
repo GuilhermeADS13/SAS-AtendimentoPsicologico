@@ -20,6 +20,8 @@ import {
 } from "./assinaturas";
 import { DIAS_DE_TESTE_GRATIS, DIAS_PARA_O_PRIMEIRO_PACIENTE } from "../shared/precos";
 import { MENSAGEM_ASSINATURA_VENCIDA } from "../shared/assinatura";
+import { appRouter } from "./routers";
+import type { TrpcContext } from "./_core/context";
 
 const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.DATABASE_URL);
 const PRIMEIRO_ID = 990201;
@@ -57,8 +59,22 @@ describe.runIf(RUN)("assinatura com o banco (Postgres real)", () => {
       await sql`delete from assinaturas where "therapistId" in ${sql(ids)}`;
       await sql`delete from therapists where id in ${sql(ids)}`;
     }
+    await sql`delete from "therapistRequests" where "userId" >= ${PRIMEIRO_ID} and "userId" < ${PRIMEIRO_ID + 100}`;
     await sql`delete from assinaturas where crp like '99%'`;
     await sql`delete from users where id >= ${PRIMEIRO_ID} and id < ${PRIMEIRO_ID + 100}`;
+  }
+
+  async function chamadorAdmin(crp: string) {
+    const admin = await novaPsicologa(crp, "admin");
+    return appRouter.createCaller({
+      user: {
+        id: admin.userId, openId: `sb:assin-${admin.userId}`, email: `assin-${admin.userId}@teste.local`, name: "Admin",
+        loginMethod: "test", role: "admin", createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(),
+      },
+      aparelhoVerificado: true,
+      req: { protocol: "https", headers: {}, ip: "127.0.0.1", socket: {} } as unknown as TrpcContext["req"],
+      res: { clearCookie: () => {}, cookie: () => {} } as unknown as TrpcContext["res"],
+    } as TrpcContext);
   }
 
   const assinaturaDe = async (therapistId: number) =>
@@ -135,6 +151,35 @@ describe.runIf(RUN)("assinatura com o banco (Postgres real)", () => {
     await sql`update assinaturas set "pagoAte" = ${new Date(Date.now() + 10 * DIA)} where "therapistId" = ${therapistId}`;
     await expect(exigirAssinaturaAtiva(db, user)).resolves.toBeUndefined();
     expect(await psicologaLiberada(db, therapistId)).toBe(true);
+  });
+
+  it("registrar Pix duas vezes com a mesma tela (duplo clique, requisição repetida) soma uma vez só", async () => {
+    const { therapistId } = await novaPsicologa("99/100030");
+    const chamador = await chamadorAdmin("99/100031");
+
+    // Sem assinatura ainda: o primeiro cria, o repetido é recusado.
+    const pix = { therapistId, ciclo: "mensal" as const, pagoAteVisto: null };
+    const [primeiro, repetido] = await Promise.allSettled([chamador.admin.registrarPix(pix), chamador.admin.registrarPix(pix)]);
+    expect([primeiro.status, repetido.status].sort()).toEqual(["fulfilled", "rejected"]);
+    const pagoAte = (await assinaturaDe(therapistId)).pagoAte as Date;
+
+    // Com assinatura: só soma se o "liberada até" ainda é o que a tela mostrava.
+    await expect(chamador.admin.registrarPix({ ...pix, pagoAteVisto: null })).rejects.toThrow(/já foi registrado/);
+    const novo = await chamador.admin.registrarPix({ ...pix, pagoAteVisto: pagoAte });
+    expect(novo.pagoAte.getTime()).toBeGreaterThan(pagoAte.getTime());
+    await expect(chamador.admin.registrarPix({ ...pix, pagoAteVisto: pagoAte })).rejects.toThrow(/já foi registrado/);
+    expect(((await assinaturaDe(therapistId)).pagoAte as Date).getTime()).toBe(novo.pagoAte.getTime());
+  });
+
+  it("pedido já aprovado não pode ser recusado (a psicóloga ficaria com o acesso)", async () => {
+    const chamador = await chamadorAdmin("99/100032");
+    const { userId } = await novaPsicologa("99/100033");
+    const [pedido] = await sql`insert into "therapistRequests" ("userId", "fullName", crp, status)
+                               values (${userId}, 'Já Aprovada', '99/100033', 'approved') returning id`;
+    await expect(chamador.admin.reviewTherapistRequest({ id: pedido.id, action: "reject" })).rejects.toThrow(/já foi analisada/);
+    await expect(chamador.admin.reviewTherapistRequest({ id: pedido.id, action: "approve" })).rejects.toThrow(/já foi analisada/);
+    expect((await sql`select status from "therapistRequests" where id = ${pedido.id}`)[0].status).toBe("approved");
+    expect((await sql`select role from users where id = ${userId}`)[0].role).toBe("therapist");
   });
 
   it("a admin nunca é bloqueada, nem sem assinatura", async () => {
