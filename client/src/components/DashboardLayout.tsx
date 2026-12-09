@@ -347,7 +347,7 @@ function DashboardLayoutContent({
                       )}
                       {item.path === "/financeiro" && pagamentosInformados.length > 0 && (
                         <span
-                          className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-white text-xs font-medium flex items-center justify-center"
+                          className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-amber-950 text-xs font-semibold flex items-center justify-center"
                           title="Pagamentos para confirmar"
                         >
                           {pagamentosInformados.length}

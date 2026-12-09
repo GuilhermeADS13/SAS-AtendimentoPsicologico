@@ -56,7 +56,7 @@ export function LembretesDoDia<T extends Consulta>({
         <WhatsAppIcon className="mr-2 size-4" />
         Lembretes de amanhã
         {faltamAmanha > 0 && (
-          <span className="ml-2 rounded-full bg-green-600 px-2 py-0.5 text-xs font-semibold text-white tabular-nums">{faltamAmanha}</span>
+          <span className="ml-2 rounded-full bg-green-700 px-2 py-0.5 text-xs font-semibold text-white tabular-nums">{faltamAmanha}</span>
         )}
       </Button>
 
@@ -115,7 +115,7 @@ export function LembretesDoDia<T extends Consulta>({
                         Enviado
                       </Button>
                     ) : (
-                      <Button size="sm" className="h-9 shrink-0 bg-green-600 text-white hover:bg-green-700" onClick={() => enviar(c, href)}>
+                      <Button size="sm" className="h-9 shrink-0 bg-green-700 text-white hover:bg-green-800" onClick={() => enviar(c, href)}>
                         <WhatsAppIcon className="mr-1.5 size-4" />
                         Enviar
                       </Button>

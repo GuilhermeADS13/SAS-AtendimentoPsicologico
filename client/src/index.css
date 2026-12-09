@@ -75,7 +75,10 @@
   --secondary: oklch(0.955 0.016 73);
   --secondary-foreground: oklch(0.38 0.03 195);
   --muted: oklch(0.96 0.010 73);
-  --muted-foreground: oklch(0.53 0.015 195);
+  /* 0.53 dava 5,0:1 no creme e 4,4:1 no --accent: passava raspando e o QA de
+     09/12/2026 achou difícil de ler (placeholders e textos de apoio). 0.48 dá
+     6,2:1 no creme sem perder o tom. */
+  --muted-foreground: oklch(0.48 0.015 195);
   --accent: oklch(0.94 0.025 73);
   --accent-foreground: var(--brand);
   --destructive: oklch(0.577 0.245 27.325);
