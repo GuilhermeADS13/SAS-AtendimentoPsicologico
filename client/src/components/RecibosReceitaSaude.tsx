@@ -14,8 +14,11 @@ import { idadeEmAnos } from "@shared/conhecer";
 import { cpfValido, mascaraCpf } from "@shared/recibo";
 import {
   arquivoDoCarneLeao,
+  consultasPagasNoMes,
   dataDoPagamento,
+  mesDoArquivoDeRecibos,
   mesEmBrasilia,
+  mesFuturo,
   nomeDoArquivo,
   problemasDoLote,
   type ReciboDoLote,
@@ -28,16 +31,24 @@ const nomeDoMes = (ano: number, mes: number) => {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 };
 
+type ConsultaDaAgenda = Parameters<typeof consultasPagasNoMes>[0][number];
+
 /**
  * Financeiro: os recibos do mês num arquivo só, para importar no Carnê-Leão e emitir de
  * uma vez no Receita Saúde (shared/receitaSaude.ts). Os CPFs que faltam são preenchidos
  * aqui e ficam salvos; o de quem pagou, quando é outra pessoa, vale só para este arquivo,
  * como no recibo em PDF.
+ *
+ * O botão segue o período do Financeiro e diz o mês (QA de 09/12/2026: abria sem dizer
+ * qual mês sairia, e mesmo sem nada pago). `consultas` é a agenda que o Financeiro já tem.
  */
-export function RecibosReceitaSaude() {
+export function RecibosReceitaSaude({ fimDoPeriodo, consultas: agenda }: { fimDoPeriodo: Date; consultas: ConsultaDaAgenda[] }) {
   const utils = trpc.useUtils();
   const [aberto, setAberto] = useState(false);
-  const [{ ano, mes }, setMes] = useState(() => mesEmBrasilia(new Date()));
+  const alvo = mesDoArquivoDeRecibos(fimDoPeriodo);
+  const pagasNoAlvo = consultasPagasNoMes(agenda, alvo);
+  const periodoNoFuturo = mesFuturo(mesEmBrasilia(new Date(fimDoPeriodo.getTime() - 1)));
+  const [{ ano, mes }, setMes] = useState(alvo);
   const [modo, setModo] = useState<Modo>("pagamento");
   // Consultas em que ela mudou a marcação padrão (paga e realizada entra; cancelada ou falta, não).
   const [alteradas, setAlteradas] = useState<Set<number>>(new Set());
@@ -162,10 +173,25 @@ export function RecibosReceitaSaude() {
             <p className="text-sm text-muted-foreground">
               Os recibos do mês num arquivo só, para emitir todos de uma vez no Carnê-Leão. Para quem atende sem CNPJ.
             </p>
+            <p className="mt-1 text-sm text-foreground">
+              {pagasNoAlvo > 0
+                ? `${nomeDoMes(alvo.ano, alvo.mes)}: ${pagasNoAlvo} consulta${pagasNoAlvo === 1 ? " paga" : "s pagas"}.`
+                : `Nenhuma consulta paga em ${nomeDoMes(alvo.ano, alvo.mes).toLowerCase()}. Para outro mês, use as setas do período acima.`}
+              {periodoNoFuturo && " Não há recibo de mês que ainda não começou."}
+            </p>
           </div>
-          <Button variant="outline" className="h-9 w-full sm:w-auto" onClick={() => setAberto(true)}>
+          <Button
+            variant="outline"
+            className="h-9 w-full sm:w-auto"
+            disabled={pagasNoAlvo === 0}
+            onClick={() => {
+              setMes(alvo);
+              setAlteradas(new Set());
+              setAberto(true);
+            }}
+          >
             <FileDown className="mr-2 size-4" />
-            Gerar arquivo do mês
+            Gerar arquivo de {nomeDoMes(alvo.ano, alvo.mes).toLowerCase()}
           </Button>
         </CardContent>
       </Card>
@@ -198,7 +224,16 @@ export function RecibosReceitaSaude() {
               <p className="min-w-40 text-center text-base font-semibold text-foreground" aria-live="polite">
                 {nomeDoMes(ano, mes)}
               </p>
-              <Button variant="outline" size="icon" className="size-9" onClick={() => andarMes(1)} aria-label="Próximo mês" title="Próximo">
+              {/* Mês que ainda não começou não tem recibo. */}
+              <Button
+                variant="outline"
+                size="icon"
+                className="size-9"
+                onClick={() => andarMes(1)}
+                disabled={mesFuturo(mes === 12 ? { ano: ano + 1, mes: 1 } : { ano, mes: mes + 1 })}
+                aria-label="Próximo mês"
+                title="Próximo"
+              >
                 <ChevronRight className="size-4" />
               </Button>
             </div>
@@ -386,7 +421,7 @@ export function RecibosReceitaSaude() {
                 )}
                 <Button className="w-full sm:w-auto" disabled={problemas.length > 0} onClick={baixarArquivo}>
                   <FileDown className="mr-2 size-4" />
-                  Baixar arquivo
+                  Baixar arquivo de {nomeDoMes(ano, mes).toLowerCase()}
                 </Button>
               </div>
             )}

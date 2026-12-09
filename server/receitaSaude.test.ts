@@ -5,9 +5,12 @@
 import { describe, expect, it } from "vitest";
 import {
   arquivoDoCarneLeao,
+  consultasPagasNoMes,
   dataDoPagamento,
   linhaDoCarneLeao,
+  mesDoArquivoDeRecibos,
   mesEmBrasilia,
+  mesFuturo,
   nomeDoArquivo,
   problemasDoLote,
   valorDoCarneLeao,
@@ -98,5 +101,41 @@ describe("o que impede o arquivo", () => {
     ]);
     const muitos = Array.from({ length: 1001 }, () => recibo());
     expect(problemasDoLote(muitos, CPF_PSICOLOGA)[0]).toMatch(/até 1000 recibos/);
+  });
+});
+
+// QA de 09/12/2026: o "Gerar arquivo do mês" não dizia qual mês e abria mesmo sem nada pago.
+describe("mês do arquivo a partir do período do Financeiro", () => {
+  const agora = new Date("2026-12-09T15:00:00-03:00");
+
+  it("mês na tela: o próprio mês; mês futuro: o atual", () => {
+    expect(mesDoArquivoDeRecibos(new Date("2026-12-01T00:00:00-03:00"), agora)).toEqual({ ano: 2026, mes: 11 });
+    expect(mesDoArquivoDeRecibos(new Date("2027-01-01T00:00:00-03:00"), agora)).toEqual({ ano: 2026, mes: 12 });
+    expect(mesDoArquivoDeRecibos(new Date("2027-02-01T00:00:00-03:00"), agora)).toEqual({ ano: 2026, mes: 12 });
+  });
+
+  it("semana: o mês do sábado; ano passado: dezembro", () => {
+    // Semana de 29/11 a 05/12: o fim (exclusivo) é o domingo 06/12.
+    expect(mesDoArquivoDeRecibos(new Date("2026-12-06T00:00:00-03:00"), agora)).toEqual({ ano: 2026, mes: 12 });
+    expect(mesDoArquivoDeRecibos(new Date("2026-01-01T00:00:00-03:00"), agora)).toEqual({ ano: 2025, mes: 12 });
+  });
+
+  it("mês futuro não tem recibo", () => {
+    expect(mesFuturo({ ano: 2026, mes: 12 }, agora)).toBe(false);
+    expect(mesFuturo({ ano: 2027, mes: 1 }, agora)).toBe(true);
+    expect(mesFuturo({ ano: 2026, mes: 11 }, agora)).toBe(false);
+  });
+
+  it("conta só as pagas com valor, pela data do pagamento ou pela da sessão", () => {
+    const consultas = [
+      { scheduledAt: "2026-11-28T13:00:00Z", paid: true, price: 15000, paidAt: "2026-12-02T12:00:00Z" },
+      { scheduledAt: "2026-12-03T13:00:00Z", paid: true, price: 15000, paidAt: null },
+      { scheduledAt: "2026-12-04T13:00:00Z", paid: false, price: 15000, paidAt: null },
+      { scheduledAt: "2026-12-05T13:00:00Z", paid: true, price: 0, paidAt: null },
+      { scheduledAt: "2026-10-05T13:00:00Z", paid: true, price: 15000, paidAt: "2026-10-05T13:00:00Z" },
+    ];
+    expect(consultasPagasNoMes(consultas, { ano: 2026, mes: 12 })).toBe(2);
+    expect(consultasPagasNoMes(consultas, { ano: 2026, mes: 11 })).toBe(1);
+    expect(consultasPagasNoMes(consultas, { ano: 2026, mes: 9 })).toBe(0);
   });
 });

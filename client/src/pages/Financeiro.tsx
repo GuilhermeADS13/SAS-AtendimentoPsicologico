@@ -262,7 +262,7 @@ export default function Financeiro() {
 
         <RelatorioDaClinica />
 
-        <RecibosReceitaSaude />
+        <RecibosReceitaSaude fimDoPeriodo={fim} consultas={appointments} />
 
         <div className="border-t" />
 

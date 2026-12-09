@@ -62,6 +62,38 @@ export function mesEmBrasilia(d: Date): { ano: number; mes: number } {
   return { ano: Number(ano), mes: Number(mes) };
 }
 
+type AnoMes = { ano: number; mes: number };
+const indiceDoMes = (m: AnoMes) => m.ano * 12 + (m.mes - 1);
+
+/** O mês ainda não começou (no Brasil)? Não há recibo de mês futuro. */
+export function mesFuturo(m: AnoMes, agora = new Date()): boolean {
+  return indiceDoMes(m) > indiceDoMes(mesEmBrasilia(agora));
+}
+
+/**
+ * Mês que o "Gerar arquivo" do Financeiro abre, a partir do período na tela (QA de
+ * 09/12/2026: o botão não dizia qual mês sairia). É o mês do último dia do período
+ * (semana: o do sábado; ano passado: dezembro), mas nunca depois do mês atual.
+ */
+export function mesDoArquivoDeRecibos(fimDoPeriodo: Date, agora = new Date()): AnoMes {
+  const doPeriodo = mesEmBrasilia(new Date(fimDoPeriodo.getTime() - 1));
+  return mesFuturo(doPeriodo, agora) ? mesEmBrasilia(agora) : doPeriodo;
+}
+
+/**
+ * Quantas consultas pagas (com valor) podem virar recibo no mês, pela data do pagamento
+ * ou pela da sessão: é o que a janela mostra em cada um dos dois modos.
+ */
+export function consultasPagasNoMes(
+  consultas: (DatasDoPagamento & { paid: boolean | null; price: number | null })[],
+  m: AnoMes,
+): number {
+  const noMes = (d: Date) => indiceDoMes(mesEmBrasilia(d)) === indiceDoMes(m);
+  return consultas.filter(
+    (c) => c.paid && (c.price ?? 0) > 0 && (noMes(dataDoPagamento(c)) || noMes(new Date(c.scheduledAt))),
+  ).length;
+}
+
 export function linhaDoCarneLeao(r: ReciboDoLote, cpfDaPsicologa: string): string {
   return [
     dataDoCarneLeao(r.pagoEm),

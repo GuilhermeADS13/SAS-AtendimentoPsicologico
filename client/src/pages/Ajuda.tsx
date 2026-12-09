@@ -680,8 +680,8 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
       <ul className="list-disc pl-5 space-y-1">
         <li>
           Vale para quem atende como pessoa física (sem CNPJ), que desde 2025 emite cada recibo no Receita Saúde. Em{" "}
-          <strong>Financeiro</strong>, toque em <strong>“Gerar arquivo do mês”</strong>, escolha o mês e confira as consultas
-          pagas.
+          <strong>Financeiro</strong>, escolha o mês nas setas do período e toque em <strong>“Gerar arquivo de…”</strong>, que diz o
+          mês e quantas consultas pagas ele tem. Confira as consultas pagas na janela.
         </li>
         <li>
           Complete os CPFs que faltarem (o seu e o de cada paciente ficam salvos). Se quem pagou foi outra pessoa, como o
