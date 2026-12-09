@@ -76,11 +76,13 @@ const TITULO_DA_LISTA: Record<FiltroSituacao, string> = {
  * Selo de pagamento. Cancelada ou falta sem pagamento não é "pendente" (não entra
  * no a receber); sem valor não tem o que marcar (shared/situacaoDaConsulta).
  */
-const SELO_DE_PAGAMENTO: Record<Exclude<PagamentoNaAgenda, "sem_valor">, { rotulo: string; acao: string; cor: string }> = {
+const SELO_DE_PAGAMENTO: Record<Exclude<PagamentoNaAgenda, "sem_valor" | "cancelada">, { rotulo: string; acao: string; cor: string }> = {
   pago: { rotulo: "Pago", acao: "alterar", cor: "bg-green-100 text-green-800 hover:bg-green-200" },
   pendente: { rotulo: "Pagamento pendente", acao: "alterar", cor: "bg-yellow-100 text-yellow-800 hover:bg-yellow-200" },
-  nao_cobrada: { rotulo: "Não cobrada", acao: "registrar pagamento", cor: "bg-muted text-muted-foreground hover:bg-muted/70" },
+  nao_cobrada: { rotulo: "Falta não cobrada", acao: "registrar pagamento", cor: "bg-muted text-muted-foreground hover:bg-muted/70" },
   pago_sem_valor: { rotulo: "Pago sem valor", acao: "desfazer", cor: "bg-amber-100 text-amber-900 hover:bg-amber-200" },
+  // Cancelada não recebe pagamento; a paga antes de cancelar só registra a devolução.
+  cancelada_paga: { rotulo: "Paga antes do cancelamento", acao: "registrar devolução", cor: "bg-amber-100 text-amber-900 hover:bg-amber-200" },
 };
 
 const PERIODOS: { valor: Periodo | "todas"; rotulo: string }[] = [
@@ -301,6 +303,7 @@ export default function Appointments() {
   // Confirmações via modal (no lugar do window.confirm).
   const [confirmarRealizada, setConfirmarRealizada] = useState<(typeof appointments)[number] | null>(null);
   const [confirmarPago, setConfirmarPago] = useState<(typeof appointments)[number] | null>(null);
+  const [confirmarDevolucao, setConfirmarDevolucao] = useState<(typeof appointments)[number] | null>(null);
 
   const setPayment = trpc.appointments.setPayment.useMutation({
     onSuccess: (_data, vars) => {
@@ -323,6 +326,12 @@ export default function Appointments() {
     // Marcar como PAGO pede confirmação (modal); voltar para pendente é direto.
     if (!appointment.paid) {
       setConfirmarPago(appointment);
+      return;
+    }
+    // Devolução de consulta cancelada também pede confirmação: depois dela a
+    // consulta não volta a ser "paga" (cancelada não recebe pagamento).
+    if (appointment.status === "cancelled") {
+      setConfirmarDevolucao(appointment);
       return;
     }
     efetivarPagamento(appointment, false);
@@ -979,7 +988,8 @@ export default function Appointments() {
                           </span>
                         </div>
                       </div>
-                      {appointment.confirmedAt ? (
+                      {/* Presença confirmada só importa enquanto a consulta está marcada. */}
+                      {appointment.confirmedAt && status === "scheduled" ? (
                         <p className="text-xs text-green-700 dark:text-green-400">✓ Presença confirmada</p>
                       ) : null}
                       {status === "cancelled" && scheduled > new Date() && (() => {
@@ -1009,7 +1019,7 @@ export default function Appointments() {
                         </div>
                         {(() => {
                           const estado = pagamentoNaAgenda(appointment);
-                          if (estado === "sem_valor") return null;
+                          if (estado === "sem_valor" || estado === "cancelada") return null;
                           const selo = SELO_DE_PAGAMENTO[estado];
                           return (
                             <button
@@ -1175,7 +1185,7 @@ export default function Appointments() {
                             >
                               {seloDaSituacao(appointment).rotulo}
                             </span>
-                            {appointment.confirmedAt ? (
+                            {appointment.confirmedAt && appointment.status === "scheduled" ? (
                               <span className="block text-[10px] text-green-700 dark:text-green-400 mt-1">
                                 ✓ Presença confirmada
                               </span>
@@ -1189,7 +1199,7 @@ export default function Appointments() {
                               {/* Clicável: alterna pago/pendente na hora. Sem valor, não há o que marcar. */}
                               {(() => {
                                 const estado = pagamentoNaAgenda(appointment);
-                                if (estado === "sem_valor") return null;
+                                if (estado === "sem_valor" || estado === "cancelada") return null;
                                 const selo = SELO_DE_PAGAMENTO[estado];
                                 return (
                                   <button
@@ -1424,6 +1434,31 @@ export default function Appointments() {
               className="bg-primary hover:bg-primary/90"
             >
               Marcar como realizada
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!confirmarDevolucao} onOpenChange={(o) => !o && setConfirmarDevolucao(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Registrar a devolução?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmarDevolucao
+                ? `A consulta cancelada com ${patientName(confirmarDevolucao.patientId)} deixa de contar como paga. Como foi cancelada, ela não poderá ser marcada como paga de novo.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                if (confirmarDevolucao) efetivarPagamento(confirmarDevolucao, false);
+                setConfirmarDevolucao(null);
+              }}
+            >
+              Registrar devolução
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

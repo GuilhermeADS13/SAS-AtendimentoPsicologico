@@ -5,6 +5,9 @@ import {
   contaComoAReceber,
   horarioJaPassou,
   jaComecou,
+  MENSAGEM_PAGA_CANCELADA,
+  MENSAGEM_PAGA_SEM_VALOR,
+  motivoParaNaoMarcarPaga,
   pagamentoNaAgenda,
   podeMarcarComoPaga,
   resumoAReceber,
@@ -110,7 +113,7 @@ describe("a receber: Início, Financeiro e relatório usam o mesmo número", () 
 
 describe("selo de pagamento na Agenda", () => {
   it("cancelada ou falta sem pagamento não aparece como pendente", () => {
-    expect(pagamentoNaAgenda({ status: "cancelled", price: 1000, paid: false })).toBe("nao_cobrada");
+    expect(pagamentoNaAgenda({ status: "cancelled", price: 1000, paid: false })).toBe("cancelada");
     expect(pagamentoNaAgenda({ status: "no_show", price: 1000, paid: false })).toBe("nao_cobrada");
     expect(pagamentoNaAgenda({ status: "scheduled", price: 1000, paid: false })).toBe("pendente");
     expect(pagamentoNaAgenda({ status: "completed", price: 1000, paid: true })).toBe("pago");
@@ -118,7 +121,18 @@ describe("selo de pagamento na Agenda", () => {
 
   it("sem valor não tem o que marcar; o 'Pago' sem valor que já existe pode ser desfeito", () => {
     expect(pagamentoNaAgenda({ status: "completed", price: null, paid: false })).toBe("sem_valor");
-    expect(pagamentoNaAgenda({ status: "cancelled", price: null, paid: true })).toBe("pago_sem_valor");
+    expect(pagamentoNaAgenda({ status: "completed", price: null, paid: true })).toBe("pago_sem_valor");
+  });
+
+  /** QA de 09/12/2026: cancelada seguia com "registrar pagamento" e "Desfazer pago". */
+  it("cancelada não recebe pagamento; a paga antes de cancelar só registra a devolução", () => {
+    expect(pagamentoNaAgenda({ status: "cancelled", price: null, paid: false })).toBe("cancelada");
+    expect(pagamentoNaAgenda({ status: "cancelled", price: 1000, paid: true })).toBe("cancelada_paga");
+    expect(pagamentoNaAgenda({ status: "cancelled", price: null, paid: true })).toBe("cancelada_paga");
+    expect(motivoParaNaoMarcarPaga({ status: "cancelled", price: 1000 })).toBe(MENSAGEM_PAGA_CANCELADA);
+    expect(motivoParaNaoMarcarPaga({ status: "completed", price: null })).toBe(MENSAGEM_PAGA_SEM_VALOR);
+    expect(motivoParaNaoMarcarPaga({ status: "no_show", price: 1000 })).toBeNull();
+    expect(motivoParaNaoMarcarPaga({ status: "completed", price: 1000 })).toBeNull();
   });
 
   it("o servidor só marca como paga a consulta que tem valor", () => {

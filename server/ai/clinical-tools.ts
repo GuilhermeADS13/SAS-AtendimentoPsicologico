@@ -8,6 +8,7 @@ import type { AiAccessContext } from "./access";
 import { issuePendingAction, type PendingActionParams } from "./action-confirmation";
 import { mascararParaIA } from "./data-loss-prevention";
 import { formatarBRL } from "../../shared/dinheiro";
+import { motivoParaNaoMarcarPaga } from "../../shared/situacaoDaConsulta";
 import { DESLOCAMENTO_BR } from "../../shared/datas";
 import { pendenciasDoProntuario } from "../../shared/prontuario";
 import { rodarCicloDeNotificacoes } from "../notifications";
@@ -634,6 +635,9 @@ async function executarRegistroPagamento(db: Db, ctx: AiAccessContext, params: P
   const { appt, error } = await findOwnedAppointment(db, ctx, appointmentId);
   if (error || !appt) return error ?? "Consulta não encontrada.";
   const marcarPago = params.pago !== false;
+  // A mesma regra da Agenda: cancelada ou sem valor não vira "paga" (QA de 09/12/2026).
+  const motivo = marcarPago ? motivoParaNaoMarcarPaga(appt) : null;
+  if (motivo) return `Não marquei a consulta #${appointmentId} como paga: ${motivo}`;
   await db.update(appointments).set({ paid: marcarPago, paidAt: marcarPago ? new Date() : null })
     .where(and(eq(appointments.id, appt.id), eq(appointments.therapistId, appt.therapistId)));
   return `Consulta #${appointmentId} marcada como ${marcarPago ? "paga" : "pendente"}.`;
@@ -794,6 +798,8 @@ export function createClinicalTools(
       const { appt, error } = await findOwnedAppointment(db, ctx, appointmentId, patientId);
       if (error || !appt) return error ?? "Consulta não encontrada.";
       const marcarPago = pago !== false; // padrão: marcar como paga
+      const motivo = marcarPago ? motivoParaNaoMarcarPaga(appt) : null;
+      if (motivo) return `Não dá para marcar como paga a consulta #${appt.id}: ${motivo}`;
       const params = { appointmentId: appt.id, pago: marcarPago };
       const valor = appt.price != null ? formatarBRL(appt.price) : "sem valor definido";
       const resumo = `Marcar como ${marcarPago ? "paga" : "pendente"} a consulta de ${await pacienteDa(appt)} (#${appointmentId}) de ${fmtSP(appt.scheduledAt, false)}, ${valor}.`;

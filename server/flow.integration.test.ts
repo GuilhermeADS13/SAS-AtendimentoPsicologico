@@ -249,6 +249,23 @@ describe.runIf(RUN)("fluxo de integração (Postgres real)", () => {
     expect(await caller.documents.getByPatient({ patientId })).toHaveLength(0);
   });
 
+  it("consulta cancelada não recebe pagamento; a paga antes de cancelar só registra a devolução", async () => {
+    const me = await caller.therapists.me();
+    // "Quem alterou o pagamento" aponta para users: a conta do teste precisa existir lá.
+    await sql`insert into users (id, "openId", name, email, role) values (${TEST_USER_ID}, ${`sb:it-${TEST_USER_ID}`}, 'Integração', 'it@test.local', 'therapist') on conflict (id) do nothing`;
+    const [naoPaga] = await sql`insert into appointments ("therapistId", "patientId", "scheduledAt", duration, status, price, paid)
+                                values (${me!.id}, ${patientId}, now() - interval '3 days', 50, 'cancelled', 15000, false) returning id`;
+    await expect(caller.appointments.setPayment({ id: naoPaga.id, paid: true })).rejects.toThrow(/cancelada não recebe pagamento/);
+    const [paga] = await sql`insert into appointments ("therapistId", "patientId", "scheduledAt", duration, status, price, paid, "paidAt")
+                             values (${me!.id}, ${patientId}, now() - interval '4 days', 50, 'cancelled', 15000, true, now()) returning id`;
+    await caller.appointments.setPayment({ id: paga.id, paid: false });
+    const [depois] = await sql`select paid from appointments where id = ${paga.id}`;
+    expect(depois.paid).toBe(false);
+    await expect(caller.appointments.setPayment({ id: paga.id, paid: true })).rejects.toThrow(/cancelada não recebe pagamento/);
+    await sql`delete from appointments where id in ${sql([naoPaga.id, paga.id])}`;
+    await sql`delete from users where id = ${TEST_USER_ID}`;
+  });
+
   it("sessão: envio repetido não duplica, consulta tem uma só e a data é a da sessão", async () => {
     const antes = (await caller.sessions.getByPatient({ patientId })).length;
     // Clique duplo / requisição repetida: o mesmo texto em 2 minutos é o mesmo registro.

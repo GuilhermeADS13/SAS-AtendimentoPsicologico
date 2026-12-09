@@ -47,7 +47,7 @@ import {
 import { diaDeVencimentoValido, ehCortesia, novoPagoAte, situacaoDaAssinatura } from "../shared/assinatura";
 import { TIPOS_DE_CHAVE_PIX, lerPixCopiaECola, montarPixEstatico, normalizarChavePix } from "../shared/pix";
 import { pagamentoDaConsulta } from "../shared/pagamentoDaConsulta";
-import { MENSAGEM_PAGA_SEM_VALOR, horarioJaPassou, jaComecou, podeMarcarComoPaga } from "../shared/situacaoDaConsulta";
+import { horarioJaPassou, jaComecou, motivoParaNaoMarcarPaga } from "../shared/situacaoDaConsulta";
 import { IDS_DA_TABELA, ehPlanoDaTabela, planoEfetivo, planoPara, planoPorId, valorDoPlano } from "../shared/precos";
 import { PASSWORD_MAX_LENGTH, validatePassword } from "../shared/passwordPolicy";
 import { CRP_REGEX } from "../shared/crp";
@@ -3515,19 +3515,17 @@ export const appRouter = router({
         if (!therapist.length) throw new Error("Therapist not found");
 
         // "Pago" sem valor não soma nada e confundia a Agenda (cancelada "Sem preço"
-        // marcada como "Pago", 07/12/2026). Voltar para pendente continua livre.
+        // marcada como "Pago", 07/12/2026); cancelada não recebe pagamento (QA de
+        // 09/12/2026). Voltar para pendente continua livre (é a devolução).
         if (input.paid === true) {
-          let preco = input.price;
-          if (preco === undefined) {
-            const [atual] = await db
-              .select({ price: appointments.price })
-              .from(appointments)
-              .where(and(eq(appointments.id, input.id), eq(appointments.therapistId, therapist[0].id)))
-              .limit(1);
-            if (!atual) throw new Error("Appointment not found");
-            preco = atual.price;
-          }
-          if (!podeMarcarComoPaga(preco)) throw new Error(MENSAGEM_PAGA_SEM_VALOR);
+          const [atual] = await db
+            .select({ price: appointments.price, status: appointments.status })
+            .from(appointments)
+            .where(and(eq(appointments.id, input.id), eq(appointments.therapistId, therapist[0].id)))
+            .limit(1);
+          if (!atual) throw new Error("Appointment not found");
+          const motivo = motivoParaNaoMarcarPaga({ status: atual.status, price: input.price !== undefined ? input.price : atual.price });
+          if (motivo) throw new Error(motivo);
         }
 
         const set: Partial<typeof appointments.$inferInsert> = {};

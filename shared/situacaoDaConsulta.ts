@@ -89,14 +89,19 @@ export function resumoAReceber(consultas: ConsultaComValor[], agora: Date = new 
 /**
  * O selo de pagamento na Agenda. Antes era só pago/pendente: cancelada aparecia
  * "Pagamento pendente" (parecia dívida) e consulta sem valor podia ficar "Pago".
+ *
+ * Cancelada (QA de 09/12/2026): não recebe pagamento nenhum ("cancelada", sem
+ * ação). Se já estava paga antes de cancelar, a única ação é registrar a
+ * devolução ("cancelada_paga"). Falta pode ser cobrada ("nao_cobrada").
  */
-export type PagamentoNaAgenda = "pago" | "pendente" | "nao_cobrada" | "sem_valor" | "pago_sem_valor";
+export type PagamentoNaAgenda = "pago" | "pendente" | "nao_cobrada" | "sem_valor" | "pago_sem_valor" | "cancelada" | "cancelada_paga";
 
 export function pagamentoNaAgenda(c: { status: string; price: number | null; paid: boolean }): PagamentoNaAgenda {
+  if (c.status === "cancelled") return c.paid ? "cancelada_paga" : "cancelada";
   const temValor = (c.price ?? 0) > 0;
   if (c.paid) return temValor ? "pago" : "pago_sem_valor";
   if (!temValor) return "sem_valor";
-  if (c.status === "cancelled" || c.status === "no_show") return "nao_cobrada";
+  if (c.status === "no_show") return "nao_cobrada";
   return "pendente";
 }
 
@@ -104,3 +109,15 @@ export function pagamentoNaAgenda(c: { status: string; price: number | null; pai
 export const podeMarcarComoPaga = (price: number | null | undefined) => (price ?? 0) > 0;
 
 export const MENSAGEM_PAGA_SEM_VALOR = "Defina o valor da consulta (em Editar) antes de marcar como paga.";
+export const MENSAGEM_PAGA_CANCELADA = "Consulta cancelada não recebe pagamento.";
+
+/**
+ * Por que esta consulta não pode ser marcada como paga (null = pode). A mesma
+ * regra na Agenda, no servidor e na Luma. Desmarcar o pago é sempre livre: é como
+ * se registra a devolução de uma consulta paga e depois cancelada.
+ */
+export function motivoParaNaoMarcarPaga(c: { status: string; price: number | null | undefined }): string | null {
+  if (c.status === "cancelled") return MENSAGEM_PAGA_CANCELADA;
+  if (!podeMarcarComoPaga(c.price)) return MENSAGEM_PAGA_SEM_VALOR;
+  return null;
+}

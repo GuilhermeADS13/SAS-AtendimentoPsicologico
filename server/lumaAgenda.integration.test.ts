@@ -186,6 +186,17 @@ describe.runIf(RUN)("Luma na agenda: escopo e regras de horário (Postgres real)
     expect(JSON.stringify(await readPendenciasFinanceiras(ctxA, db))).toContain("PacienteA");
   });
 
+  it("a Luma não marca como paga consulta cancelada nem sem valor", async () => {
+    const [cancelada] = await sql`insert into appointments ("therapistId", "patientId", "scheduledAt", duration, status, price, paid)
+                                  values (${t.A}, ${pac.A}, now() - interval '2 days', 50, 'cancelled', 12000, false) returning id`;
+    const [semValor] = await sql`insert into appointments ("therapistId", "patientId", "scheduledAt", duration, status, paid)
+                                 values (${t.A}, ${pac.A}, now() - interval '3 days', 50, 'completed', false) returning id`;
+    expect(await executarAcaoAgenda(db, ctxA, "registrar_pagamento", { appointmentId: cancelada.id, pago: true })).toMatch(/cancelada não recebe pagamento/);
+    expect(await executarAcaoAgenda(db, ctxA, "registrar_pagamento", { appointmentId: semValor.id, pago: true })).toMatch(/Defina o valor/);
+    const linhas = await sql`select paid from appointments where id in ${sql([cancelada.id, semValor.id])}`;
+    expect(linhas.every((l) => l.paid === false)).toBe(true);
+  });
+
   it("pendências: os totais contam todas as consultas em aberto, mesmo passando de 50 na lista", async () => {
     const antes = await readPendenciasFinanceiras(ctxB, db);
     // 60 consultas realizadas e não pagas de R$ 100 (10000 centavos), em semanas passadas.
