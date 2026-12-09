@@ -62,7 +62,7 @@ import { useAgora } from "@/hooks/useAgora";
 import { iniciais } from "@/lib/iniciais";
 import { cn } from "@/lib/utils";
 import { FUSO_BR, formatarData, formatarHora } from "@shared/datas";
-import { mascaraTelefone, numeroDoWhatsApp } from "@shared/telefone";
+import { mascaraTelefone, numeroDoWhatsApp, telefoneParaExibir } from "@shared/telefone";
 import { errosDoNovoPaciente } from "@shared/validacaoDosFormularios";
 import { SugestaoDeEmail } from "@/components/SugestaoDeEmail";
 import { ImportarPacientes } from "@/components/ImportarPacientes";
@@ -635,7 +635,7 @@ export default function Records() {
                           {p.phone && (
                             <>
                               <span aria-hidden className="text-muted-foreground/40">·</span>
-                              <span className="whitespace-nowrap tabular-nums">{p.phone}</span>
+                              <span className="whitespace-nowrap tabular-nums">{telefoneParaExibir(p.phone)}</span>
                             </>
                           )}
                         </div>

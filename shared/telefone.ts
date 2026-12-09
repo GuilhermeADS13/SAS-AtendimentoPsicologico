@@ -24,6 +24,20 @@ export function mascaraTelefone(valor: string): string {
 }
 
 /**
+ * Telefone para MOSTRAR, sempre no mesmo formato "(81) 99999-0000", venha como vier
+ * gravado (só dígitos, com máscara, com 55). Não muda o que está salvo; o que não
+ * parece telefone brasileiro aparece como foi digitado (QA de 09/12/2026).
+ */
+export function telefoneParaExibir(valor: string | null | undefined): string {
+  const original = (valor ?? "").trim();
+  let d = soDigitos(original);
+  // "+1 415 555 0100" também tem 11 dígitos: com "+" de outro país, fica como está.
+  if (original.startsWith("+") && !d.startsWith("55")) return original;
+  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) d = d.slice(2);
+  return d.length === 10 || d.length === 11 ? mascaraTelefone(d) : original;
+}
+
+/**
  * Celular brasileiro: DDD (11–99) + 9 dígitos começando por 9. É o que o
  * cadastro exige — o número serve para contato e, quando o SMS for ligado, para
  * recuperar o acesso; um fixo não recebe SMS.

@@ -8,6 +8,7 @@ import { formatarData, formatarDataHora, formatarNascimento } from "@shared/data
 import { AcoesDoDocumento } from "@/components/AcoesDoDocumento";
 import { CompartilharDocumento } from "@/components/CompartilharDocumento";
 import { rotuloDoTipo } from "@shared/documentosDoPaciente";
+import { telefoneParaExibir } from "@shared/telefone";
 import ContratoModeloManager from "@/components/ContratoModeloManager";
 import EditorDeAnotacao from "@/components/EditorDeAnotacao";
 import { Streamdown } from "streamdown";
@@ -597,7 +598,7 @@ export default function PatientDetail() {
           <Card>
             <CardContent>
               <p className="text-sm text-muted-foreground">Telefone</p>
-              <p className="text-lg font-semibold text-foreground">{patient.phone || "—"}</p>
+              <p className="text-lg font-semibold text-foreground">{patient.phone ? telefoneParaExibir(patient.phone) : "—"}</p>
             </CardContent>
           </Card>
           <Card>

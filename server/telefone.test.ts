@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { celularValido, mascaraTelefone, numeroDoWhatsApp } from "@shared/telefone";
+import { celularValido, mascaraTelefone, numeroDoWhatsApp, telefoneParaExibir } from "@shared/telefone";
 import { linkDoWhatsApp } from "@shared/listaDeEspera";
 
 // Auditoria de 07/12/2026, item 17: DDD 55 é do Rio Grande do Sul, não o código do país.
@@ -52,5 +52,23 @@ describe("mascaraTelefone", () => {
 
   it("corta o que passar de 11 dígitos", () => {
     expect(mascaraTelefone("819999900001234")).toBe("(81) 99999-0000");
+  });
+});
+
+// QA de 09/12/2026: na mesma lista, um telefone vinha só com dígitos e outro com máscara.
+describe("telefoneParaExibir", () => {
+  it("mostra sempre no mesmo formato, venha como vier gravado", () => {
+    expect(telefoneParaExibir("81999990000")).toBe("(81) 99999-0000");
+    expect(telefoneParaExibir("(81) 99999-0000")).toBe("(81) 99999-0000");
+    expect(telefoneParaExibir("+55 81 99999-0000")).toBe("(81) 99999-0000");
+    expect(telefoneParaExibir("8133330000")).toBe("(81) 3333-0000");
+    // DDD 55 (RS) com 11 dígitos não perde o DDD.
+    expect(telefoneParaExibir("55999990000")).toBe("(55) 99999-0000");
+  });
+
+  it("o que não parece telefone brasileiro fica como foi digitado", () => {
+    expect(telefoneParaExibir("+1 415 555 0100")).toBe("+1 415 555 0100");
+    expect(telefoneParaExibir("9999")).toBe("9999");
+    expect(telefoneParaExibir(null)).toBe("");
   });
 });

@@ -25,6 +25,7 @@ import { emDemonstracao } from "@/lib/demonstracao";
 import { formatarData, formatarDataHora, formatarNascimento } from "@shared/datas";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MODELOS_INTERNOS } from "@shared/prontuario";
+import { telefoneParaExibir } from "@shared/telefone";
 import EditorDeAnotacao from "@/components/EditorDeAnotacao";
 import { textoSemMarkdown } from "@shared/notasMarkdown";
 import { tempoDaSessao } from "@shared/tempoDaSessao";
@@ -651,7 +652,7 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
                       <p className="text-xs text-muted-foreground uppercase">
                         Telefone
                       </p>
-                      <p className="text-sm text-foreground">{patient?.phone || "—"}</p>
+                      <p className="text-sm text-foreground">{patient?.phone ? telefoneParaExibir(patient.phone) : "—"}</p>
                     </div>
 
                     <div>

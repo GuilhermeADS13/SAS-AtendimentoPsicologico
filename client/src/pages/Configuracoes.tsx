@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from "react";
 import { formatarMesAno } from "@shared/datas";
-import { mascaraTelefone } from "@shared/telefone";
+import { mascaraTelefone, telefoneParaExibir } from "@shared/telefone";
 import { supabase } from "@/lib/supabase";
 import { trpc } from "@/lib/trpc";
 import { useRole } from "@/hooks/useRole";
@@ -441,7 +441,7 @@ export default function Configuracoes() {
                     {isLoading ? (
                       <p className="text-sm text-muted-foreground">Carregando...</p>
                     ) : (
-                      <ValorAtual valor={contato?.phone} vazio="Nenhum telefone cadastrado" />
+                      <ValorAtual valor={contato?.phone ? telefoneParaExibir(contato.phone) : null} vazio="Nenhum telefone cadastrado" />
                     )}
                   </div>
                   <Button
