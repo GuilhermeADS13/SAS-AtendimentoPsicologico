@@ -324,7 +324,7 @@ function MensagensPaciente() {
     };
   }, [psi?.photoKey]);
 
-  const nome = psi?.nome?.trim() || "Minha psicóloga";
+  const nome = psi?.nome?.trim() || "Quem me atende";
 
   return (
     <div className="space-y-5">

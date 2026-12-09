@@ -146,7 +146,7 @@ export default function MyAppointments() {
             </Button>
             <Button variant="outline" onClick={() => setLocation("/psicologa")}>
               <UserRound className="w-4 h-4 mr-2" />
-              Minha psicóloga
+              Quem me atende
             </Button>
           </div>
         </div>

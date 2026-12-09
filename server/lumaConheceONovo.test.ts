@@ -26,7 +26,7 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
     ["importar no Carnê-Leão", /Importar Escrituração/],
     ["lembretes de amanhã", /Lembretes de amanhã/],
     ["férias", /'Férias' marca folgas e férias/],
-    ["indique uma colega", /Indique uma colega \(o link dela/],
+    ["indique colegas", /Indique colegas \(o link da profissional/],
   ])("%s", (_nome, texto) => {
     expect(mapa).toMatch(texto);
   });
@@ -40,9 +40,9 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
     expect(doPaciente).not.toMatch(/CONTA DO PACIENTE/);
   });
 
-  it("o menu curto tem Rede e Indique uma colega, como o menu de verdade", () => {
+  it("o menu curto tem Início, Rede e Indique colegas, como o menu de verdade", () => {
     const semMapa = clinicalSystemPrompt(psicologa, undefined, true, undefined, { navegacao: false });
-    expect(semMapa).toMatch(/Menu da profissional:[^.]*Rede;[^.]*Indique uma colega/);
+    expect(semMapa).toMatch(/Menu da profissional: Início;[^.]*Rede;[^.]*Indique colegas/);
   });
 
   it("valor não definido: para a psicóloga, diz onde definir (ela é a responsável)", () => {

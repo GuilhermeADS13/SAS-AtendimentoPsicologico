@@ -43,12 +43,12 @@ export default function MyTherapist() {
           Minhas Consultas
         </Button>
         {/* O cartão já mostra quem é; o título fica só para o leitor de tela. */}
-        <h1 className="sr-only">Minha psicóloga</h1>
+        <h1 className="sr-only">Quem me atende</h1>
 
         {isLoading ? (
           <Skeleton className="h-96 w-full rounded-2xl" />
         ) : !psi ? (
-          // O tour também aponta para cá: o passo "Minha Psicóloga" explica o "Encontrar uma psicóloga".
+          // O tour também aponta para cá: o passo "Quem me atende" explica o "Encontrar uma psicóloga".
           <div data-tour="psicologa" className="flex flex-col items-center rounded-2xl border bg-card px-6 py-12 text-center">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
               <UserRound className="size-6" />

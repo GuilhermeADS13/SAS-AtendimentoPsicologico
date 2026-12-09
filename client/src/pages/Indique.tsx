@@ -48,9 +48,9 @@ export default function Indique() {
     <DashboardLayout>
       <div className="max-w-3xl space-y-6">
         <div className="space-y-2">
-          <h1 className="text-3xl font-bold text-foreground">Indique uma colega</h1>
+          <h1 className="text-3xl font-bold text-foreground">Indique colegas</h1>
           <p className="text-muted-foreground">
-            Quando uma colega cria a conta pelo seu link e assina um plano, vocês duas ganham 1 mês grátis.
+            Quando alguém cria a conta pelo seu link e assina um plano, as duas contas ganham 1 mês grátis.
           </p>
         </div>
 
@@ -61,8 +61,8 @@ export default function Indique() {
                 <Gift className="size-5" aria-hidden />
               </span>
               <p className="text-sm text-muted-foreground">
-                Mande o link para quem atende e ainda não usa o VozInterior. Depois do primeiro pagamento dela, a gente lança o mês
-                grátis na sua assinatura e na dela.
+                Mande o link para quem atende e ainda não usa o VozInterior. Depois do primeiro pagamento da conta nova, a gente lança o
+                mês grátis nas duas assinaturas.
               </p>
             </div>
 

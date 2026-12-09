@@ -67,7 +67,7 @@ const therapistMenu = [
   // A assinatura DELA com o VozInterior (o Financeiro é o que os pacientes pagam a ela).
   { icon: CreditCard, label: "Assinatura", path: "/assinatura" },
   // Indicação (2026-11-19): o link dela; quando a colega assina, as duas ganham 1 mês.
-  { icon: Gift, label: "Indique uma colega", path: "/indique" },
+  { icon: Gift, label: "Indique colegas", path: "/indique" },
   { icon: UserRound, label: "Perfil", path: "/profile" },
   // Configurações é separada do Perfil de propósito: lá ficam os dados que os
   // pacientes veem (bio, especialidades); aqui, os dados de ACESSO à conta.
@@ -89,7 +89,7 @@ const patientMenu = [
   { icon: MessageSquare, label: "Mensagens", path: "/mensagens" },
   { icon: FileText, label: "Meus documentos", path: "/documentos" },
   { icon: LumaOwlIcon, label: "Luma — Meu apoio", path: "/luma" },
-  { icon: Stethoscope, label: "Minha Psicóloga", path: "/psicologa" },
+  { icon: Stethoscope, label: "Quem me atende", path: "/psicologa" },
   // "Meu Cadastro" saiu: o cadastro do paciente agora vive DENTRO de
   // "Configurações da conta" (uma aba só, sem duplicar telefone).
   { icon: Settings, label: "Configurações da conta", path: "/configuracoes" },

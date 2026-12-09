@@ -219,8 +219,8 @@ const therapistSteps: Step[] = [
   {
     path: "/indique",
     icon: Gift,
-    title: "Indique uma colega",
-    body: "Este é o seu link para colegas. Copie ou mande pelo WhatsApp: quando uma colega cria a conta por ele e assina, vocês duas ganham 1 mês grátis. Aqui você também vê quantas já criaram conta.",
+    title: "Indique colegas",
+    body: "Este é o seu link para colegas. Copie ou mande pelo WhatsApp: quando alguém cria a conta por ele e assina, as duas contas ganham 1 mês grátis. Aqui você também vê quantas contas já foram criadas por ele.",
     target: '[data-tour="indique"]',
   },
   {
@@ -299,7 +299,7 @@ const patientSteps: Step[] = [
   {
     path: "/psicologa",
     icon: Stethoscope,
-    title: "Minha Psicóloga",
+    title: "Quem me atende",
     body: "Aqui estão os dados da sua psicóloga, inclusive o contato para falar com ela fora do sistema. Ainda não tem psicóloga? Toque em “Encontrar uma psicóloga”, escolha um horário e peça uma primeira conversa curta e gratuita, por vídeo. Na “Rede”, se você ligar “Aparecer para psicólogas”, elas também podem te convidar, e o convite chega no sino.",
     target: '[data-tour="psicologa"]',
   },

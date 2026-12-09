@@ -82,7 +82,7 @@ const DUVIDAS_PACIENTE: Duvida[] = [
           e ela é avisada.
         </li>
         <li>
-          Para encerrar depois, abra <strong>Configurações da conta</strong> &gt; “Minha psicóloga” &gt;
+          Para encerrar depois, abra <strong>Configurações da conta</strong> &gt; “Quem me atende” &gt;
           “Encerrar vínculo”. O seu prontuário continua guardado com ela.
         </li>
       </ul>
@@ -853,16 +853,16 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
     ),
   },
   {
-    pergunta: "Como indico uma colega",
+    pergunta: "Como indico colegas",
     resposta: (
       <ul className="list-disc pl-5 space-y-1">
         <li>
-          No menu, abra <strong>Indique uma colega</strong>. Lá está o seu link: toque em <strong>“Copiar link”</strong> ou em{" "}
-          <strong>“Enviar pelo WhatsApp”</strong>, que abre a mensagem pronta para você escolher a colega.
+          No menu, abra <strong>Indique colegas</strong>. Lá está o seu link: toque em <strong>“Copiar link”</strong> ou em{" "}
+          <strong>“Enviar pelo WhatsApp”</strong>, que abre a mensagem pronta para você escolher o contato.
         </li>
         <li>
-          Quando ela cria a conta por esse link e assina um plano, vocês duas ganham 1 mês grátis. Depois do primeiro pagamento
-          dela, o suporte lança o mês na assinatura das duas.
+          Quando alguém cria a conta por esse link e assina um plano, as duas contas ganham 1 mês grátis. Depois do primeiro
+          pagamento da conta nova, o suporte lança o mês nas duas assinaturas.
         </li>
         <li>Na mesma tela você vê quantas colegas já criaram conta pelo seu link e quantas assinaram.</li>
       </ul>
@@ -983,7 +983,7 @@ export default function Ajuda() {
     paciente: filtrarDuvidas(DUVIDAS_PACIENTE, busca),
     psicologa: filtrarDuvidas(DUVIDAS_PSICOLOGA, busca),
   };
-  const ROTULO_DA_ABA = { paciente: "Sou paciente", psicologa: "Sou psicóloga" } as const;
+  const ROTULO_DA_ABA = { paciente: "Sou paciente", psicologa: "Sou profissional" } as const;
 
   const listaDeDuvidas = (qual: "paciente" | "psicologa", prefixo: string) => {
     const duvidas = achadas[qual];

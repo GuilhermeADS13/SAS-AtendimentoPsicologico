@@ -102,7 +102,7 @@ function rotearPorPalavraChave(normalized: string): SiteHelpResponse {
       model: "site-help-local",
       topic: "encontrar",
       content:
-        "Se você ainda não tem psicóloga, abra “Rede” no menu (ou “Encontrar uma psicóloga”, em “Minha Psicóloga”). Lá você procura perfis com o CRP, escolhe um horário e pede uma primeira conversa curta e gratuita, por vídeo. No seu perfil da Rede, “Aparecer para psicólogas” deixa elas te encontrarem e te convidarem: o convite chega por e-mail e no sino, e você aceita ou recusa na Rede. Quando a conversa é confirmada, ela aparece em “Minhas Consultas”. Dá para ter um pedido seu esperando resposta por vez, e cancelar enquanto ela não responde.",
+        "Se você ainda não tem psicóloga, abra “Rede” no menu (ou “Encontrar uma psicóloga”, em “Quem me atende”). Lá você procura perfis com o CRP, escolhe um horário e pede uma primeira conversa curta e gratuita, por vídeo. No seu perfil da Rede, “Aparecer para psicólogas” deixa elas te encontrarem e te convidarem: o convite chega por e-mail e no sino, e você aceita ou recusa na Rede. Quando a conversa é confirmada, ela aparece em “Minhas Consultas”. Dá para ter um pedido seu esperando resposta por vez, e cancelar enquanto ela não responde.",
     };
   }
 
@@ -175,7 +175,7 @@ function rotearPorPalavraChave(normalized: string): SiteHelpResponse {
       model: "site-help-local",
       topic: "therapist",
       content:
-        "Para ver quem é a sua psicóloga, o registro no CRP e os dados de contato, abra “Minha Psicóloga” no menu.",
+        "Para ver quem é a sua psicóloga, o registro no CRP e os dados de contato, abra “Quem me atende” no menu.",
     };
   }
 
@@ -259,6 +259,6 @@ function rotearPorPalavraChave(normalized: string): SiteHelpResponse {
     model: "site-help-local",
     topic: "general",
     content:
-      "Posso te ajudar a encontrar: Minhas Consultas, Mensagens, Meus documentos, Minha Psicóloga, Configurações da conta ou Ajuda. Me diga qual área você quer abrir.",
+      "Posso te ajudar a encontrar: Minhas Consultas, Mensagens, Meus documentos, Quem me atende, Configurações da conta ou Ajuda. Me diga qual área você quer abrir.",
   };
 }

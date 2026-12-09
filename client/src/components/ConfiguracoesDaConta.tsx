@@ -478,7 +478,7 @@ export function VinculoComAPsicologa() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <UserMinus className="w-5 h-5 text-primary" />
-          Minha psicóloga
+          Quem me atende
         </CardTitle>
       </CardHeader>
       <CardContent className="pt-0">

@@ -112,7 +112,7 @@ function TherapistProfile() {
   // Campo de digitação das especialidades (o valor confirmado vira etiqueta).
   const [novaEsp, setNovaEsp] = useState("");
   const valorLiberado = useConferirValor();
-  // Pix dela, para o QR na prévia do cartão (o paciente vê o mesmo em "Minha Psicóloga").
+  // Pix dela, para o QR na prévia do cartão (o paciente vê o mesmo em "Quem me atende").
   const meuPix = useMeuPix();
   // Foto para a prévia. O bucket é privado → URL assinada; atualiza junto do photoKey.
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
@@ -303,7 +303,7 @@ function TherapistProfile() {
         <header className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Perfil profissional</h1>
           <p className="max-w-2xl text-muted-foreground">
-            O que você preencher aqui aparece para os seus pacientes em “Minha Psicóloga”.
+            O que você preencher aqui aparece para os seus pacientes em “Quem me atende”.
           </p>
         </header>
 

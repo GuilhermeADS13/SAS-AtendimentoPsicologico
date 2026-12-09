@@ -101,7 +101,7 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
     retry: false,
   });
   const chatNaoLidas = chatUnread.data ?? 0;
-  // Nome da psicóloga no cabeçalho do chat do paciente (em vez de "Minha psicóloga").
+  // Nome da psicóloga no cabeçalho do chat do paciente (em vez de "Quem me atende").
   const psicologa = trpc.me.therapist.useQuery(undefined, {
     enabled: allowed && !isTherapist,
     retry: false,
@@ -583,7 +583,7 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
               >
                 <ChatConversa
                   patientId={isTherapist ? patientId : undefined}
-                  titulo={isTherapist ? (patient ? `${patient.firstName} ${patient.lastName}` : "Mensagens") : psicologa.data?.nome?.trim() || "Minha psicóloga"}
+                  titulo={isTherapist ? (patient ? `${patient.firstName} ${patient.lastName}` : "Mensagens") : psicologa.data?.nome?.trim() || "Quem me atende"}
                   onClose={() => setShowChat(false)}
                   ativo={showChat}
                 />
