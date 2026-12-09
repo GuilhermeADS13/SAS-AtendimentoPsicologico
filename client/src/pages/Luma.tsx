@@ -35,11 +35,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { LumaOwlIcon } from "@/components/Logo";
 
+// O paciente é opcional: sem ele, a Luma vê a agenda inteira da psicóloga.
+const SEM_PACIENTE = "nenhum";
+
 // Menu inicial da Luma clínica (terapeuta): as coisas que ela faz bem — agenda e
 // a ESTRUTURA do prontuário. Ela não lê o conteúdo dos pacientes (decisão de
 // 2026-10-28: iria para o provedor de IA nos EUA).
 const MENU_CLINICO = [
-  { label: "Ver os próximos agendamentos", hint: "A agenda deste paciente", icon: <CalendarDays className="size-5" /> },
+  { label: "Ver os próximos agendamentos", hint: "Da agenda toda ou do paciente escolhido", icon: <CalendarDays className="size-5" /> },
   { label: "Agendar uma consulta", hint: "Eu proponho, você confirma", icon: <CalendarPlus className="size-5" /> },
   { label: "Montar um modelo de evolução em branco", hint: "Só a estrutura · plano Voz", icon: <FileText className="size-5" /> },
   { label: "O que falta preencher nos prontuários?", hint: "Pelo que o CFP exige", icon: <ListChecks className="size-5" /> },
@@ -83,6 +86,9 @@ export default function Luma() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<number | undefined>();
   const [selectedPatientId, setSelectedPatientId] = useState<string>("");
+  // Depois que a psicóloga escolhe no seletor (inclusive "Nenhum"), a página
+  // não escolhe mais sozinha o único paciente.
+  const escolheuPaciente = useRef(false);
   const [feedbackByMessageId, setFeedbackByMessageId] = useState<Record<number, LumaFeedback>>({});
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   // Sugestões de "e agora?" (em cartões) mostradas só depois de concluir uma ação.
@@ -128,13 +134,18 @@ export default function Luma() {
   );
 
   useEffect(() => {
-    if (!selectedPatientId && patients.length === 1) {
+    if (!escolheuPaciente.current && !selectedPatientId && patients.length === 1) {
       setSelectedPatientId(String(patients[0].id));
     }
   }, [patients, selectedPatientId]);
 
   useEffect(() => {
     if (!historyQuery.data) return;
+    // Quem escolhe o paciente e pergunta antes de o histórico chegar já tem a
+    // conversa na tela: substituí-la apagava a pergunta e sobrava só a resposta
+    // (QA de 09/12/2026). Trocar de paciente limpa a tela antes, então o
+    // histórico do novo paciente continua aparecendo.
+    if (messages.length > 0) return;
     setConversationId(historyQuery.data.conversationId);
     const restoredMessages: Message[] = (historyQuery.data.messages ?? []).flatMap(message => {
       if (message.role !== "user" && message.role !== "assistant") return [];
@@ -188,7 +199,8 @@ export default function Luma() {
   ]);
 
   function changePatient(value: string) {
-    setSelectedPatientId(value);
+    escolheuPaciente.current = true;
+    setSelectedPatientId(value === SEM_PACIENTE ? "" : value);
     setMessages([]);
     setConversationId(undefined);
     setFeedbackByMessageId({});
@@ -444,18 +456,21 @@ export default function Luma() {
                 {selectedPatient ? iniciais(nomeDoPaciente) : <Users className="size-[18px]" />}
               </span>
               <div className="min-w-0 flex-1 space-y-0.5">
-                <Label htmlFor="luma-patient" className="text-sm font-semibold">Paciente no escopo da conversa</Label>
+                <Label htmlFor="luma-patient" className="text-sm font-semibold">
+                  Paciente da conversa <span className="font-normal text-muted-foreground">(opcional)</span>
+                </Label>
                 <p className="text-xs text-muted-foreground">
                   {selectedPatient
                     ? `A agenda fica restrita a ${nomeDoPaciente}.`
-                    : "Escolha um paciente para a Luma ver e mexer na agenda dele."}
+                    : "Sem paciente, a Luma vê a sua agenda inteira. Escolha um para falar só da agenda dessa pessoa."}
                 </p>
               </div>
-              <Select value={selectedPatientId} onValueChange={changePatient}>
+              <Select value={selectedPatientId || SEM_PACIENTE} onValueChange={changePatient}>
                 <SelectTrigger id="luma-patient" className="w-full bg-background sm:w-60" aria-label="Selecionar paciente para a conversa com a Luma">
-                  <SelectValue placeholder={patientsQuery.isLoading ? "Carregando pacientes..." : "Selecione um paciente"} />
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value={SEM_PACIENTE}>Nenhum (agenda inteira)</SelectItem>
                   {patients.map(patient => <SelectItem key={patient.id} value={String(patient.id)}>{patient.firstName} {patient.lastName}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -474,7 +489,7 @@ export default function Luma() {
             placeholder={isClinicalUser
               // Curto de propósito: o texto longo quebrava em duas linhas no celular
               // e a segunda ficava cortada pela altura do campo.
-              ? (selectedPatientId ? "Pergunte sobre a agenda dele" : "Pergunte sobre agenda ou prontuário")
+              ? (selectedPatient ? `Pergunte sobre a agenda de ${selectedPatient.firstName}` : "Pergunte sobre agenda ou prontuário")
               : "Pergunte sobre o uso do site"}
             emptyStateMessage={isClinicalUser ? "Olá! Eu sou a Luma, sua coruja de apoio. Cuido da agenda (agendar, remarcar, cancelar e registrar pagamento — sempre como proposta, que só acontece quando você clicar em Confirmar) e ajudo com a estrutura do prontuário: modelos em branco e o que o CFP pede. Para proteger os seus pacientes, não cole anotações de sessão aqui: eu não leio o conteúdo dos prontuários." : "Olá! Eu sou a Luma, sua coruja de apoio no VozInterior. Escolha uma sugestão para aprender a usar o sistema."}
             followUpMenu={sugestoesPosAcao}
@@ -545,7 +560,7 @@ export default function Luma() {
             <ul className="mt-3 space-y-2.5 text-sm text-muted-foreground">
               {(isClinicalUser
                 ? [
-                    { icone: LockKeyhole, texto: "Não lê prontuários, sessões nem documentos: só a agenda, de um paciente por vez." },
+                    { icone: LockKeyhole, texto: "Não lê prontuários, sessões nem documentos: só a agenda, a inteira ou a de um paciente." },
                     { icone: CheckCircle2, texto: "Nada muda na agenda sem o seu clique em Confirmar." },
                     { icone: MessageCircle, texto: "As respostas podem ser avaliadas por profissionais para melhorar o sistema." },
                   ]

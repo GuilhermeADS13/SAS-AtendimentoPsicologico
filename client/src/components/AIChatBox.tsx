@@ -224,6 +224,9 @@ export function AIChatBox({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputAreaRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // A mensagem que a rolagem alinha no topo: a PERGUNTA quando a última é a resposta
+  // a ela, para as duas ficarem à vista (QA de 09/12/2026: a resposta subia sozinha e a
+  // pergunta enviada ficava acima da tela); senão, a última mensagem.
   const ultimaMensagemRef = useRef<HTMLDivElement>(null);
   const espacadorRef = useRef<HTMLDivElement>(null);
 
@@ -241,6 +244,12 @@ export function AIChatBox({
   }, [input, displayMessages.length, isLoading, lance]);
   const estadoDaLuma: EstadoDaLuma = isLoading ? "pensando" : (lance ?? (ociosa ? "ociosa" : "parada"));
   const ultimaDaLuma = displayMessages.map((m) => m.role).lastIndexOf("assistant");
+  const indiceDoAlvo =
+    displayMessages.length >= 2 &&
+    displayMessages[displayMessages.length - 1].role === "assistant" &&
+    displayMessages[displayMessages.length - 2].role === "user"
+      ? displayMessages.length - 2
+      : displayMessages.length - 1;
 
   // Calculate min-height for last assistant message to push user message to top
   const [minHeightForLastMessage, setMinHeightForLastMessage] = useState(0);
@@ -474,8 +483,6 @@ export function AIChatBox({
                 pessoa precisar procurar (auditoria de 07/12/2026, P3). */}
             <div className="flex flex-col space-y-4 p-4" aria-live="polite" aria-relevant="additions">
               {displayMessages.map((message, index) => {
-                // Apply min-height to last message only if NOT loading (when loading, the loading indicator gets it)
-                const isLastMessage = index === displayMessages.length - 1;
                 // O espaço que deixa a última resposta subir para o topo da tela NÃO
                 // fica mais na própria mensagem: ali ele empurrava o menu "E agora?"
                 // uma tela inteira para baixo, longe da resposta. Virou um espaçador
@@ -485,7 +492,7 @@ export function AIChatBox({
                 return (
                   <div
                     key={message.id ?? `${message.role}-${index}-${message.content.slice(0, 24)}`}
-                    ref={isLastMessage ? ultimaMensagemRef : undefined}
+                    ref={index === indiceDoAlvo ? ultimaMensagemRef : undefined}
                     role="article"
                     aria-label={message.role === "assistant" ? `Resposta de ${agentName}` : "Sua mensagem"}
                     className={cn(

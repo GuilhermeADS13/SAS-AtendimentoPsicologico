@@ -24,6 +24,8 @@ import {
 import { useIsMobile } from "@/hooks/useMobile";
 import { useRole } from "@/hooks/useRole";
 import { trpc } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
+import { emDemonstracao } from "@/lib/demonstracao";
 import { guardarVoltaDepoisDoLogin } from "@/lib/voltarDepoisDoLogin";
 import { NotificationsBell } from "./NotificationsBell";
 import { PatientNotificationsBell } from "./PatientNotificationsBell";
@@ -31,6 +33,7 @@ import { LogoFull, LogoLockup, LumaOwlIcon } from "./Logo";
 import LumaOnboarding from "./LumaOnboarding";
 import { AvisoDoPlano } from "./SeuPlano";
 import { ConviteDaPsicologa } from "./ConviteDaPsicologa";
+import { FaixaDaDemonstracaoNoTopo } from "./FaixaDaDemonstracao";
 import { BadgeCheck, Brain, Calendar, CircleHelp, CreditCard, FileText, Gift, Handshake, LayoutDashboard, LogOut, MessageSquare, PanelLeft, Settings, Stethoscope, UserRound, Users, Video, Wallet } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -417,10 +420,12 @@ function DashboardLayoutContent({
               {headerTitle}
             </span>
           </div>
+          <FaixaDaDemonstracaoNoTopo />
           {isTherapist ? <NotificationsBell /> : <PatientNotificationsBell />}
         </div>
         {/* div, não main: o SidebarInset já é o <main> da página (dois confundem o leitor de tela). */}
-        <div id="conteudo" tabIndex={-1} className="flex-1 p-4 outline-none">
+        {/* Na demonstração, no celular, a faixa fica fixa embaixo: o pb-20 evita que ela cubra o fim da tela. */}
+        <div id="conteudo" tabIndex={-1} className={cn("flex-1 p-4 outline-none", emDemonstracao() && "pb-20 md:pb-4")}>
           {isTherapist ? <AvisoDoPlano /> : <ConviteDaPsicologa />}
           <AvisoInstalarApp />
           {children}
