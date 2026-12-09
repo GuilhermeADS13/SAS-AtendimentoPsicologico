@@ -38,6 +38,8 @@ import {
   iniciarTesteNoPrimeiroPaciente,
   limitesDoPlano,
   perguntasDaLumaHoje,
+  falhasDaLumaHoje,
+  ACAO_PERGUNTA_QUE_FALHOU,
   planoDaPsicologa,
   resumoDaAssinatura,
   vagasNoPlano,
@@ -63,7 +65,7 @@ import { faixaDoHibp, MENSAGEM_SENHA_VAZADA, PREFIXO_HIBP, senhaVazada } from ".
 import { emailComMarca } from "./emailLayout";
 import { identificarCliente } from "./_core/seguranca";
 import { randomInt, createHash } from "node:crypto";
-import { eq, and, or, asc, desc, isNull, isNotNull, ne, inArray, getTableColumns, sql, ilike } from "drizzle-orm";
+import { eq, and, or, asc, desc, gte, isNull, isNotNull, ne, inArray, getTableColumns, sql, ilike } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { TRPCError } from "@trpc/server";
 import { ANOTACOES_RETIRADAS, runOpenSourceAgent, trazAnotacoesClinicas, ultimaFalaTrazAnotacoes } from "./ai/llm";
@@ -264,14 +266,26 @@ async function exigirConsultaDoPaciente(
   therapistId: number,
   patientId: number,
 ) {
-  if (!appointmentId) return;
+  if (!appointmentId) return null;
   const linhas = await db
-    .select({ id: appointments.id })
+    .select({ id: appointments.id, scheduledAt: appointments.scheduledAt })
     .from(appointments)
     .where(and(eq(appointments.id, appointmentId), eq(appointments.therapistId, therapistId), eq(appointments.patientId, patientId)))
     .limit(1);
   if (!linhas.length) throw new Error("Consulta não encontrada para este paciente.");
+  return linhas[0];
 }
+
+/**
+ * Tamanhos máximos dos textos que chegam do navegador (auditoria de 07/12/2026).
+ * O corpo da requisição já para em 1 MB; estes limites deixam cada campo no
+ * tamanho que ele tem de verdade, com folga.
+ */
+const NOME_MAX = 120;
+const TEXTO_CLINICO_MAX = 50_000;
+
+/** Chave da trava (pg_advisory_xact_lock) do registro de sessão; o segundo número é a psicóloga. */
+const TRAVA_DAS_SESSOES = 5813;
 
 // Estado efêmero de "digitando" por thread (em memória; reseta no restart, e o
 // TTL cobre um deploy no meio). key = `${therapistId}:${patientId}`; guarda o
@@ -604,6 +618,12 @@ export const appRouter = router({
               message: `Você já fez as ${limite} perguntas de hoje à Luma (plano ${plano.nome}). A cota volta à meia-noite.`,
             });
           }
+          if ((await falhasDaLumaHoje(db, ctx.user.id)) >= limite) {
+            throw new TRPCError({
+              code: "TOO_MANY_REQUESTS",
+              message: "A Luma não conseguiu responder várias vezes hoje. Tente de novo amanhã ou fale com o suporte.",
+            });
+          }
         }
 
         // Rajada: a cota diária é conferida antes da resposta, então perguntas em
@@ -621,7 +641,17 @@ export const appRouter = router({
           runOpenSourceAgent(mensagensDoAgente, accessContext, db, undefined, input.patientId, input.conversationId, recursosDaLuma),
           35_000,
           "AI response timeout",
-        );
+        ).catch(async (erro: unknown) => {
+          // A falha não gasta a cota, mas fica registrada (sem o texto) para o teto
+          // de falhas do dia (ver falhasDaLumaHoje).
+          await recordAiAuditEvent(db, {
+            userId: ctx.user.id,
+            conversationId: input.conversationId ?? null,
+            action: ACAO_PERGUNTA_QUE_FALHOU,
+            metadata: { reason: String(erro).includes("timeout") ? "timeout" : "error" },
+          }).catch((e) => console.error("[luma] falha ao registrar pergunta que falhou:", e));
+          throw erro;
+        });
 
         // Com a resposta em mãos, persiste tudo. Criação de conversa idempotente:
         // onConflictDoNothing + reselect no índice (userId, clientRequestId) evita
@@ -1224,7 +1254,35 @@ export const appRouter = router({
         dados.assinatura = assinatura
           ? { plano: assinatura.plano, ciclo: assinatura.ciclo, pagoAte: assinatura.pagoAte, testeAte: assinatura.testeAte, fundadora: assinatura.fundador, criadaEm: assinatura.createdAt }
           : null;
+        // Os avisos que o sistema mandou a ela (tipo e data; o paciente não aparece).
+        dados.avisosRecebidos = await db
+          .select({ tipo: notifications.notificationType, situacao: notifications.status, enviadoEm: notifications.sentAt, criadoEm: notifications.createdAt })
+          .from(notifications)
+          .innerJoin(appointments, eq(appointments.id, notifications.appointmentId))
+          .where(and(eq(appointments.therapistId, perfil.id), eq(notifications.recipientType, "therapist")))
+          .orderBy(desc(notifications.createdAt));
       }
+      // Conversas desta conta com a Luma: o que a pessoa escreveu e o que a Luma
+      // respondeu (anotações clínicas coladas já não ficam guardadas).
+      const conversasComALuma = await db
+        .select({ id: aiConversations.id, titulo: aiConversations.title, criadaEm: aiConversations.createdAt })
+        .from(aiConversations)
+        .where(eq(aiConversations.userId, ctx.user.id))
+        .orderBy(asc(aiConversations.createdAt));
+      const falasComALuma = conversasComALuma.length
+        ? await db
+            .select({ conversa: aiMessages.conversationId, quem: aiMessages.role, texto: aiMessages.content, em: aiMessages.createdAt })
+            .from(aiMessages)
+            .where(and(inArray(aiMessages.conversationId, conversasComALuma.map((c) => c.id)), inArray(aiMessages.role, ["user", "assistant"])))
+            .orderBy(asc(aiMessages.createdAt))
+        : [];
+      dados.conversasComALuma = conversasComALuma.map((c) => ({
+        titulo: c.titulo,
+        criadaEm: c.criadaEm,
+        mensagens: falasComALuma
+          .filter((m) => m.conversa === c.id)
+          .map((m) => ({ quem: m.quem === "user" ? "você" : "Luma", texto: m.texto, em: m.em })),
+      }));
       // Só para quem não é psicóloga: pacienteDoUsuario também fecha o vínculo de um
       // convite pelo e-mail, e isso não pode acontecer por um clique em "Baixar dados".
       const paciente = perfil ? null : await pacienteDoUsuario(db, ctx.user);
@@ -1244,6 +1302,20 @@ export const appRouter = router({
           .select({ arquivo: documents.fileName, tipo: documents.tipoParaPaciente, compartilhadoEm: documents.compartilhadoEm })
           .from(documents)
           .where(and(eq(documents.patientId, paciente.id), isNotNull(documents.tipoParaPaciente)));
+        // A conversa dela com a psicóloga em Mensagens (mensagem apagada fica sem texto).
+        dados.mensagensComAPsicologa = (
+          await db
+            .select({ de: chatMessages.senderRole, texto: chatMessages.content, anexo: chatMessages.fileName, em: chatMessages.createdAt, apagadaEm: chatMessages.deletedAt })
+            .from(chatMessages)
+            .where(eq(chatMessages.patientId, paciente.id))
+            .orderBy(asc(chatMessages.createdAt))
+        ).map((m) => ({ ...m, de: m.de === "patient" ? "você" : "psicóloga" }));
+        dados.avisosRecebidos = await db
+          .select({ tipo: notifications.notificationType, situacao: notifications.status, enviadoEm: notifications.sentAt, criadoEm: notifications.createdAt })
+          .from(notifications)
+          .innerJoin(appointments, eq(appointments.id, notifications.appointmentId))
+          .where(and(eq(appointments.patientId, paciente.id), eq(notifications.recipientType, "patient")))
+          .orderBy(desc(notifications.createdAt));
       }
       // Perfil e pedidos da busca de psicólogas: existem mesmo sem ficha de paciente.
       if (!perfil) Object.assign(dados, await dadosDaBuscaParaExportar(db, ctx.user.id));
@@ -1467,8 +1539,8 @@ export const appRouter = router({
 
     saveProfile: protectedProcedure
       .input(z.object({
-        firstName: z.string().min(1),
-        lastName: z.string().min(1),
+        firstName: z.string().min(1).max(NOME_MAX),
+        lastName: z.string().min(1).max(NOME_MAX),
         // Obrigatório: é por ele que a psicóloga avisa/lembra o paciente pelo
         // WhatsApp (ver whatsappHref em Appointments/Financeiro). Exige DDD +
         // número (>= 10 dígitos), senão o link wa.me não abre uma conversa real.
@@ -1478,9 +1550,9 @@ export const appRouter = router({
             message: "Informe um telefone com DDD (ex.: (81) 99999-9999) — é por ele que sua psicóloga te contata no WhatsApp.",
           }),
         dateOfBirth: nascimentoOpcional,
-        address: z.string().optional(),
+        address: z.string().max(300).optional(),
         /** Path no bucket `avatars`. "" remove a foto. Opcional. */
-        photoKey: z.string().optional(),
+        photoKey: z.string().max(500).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const photoKey = input.photoKey === undefined ? undefined : input.photoKey || null;
@@ -1552,7 +1624,7 @@ export const appRouter = router({
      */
     requestTherapist: protectedProcedure
       .input(z.object({
-        fullName: z.string().min(3, "Informe o nome completo"),
+        fullName: z.string().min(3, "Informe o nome completo").max(NOME_MAX),
         crp: z
           .string()
           .regex(/^\d{2}\/\d{3,6}$/, "CRP inválido. Use o formato 06/123456"),
@@ -2243,7 +2315,12 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         const db = await getDb();
         if (!db) throw new Error("Database not available");
-        await db.update(assinaturas).set({ fundador: input.fundador }).where(eq(assinaturas.therapistId, input.therapistId));
+        const mudou = await db
+          .update(assinaturas)
+          .set({ fundador: input.fundador })
+          .where(eq(assinaturas.therapistId, input.therapistId))
+          .returning({ id: assinaturas.id });
+        if (!mudou.length) throw new Error("Essa psicóloga ainda não tem assinatura.");
         return { success: true } as const;
       }),
 
@@ -2669,11 +2746,11 @@ export const appRouter = router({
 
     create: therapistProcedure
       .input(z.object({
-        firstName: z.string(),
-        lastName: z.string(),
+        firstName: z.string().max(NOME_MAX),
+        lastName: z.string().max(NOME_MAX),
         email: z.string().email(),
         phone: telefoneOpcional,
-        medicalHistory: z.string().optional(),
+        medicalHistory: z.string().max(TEXTO_CLINICO_MAX).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
@@ -2876,25 +2953,25 @@ export const appRouter = router({
     update: therapistProcedure
       .input(z.object({
         id: z.number(),
-        firstName: z.string().min(1).optional(),
-        lastName: z.string().min(1).optional(),
+        firstName: z.string().min(1).max(NOME_MAX).optional(),
+        lastName: z.string().min(1).max(NOME_MAX).optional(),
         email: z.string().email().optional(),
         phone: telefoneOpcional,
         dateOfBirth: nascimentoOpcional,
-        address: z.string().optional(),
-        medicalHistory: z.string().optional(),
-        emergencyContact: z.string().optional(),
+        address: z.string().max(300).optional(),
+        medicalHistory: z.string().max(TEXTO_CLINICO_MAX).optional(),
+        emergencyContact: z.string().max(NOME_MAX).optional(),
         emergencyPhone: telefoneOpcional,
         status: z.enum(["active", "inactive", "archived"]).optional(),
         // Responsável legal do paciente menor (LGPD art. 14). `guardianConsent`
         // vem como booleano da UI: marcado grava a data do consentimento.
-        guardianName: z.string().optional(),
+        guardianName: z.string().max(NOME_MAX).optional(),
         guardianConsent: z.boolean().optional(),
         // Prontuário (CFP 001/2009). São dados clínicos da psicóloga: valem mesmo
         // quando o paciente tem conta própria (que só mantém os dados pessoais).
-        initialDemand: z.string().optional(),
-        therapeuticGoals: z.string().optional(),
-        dischargeSummary: z.string().optional(),
+        initialDemand: z.string().max(TEXTO_CLINICO_MAX).optional(),
+        therapeuticGoals: z.string().max(TEXTO_CLINICO_MAX).optional(),
+        dischargeSummary: z.string().max(TEXTO_CLINICO_MAX).optional(),
         // `discharged` como booleano da UI: marcado grava a data do encerramento.
         discharged: z.boolean().optional(),
         anamnesis: anamneseSchema.optional(),
@@ -3159,7 +3236,7 @@ export const appRouter = router({
      * ninguém — nem outra psicóloga, nem outro paciente logado.
      */
     roomAccess: protectedProcedure
-      .input(z.object({ roomId: z.string() }))
+      .input(z.object({ roomId: z.string().max(200) }))
       .query(async ({ ctx, input }) => {
         const negar = { allowed: false as const };
         const db = await getDb();
@@ -3201,12 +3278,12 @@ export const appRouter = router({
     create: therapistProcedure
       .input(z.object({
         patientId: z.number(),
-        scheduledAt: z.string(),
+        scheduledAt: z.string().max(40),
         // .max(480) casa com o editar e com a ferramenta da Luma, e mantém válida
         // a janela de 8h do horarioEmConflito (uma consulta mais longa começaria
         // fora da janela e um novo agendamento não veria o conflito).
         duration: z.number().int().min(1).max(480).default(60),
-        notes: z.string().optional(),
+        notes: z.string().max(500).optional(),
         // Valor da consulta em centavos (o cliente já preenche com o preço
         // padrão da psicóloga). Vale para todas as recorrentes criadas juntas.
         price: precoEmCentavos.nullish(),
@@ -3363,7 +3440,7 @@ export const appRouter = router({
     editar: therapistProcedure
       .input(z.object({
         id: z.number(),
-        scheduledAt: z.string().optional(),
+        scheduledAt: z.string().max(40).optional(),
         duration: z.number().int().min(1).max(480).optional(),
         price: precoEmCentavos.nullish(),
         notes: z.string().max(500).nullish(),
@@ -3675,18 +3752,21 @@ export const appRouter = router({
       .input(z.object({
         appointmentId: z.number().optional().default(0),
         patientId: z.number(),
-        clinicalNotes: z.string(),
-        treatment: z.string().optional(),
-        nextSteps: z.string().optional(),
-        mood: z.string().optional(),
+        clinicalNotes: z.string().max(TEXTO_CLINICO_MAX),
+        treatment: z.string().max(TEXTO_CLINICO_MAX).optional(),
+        nextSteps: z.string().max(TEXTO_CLINICO_MAX).optional(),
+        mood: z.string().max(200).optional(),
         // Evolução estruturada SOAP (opcional; sessões antigas não têm).
-        subjective: z.string().optional(),
-        objective: z.string().optional(),
-        assessment: z.string().optional(),
-        plan: z.string().optional(),
+        subjective: z.string().max(TEXTO_CLINICO_MAX).optional(),
+        objective: z.string().max(TEXTO_CLINICO_MAX).optional(),
+        assessment: z.string().max(TEXTO_CLINICO_MAX).optional(),
+        plan: z.string().max(TEXTO_CLINICO_MAX).optional(),
         // Aba "Evolução" (0037): humor 0–10 e fase do tratamento.
         moodScore: z.number().int().min(0).max(10).optional(),
         fase: z.enum(FASES_VALORES).optional(),
+        // Quando a sessão aconteceu (registro feito depois). Sem consulta ligada;
+        // com consulta, vale o horário dela.
+        startedAt: z.date().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
@@ -3708,23 +3788,60 @@ export const appRouter = router({
           .limit(1);
 
         if (!patient.length) throw new Error("Patient not found for this therapist");
-        await exigirConsultaDoPaciente(db, input.appointmentId, therapist[0].id, input.patientId);
+        const consulta = await exigirConsultaDoPaciente(db, input.appointmentId, therapist[0].id, input.patientId);
+        const agora = new Date();
+        if (!consulta && input.startedAt && input.startedAt.getTime() > agora.getTime() + 5 * 60_000) {
+          throw new Error("A data da sessão não pode ser no futuro.");
+        }
+        // Sessão de uma consulta: a data é a da consulta, não a do registro.
+        const startedAt = consulta?.scheduledAt ?? input.startedAt ?? agora;
 
-        return db.insert(sessions).values({
-          appointmentId: input.appointmentId,
-          patientId: input.patientId,
-          therapistId: therapist[0].id,
-          startedAt: new Date(),
-          clinicalNotes: input.clinicalNotes,
-          treatment: input.treatment,
-          nextSteps: input.nextSteps,
-          mood: input.mood,
-          subjective: input.subjective,
-          objective: input.objective,
-          assessment: input.assessment,
-          plan: input.plan,
-          moodScore: input.moodScore,
-          fase: input.fase,
+        // Trava por psicóloga: dois envios iguais (clique duplo, requisição
+        // repetida) não viram duas sessões. Uma consulta tem uma sessão por
+        // paciente; sem consulta, o mesmo texto do mesmo paciente em 2 minutos é o
+        // mesmo registro.
+        return db.transaction(async (tx) => {
+          await tx.execute(sql`select pg_advisory_xact_lock(${TRAVA_DAS_SESSOES}::int4, ${therapist[0].id}::int4)`);
+          const doMesmoPaciente = and(eq(sessions.therapistId, therapist[0].id), eq(sessions.patientId, input.patientId));
+          if (consulta) {
+            const [jaTem] = await tx
+              .select({ id: sessions.id })
+              .from(sessions)
+              .where(and(doMesmoPaciente, eq(sessions.appointmentId, consulta.id)))
+              .limit(1);
+            if (jaTem) throw new Error("Esta consulta já tem uma sessão registrada no prontuário.");
+          } else {
+            const [repetida] = await tx
+              .select({ id: sessions.id })
+              .from(sessions)
+              .where(and(
+                doMesmoPaciente,
+                eq(sessions.appointmentId, 0),
+                gte(sessions.createdAt, new Date(agora.getTime() - 2 * 60_000)),
+                eq(sessions.clinicalNotes, input.clinicalNotes),
+                sql`${sessions.subjective} is not distinct from ${input.subjective ?? null}`,
+                sql`${sessions.plan} is not distinct from ${input.plan ?? null}`,
+              ))
+              .limit(1);
+            if (repetida) return { id: repetida.id, repetida: true as const };
+          }
+          const [criada] = await tx.insert(sessions).values({
+            appointmentId: input.appointmentId,
+            patientId: input.patientId,
+            therapistId: therapist[0].id,
+            startedAt,
+            clinicalNotes: input.clinicalNotes,
+            treatment: input.treatment,
+            nextSteps: input.nextSteps,
+            mood: input.mood,
+            subjective: input.subjective,
+            objective: input.objective,
+            assessment: input.assessment,
+            plan: input.plan,
+            moodScore: input.moodScore,
+            fase: input.fase,
+          }).returning({ id: sessions.id });
+          return { id: criada.id, repetida: false as const };
         });
       }),
 
@@ -3765,7 +3882,7 @@ export const appRouter = router({
         sessionId: z.number().optional(),
         appointmentId: z.number(),
         patientId: z.number(),
-        notes: z.string(),
+        notes: z.string().max(TEXTO_CLINICO_MAX),
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
@@ -4108,15 +4225,15 @@ export const appRouter = router({
     create: therapistProcedure
       .input(z.object({
         patientId: z.number(),
-        fileName: z.string(),
-        fileKey: z.string(),
+        fileName: z.string().max(255),
+        fileKey: z.string().max(500),
         // Ignorados: o servidor grava o caminho, o tipo e o tamanho que o Storage
         // registrou (o navegador podia declarar qualquer coisa).
-        fileUrl: z.string().optional(),
-        fileType: z.string().optional(),
+        fileUrl: z.string().max(500).optional(),
+        fileType: z.string().max(150).optional(),
         fileSize: z.number().optional(),
         documentType: z.enum(["prescription", "report", "exam", "attachment", "other"]).default("other"),
-        description: z.string().optional(),
+        description: z.string().max(1000).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
@@ -4414,7 +4531,7 @@ export const appRouter = router({
       .input(z.object({
         appointmentId: z.number(),
         patientId: z.number(),
-        roomId: z.string(),
+        roomId: z.string().max(200),
       }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
@@ -4467,7 +4584,7 @@ export const appRouter = router({
     // Finaliza a chamada e persiste a gravação (URL + duração em segundos).
     finish: therapistProcedure
       .input(z.object({
-        roomId: z.string(),
+        roomId: z.string().max(200),
         durationSeconds: z.number().optional(),
         // Só https: `z.url()` aceita "javascript:...", que a tela poria num link.
         recordingUrl: z.string().url().max(2000).refine((u) => u.startsWith("https://"), "Endereço inválido.").optional(),
@@ -4484,7 +4601,7 @@ export const appRouter = router({
 
         if (!therapist.length) throw new Error("Therapist not found");
 
-        await db
+        const encerrada = await db
           .update(videoCalls)
           .set({
             endedAt: new Date(),
@@ -4492,7 +4609,9 @@ export const appRouter = router({
             recordingUrl: input.recordingUrl,
             status: "completed",
           })
-          .where(and(eq(videoCalls.roomId, input.roomId), eq(videoCalls.therapistId, therapist[0].id)));
+          .where(and(eq(videoCalls.roomId, input.roomId), eq(videoCalls.therapistId, therapist[0].id)))
+          .returning({ id: videoCalls.id });
+        if (!encerrada.length) throw new Error("Chamada não encontrada.");
 
         return { success: true } as const;
       }),
@@ -4531,9 +4650,11 @@ export const appRouter = router({
         .groupBy(chatMessages.patientId);
       const porPaciente = new Map(resumo.map((r) => [r.patientId, r]));
 
-      // Prévia da última mensagem por thread (janela recente; solo practice).
+      // Prévia: a última mensagem de CADA conversa (distinct on, pelo índice da
+      // conversa). Antes eram as 400 mais recentes de todas juntas, e uma conversa
+      // parada há tempo ficava sem prévia (auditoria de 07/12/2026, P3).
       const recentes = await db
-        .select({
+        .selectDistinctOn([chatMessages.patientId], {
           patientId: chatMessages.patientId,
           content: chatMessages.content,
           fileName: chatMessages.fileName,
@@ -4543,8 +4664,7 @@ export const appRouter = router({
         })
         .from(chatMessages)
         .where(eq(chatMessages.therapistId, therapistId))
-        .orderBy(desc(chatMessages.createdAt))
-        .limit(400);
+        .orderBy(chatMessages.patientId, desc(chatMessages.createdAt), desc(chatMessages.id));
       const previa = new Map<number, (typeof recentes)[number]>();
       for (const m of recentes) if (!previa.has(m.patientId)) previa.set(m.patientId, m);
 

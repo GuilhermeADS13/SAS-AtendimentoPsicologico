@@ -31,7 +31,8 @@ vi.mock("./storage", async (importOriginal) => {
 });
 import type { TrpcContext } from "./_core/context";
 import { getDb } from "./db";
-import { criarAssinaturaNaAprovacao } from "./assinaturas";
+import { criarAssinaturaNaAprovacao, falhasDaLumaHoje, perguntasDaLumaHoje } from "./assinaturas";
+import { runOpenSourceAgent } from "./ai/llm";
 
 // Teste de integração: exercita os fluxos principais contra um Postgres REAL.
 // Só roda com RUN_INTEGRATION=true + DATABASE_URL definido (ex.: no CI). Assim
@@ -87,6 +88,7 @@ describe.runIf(RUN)("fluxo de integração (Postgres real)", () => {
       await sql`delete from assinaturas where "therapistId" = ${tid}`;
       await sql`delete from documents where "therapistId" = ${tid}`;
       await sql`delete from "sessionNotes" where "therapistId" = ${tid}`;
+      await sql`delete from "chatMessages" where "therapistId" = ${tid}`;
       await sql`delete from sessions where "therapistId" = ${tid}`;
       await sql`delete from appointments where "therapistId" = ${tid}`;
       await sql`delete from patients where "therapistId" = ${tid}`;
@@ -170,6 +172,22 @@ describe.runIf(RUN)("fluxo de integração (Postgres real)", () => {
     ]);
   });
 
+  it("Luma: pergunta que falha no provedor não gasta a cota, mas conta no teto de falhas", async () => {
+    const db = await getDb();
+    const perguntasAntes = await perguntasDaLumaHoje(db!, TEST_USER_ID);
+    const falhasAntes = await falhasDaLumaHoje(db!, TEST_USER_ID);
+    vi.mocked(runOpenSourceAgent).mockRejectedValueOnce(new Error("AI response timeout"));
+    await expect(
+      caller.ai.chat({
+        messages: [{ role: "user", content: "pergunta que vai falhar" }],
+        patientId,
+        requestId: "integracao-luma-0003-cccccccc",
+      }),
+    ).rejects.toThrow();
+    expect(await perguntasDaLumaHoje(db!, TEST_USER_ID)).toBe(perguntasAntes);
+    expect(await falhasDaLumaHoje(db!, TEST_USER_ID)).toBe(falhasAntes + 1);
+  });
+
   it("agenda e conclui a consulta", async () => {
     // A confirmação de presença é do paciente logado (me.confirmAppointment),
     // coberta no teste unitário; aqui o caller é a psicóloga.
@@ -229,6 +247,51 @@ describe.runIf(RUN)("fluxo de integração (Postgres real)", () => {
     // O arquivo é apagado pelo servidor, junto com a linha.
     expect(storageDuble.apagados).toEqual([fileKey]);
     expect(await caller.documents.getByPatient({ patientId })).toHaveLength(0);
+  });
+
+  it("sessão: envio repetido não duplica, consulta tem uma só e a data é a da sessão", async () => {
+    const antes = (await caller.sessions.getByPatient({ patientId })).length;
+    // Clique duplo / requisição repetida: o mesmo texto em 2 minutos é o mesmo registro.
+    const a = await caller.sessions.create({ patientId, clinicalNotes: "Mesmo texto", subjective: "S" });
+    const b = await caller.sessions.create({ patientId, clinicalNotes: "Mesmo texto", subjective: "S" });
+    expect(b).toEqual({ id: a.id, repetida: true });
+    expect((await caller.sessions.getByPatient({ patientId })).length).toBe(antes + 1);
+
+    // Registro feito depois: vale a data informada; no futuro, não.
+    const ontem = new Date(Date.now() - 24 * 3600_000);
+    const c = await caller.sessions.create({ patientId, clinicalNotes: "Sessão de ontem", startedAt: ontem });
+    const [linhaC] = await sql`select "startedAt" from sessions where id = ${c.id}`;
+    expect(new Date(linhaC.startedAt).getTime()).toBe(ontem.getTime());
+    await expect(
+      caller.sessions.create({ patientId, clinicalNotes: "Amanhã", startedAt: new Date(Date.now() + 24 * 3600_000) }),
+    ).rejects.toThrow(/futuro/);
+
+    // Da consulta: a data é a dela, e uma segunda sessão da mesma consulta é recusada.
+    const [consulta] = await sql`select "scheduledAt" from appointments where id = ${appointmentId}`;
+    const d = await caller.sessions.create({ appointmentId, patientId, clinicalNotes: "Da consulta" });
+    const [linhaD] = await sql`select "startedAt" from sessions where id = ${d.id}`;
+    expect(new Date(linhaD.startedAt).getTime()).toBe(new Date(consulta.scheduledAt).getTime());
+    await expect(
+      caller.sessions.create({ appointmentId, patientId, clinicalNotes: "Outra da mesma consulta" }),
+    ).rejects.toThrow(/já tem uma sessão/);
+  });
+
+  it("mensagens: a prévia de cada conversa é a última dela, mesmo com outra conversa movimentada", async () => {
+    await caller.patients.create({ firstName: "Outra", lastName: "Conversa", email: `int-${TEST_USER_ID}-b@test.local` });
+    const outro = (await caller.patients.list()).find((p) => p.firstName === "Outra")!;
+    const me = await caller.therapists.me();
+    // A conversa parada: uma mensagem de 10 dias atrás.
+    await sql`insert into "chatMessages" ("therapistId", "patientId", "senderRole", "senderUserId", content, "createdAt")
+              values (${me!.id}, ${patientId}, 'therapist', ${TEST_USER_ID}, 'mensagem antiga', now() - interval '10 days')`;
+    // A movimentada: 450 mensagens recentes (antes, a janela de 400 escondia a antiga).
+    await sql`insert into "chatMessages" ("therapistId", "patientId", "senderRole", "senderUserId", content, "createdAt")
+              select ${me!.id}, ${outro.id}, 'patient', ${TEST_USER_ID}, 'oi ' || g, now() - (g || ' seconds')::interval
+              from generate_series(1, 450) g`;
+    const conversas = await caller.chat.threads();
+    expect(conversas.find((c) => c.patientId === patientId)?.preview).toBe("mensagem antiga");
+    expect(conversas.find((c) => c.patientId === outro.id)?.preview).toBe("oi 1");
+    expect(conversas[0].patientId).toBe(outro.id);
+    await caller.patients.delete({ id: outro.id });
   });
 
   it("impede acesso a paciente de outro terapeuta (IDOR)", async () => {

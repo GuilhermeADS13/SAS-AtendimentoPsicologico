@@ -185,4 +185,17 @@ describe.runIf(RUN)("Luma na agenda: escopo e regras de horário (Postgres real)
     // Controle: para a própria psicóloga a pendência aparece.
     expect(JSON.stringify(await readPendenciasFinanceiras(ctxA, db))).toContain("PacienteA");
   });
+
+  it("pendências: os totais contam todas as consultas em aberto, mesmo passando de 50 na lista", async () => {
+    const antes = await readPendenciasFinanceiras(ctxB, db);
+    // 60 consultas realizadas e não pagas de R$ 100 (10000 centavos), em semanas passadas.
+    await sql`insert into appointments ("therapistId", "patientId", "scheduledAt", duration, status, paid, price)
+              select ${t.B}, ${pac.B}, now() - (g || ' days')::interval - interval '400 days', 50, 'completed', false, 10000
+              from generate_series(1, 60) g`;
+    const depois = await readPendenciasFinanceiras(ctxB, db);
+    expect(depois.total).toBe(antes.total + 60);
+    expect(depois.consultas).toHaveLength(50);
+    expect(depois.totalAReceber).toContain("6.000");
+    expect(depois.observacao).toMatch(/50 mais antigas/);
+  });
 });

@@ -49,10 +49,14 @@ describe.runIf(RUN)("configurações da conta (Postgres real)", () => {
   async function limpar() {
     const ts = await sql`select id from therapists where "userId" in ${sql([ID.ANA, ID.BIA])}`;
     for (const t of ts) {
+      await sql`delete from "chatMessages" where "therapistId" = ${t.id}`;
+      await sql`delete from notifications where "appointmentId" in (select id from appointments where "therapistId" = ${t.id})`;
       await sql`delete from appointments where "therapistId" = ${t.id}`;
       await sql`delete from patients where "therapistId" = ${t.id}`;
       await sql`delete from therapists where id = ${t.id}`;
     }
+    await sql`delete from "aiMessages" where "conversationId" in (select id from "aiConversations" where "userId" in ${sql(Object.values(ID))})`;
+    await sql`delete from "aiConversations" where "userId" in ${sql(Object.values(ID))}`;
     await sql`delete from users where id in ${sql(Object.values(ID))}`;
   }
 
@@ -242,18 +246,29 @@ describe.runIf(RUN)("configurações da conta (Postgres real)", () => {
                             values (${t.id}, 'Paciente', 'Conf', ${`conf-${ID.PAC}@teste.local`}, ${ID.PAC}) returning id`;
     const [outro] = await sql`insert into patients ("therapistId", "firstName", "lastName", email)
                               values (${t.id}, 'OUTRO-PACIENTE', 'X', 'outro-conf@teste.local') returning id`;
-    await sql`insert into appointments ("therapistId", "patientId", "scheduledAt", duration) values (${t.id}, ${pac.id}, now(), 50)`;
+    const [consulta] = await sql`insert into appointments ("therapistId", "patientId", "scheduledAt", duration) values (${t.id}, ${pac.id}, now(), 50) returning id`;
     await sql`insert into appointments ("therapistId", "patientId", "scheduledAt", duration) values (${t.id}, ${outro.id}, now(), 50)`;
+    // Mensagens, aviso e conversa com a Luma também são dados da conta (LGPD).
+    await sql`insert into "chatMessages" ("therapistId", "patientId", "senderUserId", "senderRole", content)
+              values (${t.id}, ${pac.id}, ${ID.PAC}, 'patient', 'MINHA-MENSAGEM'), (${t.id}, ${outro.id}, ${ID.BIA}, 'therapist', 'MENSAGEM-DE-OUTRO')`;
+    await sql`insert into notifications ("appointmentId", "recipientType", "recipientEmail", "notificationType")
+              values (${consulta.id}, 'patient', ${`conf-${ID.PAC}@teste.local`}, 'appointment_reminder')`;
+    const [conversa] = await sql`insert into "aiConversations" ("userId") values (${ID.PAC}) returning id`;
+    await sql`insert into "aiMessages" ("conversationId", role, content) values (${conversa.id}, 'user', 'PERGUNTA-A-LUMA')`;
 
     const doPaciente = await appRouter.createCaller(ctx(ID.PAC, "user")).me.exportarMeusDados();
     expect((doPaciente.consultas as unknown[]).length).toBe(1);
     expect(JSON.stringify(doPaciente)).not.toContain("OUTRO-PACIENTE");
     expect(doPaciente.perfilProfissional).toBeUndefined();
+    expect(doPaciente.mensagensComAPsicologa).toMatchObject([{ de: "você", texto: "MINHA-MENSAGEM" }]);
+    expect(JSON.stringify(doPaciente)).not.toContain("MENSAGEM-DE-OUTRO");
+    expect(doPaciente.avisosRecebidos).toMatchObject([{ tipo: "appointment_reminder" }]);
+    expect(doPaciente.conversasComALuma).toMatchObject([{ mensagens: [{ quem: "você", texto: "PERGUNTA-A-LUMA" }] }]);
 
     // A psicóloga leva a conta e o perfil, mas não os pacientes.
     const daPsicologa = await appRouter.createCaller(ctx(ID.BIA, "therapist")).me.exportarMeusDados();
     expect(daPsicologa.perfilProfissional).toMatchObject({ crp: "99/500002" });
-    expect(JSON.stringify(daPsicologa)).not.toMatch(/OUTRO-PACIENTE|Paciente/);
+    expect(JSON.stringify(daPsicologa)).not.toMatch(/OUTRO-PACIENTE|Paciente|MENSAGEM|PERGUNTA-A-LUMA/);
     expect(JSON.stringify(daPsicologa)).not.toMatch(/tokenHash|codigoHash/);
   });
 });

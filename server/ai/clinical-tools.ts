@@ -368,6 +368,19 @@ export async function readPendenciasFinanceiras(ctx: AiAccessContext, dbOverride
   const db = dbOverride ?? await getDb();
   if (!db) throw new Error("Database not available");
 
+  const emAberto = and(
+    eq(appointments.therapistId, ctx.therapistId),
+    eq(appointments.status, "completed"),
+    eq(appointments.paid, false),
+  );
+  // Os totais contam TODAS as consultas em aberto; só a lista para em 50 (a mais
+  // antiga primeiro), para não encher a conversa. Antes os totais saíam da lista
+  // e ficavam menores quando havia mais de 50 (auditoria de 07/12/2026, P3).
+  const [totais] = await db.select({
+    quantidade: sql<number>`count(*)`,
+    centavos: sql<number>`coalesce(sum(${appointments.price}), 0)`,
+    semValor: sql<number>`count(*) filter (where ${appointments.price} is null)`,
+  }).from(appointments).where(emAberto);
   const rows = await db.select({
     id: appointments.id,
     scheduledAt: appointments.scheduledAt,
@@ -376,21 +389,16 @@ export async function readPendenciasFinanceiras(ctx: AiAccessContext, dbOverride
     lastName: patients.lastName,
   }).from(appointments)
     .innerJoin(patients, eq(patients.id, appointments.patientId))
-    .where(and(
-      eq(appointments.therapistId, ctx.therapistId),
-      eq(appointments.status, "completed"),
-      eq(appointments.paid, false),
-    ))
+    .where(emAberto)
     .orderBy(appointments.scheduledAt)
     .limit(50);
 
-  const comValor = rows.filter(r => r.price != null);
-  const totalCentavos = comValor.reduce((soma, r) => soma + (r.price ?? 0), 0);
-
+  const total = Number(totais?.quantidade ?? 0);
   return {
-    total: rows.length,
-    totalAReceber: formatarBRL(totalCentavos),
-    semValorDefinido: rows.length - comValor.length,
+    total,
+    totalAReceber: formatarBRL(Number(totais?.centavos ?? 0)),
+    semValorDefinido: Number(totais?.semValor ?? 0),
+    ...(total > rows.length ? { observacao: `A lista mostra as ${rows.length} mais antigas; os totais contam todas as ${total}.` } : {}),
     consultas: rows.map(({ price, firstName, lastName, ...rest }) => ({
       ...rest,
       paciente: `${firstName} ${lastName}`.trim(),

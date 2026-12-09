@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { and, count, eq, gt, gte, inArray, or, sql } from "drizzle-orm";
 import {
+  aiAuditEvents,
   aiConversations,
   aiMessages,
   appointmentParticipants,
@@ -76,6 +77,27 @@ export async function perguntasDaLumaHoje(db: Db, userId: number): Promise<numbe
         eq(aiConversations.userId, userId),
         eq(aiMessages.role, "user"),
         gte(aiMessages.createdAt, inicioDoDiaEmBrasilia()),
+      ),
+    );
+  return Number(linha?.n ?? 0);
+}
+
+/**
+ * Perguntas de hoje em que a Luma falhou (provedor fora do ar, tempo esgotado).
+ * Não gastam a cota, mas cada uma já chamou o provedor de IA, cuja cota grátis é
+ * dividida entre todas: elas têm um teto próprio, do mesmo tamanho da cota
+ * (auditoria de 07/12/2026).
+ */
+export const ACAO_PERGUNTA_QUE_FALHOU = "chat_failed";
+export async function falhasDaLumaHoje(db: Db, userId: number): Promise<number> {
+  const [linha] = await db
+    .select({ n: count() })
+    .from(aiAuditEvents)
+    .where(
+      and(
+        eq(aiAuditEvents.userId, userId),
+        eq(aiAuditEvents.action, ACAO_PERGUNTA_QUE_FALHOU),
+        gte(aiAuditEvents.createdAt, inicioDoDiaEmBrasilia()),
       ),
     );
   return Number(linha?.n ?? 0);

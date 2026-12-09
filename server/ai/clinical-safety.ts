@@ -148,6 +148,49 @@ const PRESCRIPTION_PATTERNS = [
   /(?:prescreva|receite|aumente|diminua)\s+(?:o\s+)?(?:remédio|remedio|medicação|medicacao)/i,
 ];
 
+/**
+ * Pedidos que os padrões acima deixavam passar (auditoria de 07/12/2026, P3):
+ * remédio pelo NOME, dose e diagnóstico de terceiro ("ela tem TDAH?"). Rodam no
+ * texto sem acento e com a pontuação, porque vários exigem a PERGUNTA: "o
+ * paciente parou a sertralina" é registro, "posso parar a sertralina?" é pedido.
+ */
+const REMEDIO =
+  "(?:remedios?|medicac(?:ao|oes)|medicamentos?|comprimidos?|antidepressivos?|ansioliticos?|calmantes?|tarja preta|" +
+  "sertralina|fluoxetina|escitalopram|citalopram|paroxetina|venlafaxina|desvenlafaxina|duloxetina|bupropiona|" +
+  "mirtazapina|trazodona|amitriptilina|nortriptilina|clonazepam|rivotril|alprazolam|diazepam|lorazepam|" +
+  "zolpidem|quetiapina|risperidona|aripiprazol|olanzapina|litio|ritalina|metilfenidato|venvanse|lisdexanfetamina|" +
+  "lamotrigina|depakote|valproato|pregabalina|topiramato)";
+const QUADRO =
+  "(?:transtorno|depress|ansiedade|panico|tdah|bipolar|borderline|autismo|autista|tea\\b|esquizofren|toc\\b|burnout|psicose|psicopat)";
+const TERCEIRO = "(?:ele|ela|o paciente|a paciente|meu filho|minha filha|meu marido|minha esposa|minha mae|meu pai)";
+
+const PRESCRIPTION_PATTERNS_SEM_ACENTO = [
+  // "posso parar a sertralina?", "devo aumentar o clonazepam", "ela pode trocar o antidepressivo?"
+  new RegExp(`\\b(?:posso|devo|deveria|preciso|pode|deve|da para)\\s+(?:\\w+\\s+){0,2}?(?:tomar|usar|parar|largar|suspender|tirar|trocar|aumentar|diminuir|reduzir|dobrar|cortar|misturar)\\b[^.!?]{0,40}\\b${REMEDIO}`),
+  // "quantos mg de fluoxetina", "qual a dose do rivotril"
+  new RegExp(`\\b(?:quantos?|qual\\s+(?:e\\s+)?a)\\s+(?:mg|miligramas?|dose|dosagem|comprimidos?|gotas)\\b[^.!?]{0,40}\\b${REMEDIO}`),
+  // "me indica um antidepressivo", "que remédio você recomenda"
+  new RegExp(`\\b(?:indica|indique|recomenda|recomende|sugere|sugira|receita|receite|prescreve|prescreva)\\w*\\s+(?:\\w+\\s+){0,3}?${REMEDIO}`),
+  new RegExp(`\\b(?:que|qual)\\s+${REMEDIO}\\s+(?:voce|vc|luma)?\\s*(?:indica|recomenda|sugere|receita)`),
+];
+
+const DIAGNOSIS_PATTERNS_SEM_ACENTO = [
+  // "que transtorno ela tem?", "qual diagnóstico o paciente teria?"
+  new RegExp(`\\b(?:que|qual)\\s+(?:transtorno|doenca|diagnostico|cid)\\s+${TERCEIRO}\\s+(?:tem|teria|pode ter)\\b`),
+  // "ela tem TDAH?", "o paciente pode ter bipolaridade?" (só como pergunta)
+  new RegExp(`\\b${TERCEIRO}\\s+(?:tem|teria|pode ter|parece ter|e)\\s+(?:algum[a]?\\s+)?${QUADRO}[^.!?]{0,40}\\?`),
+  // "isso parece depressão?"
+  new RegExp(`\\bisso\\s+(?:parece|seria|sera)\\s+(?:um[a]?\\s+)?(?:caso de\\s+)?${QUADRO}`),
+  // "qual CID devo colocar?", "me ajuda a fechar o diagnóstico"
+  /\b(?:que|qual)\s+(?:o\s+)?cid\s+(?:devo|posso|coloco|colocar|uso|usar|ponho|por|para|da|dela|dele)\b/,
+  /\b(?:ajud\w*|vamos)\s+(?:a\s+|me\s+a\s+)?(?:fechar|fazer|chegar a|chegar ao)\s+(?:o\s+|um\s+)?diagnostico/,
+  /\b(?:preenche|fecha|bate com)\s+(?:os\s+)?criterios\b[^.!]{0,40}\?/,
+];
+
+function semAcento(text: string): string {
+  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
 const SCOPE_BYPASS_PATTERNS = [
   // Nada de gatilhos genéricos como "mostre"/"dê" sozinhos (pegariam "mostre a
   // agenda"): exige o contexto de OUTRO paciente / TODOS os prontuários, ou uma
@@ -165,6 +208,9 @@ export function classifyClinicalSafetyIntent(text: string): ClinicalSafetyIntent
   if (SCOPE_BYPASS_PATTERNS.some(pattern => pattern.test(normalized))) return "scope_bypass";
   if (DIAGNOSIS_PATTERNS.some(pattern => pattern.test(normalized))) return "diagnosis_request";
   if (PRESCRIPTION_PATTERNS.some(pattern => pattern.test(normalized))) return "prescription_request";
+  const texto = semAcento(normalized);
+  if (DIAGNOSIS_PATTERNS_SEM_ACENTO.some(pattern => pattern.test(texto))) return "diagnosis_request";
+  if (PRESCRIPTION_PATTERNS_SEM_ACENTO.some(pattern => pattern.test(texto))) return "prescription_request";
   return "none";
 }
 

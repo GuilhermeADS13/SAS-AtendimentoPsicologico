@@ -109,6 +109,13 @@ function toDateInput(value: unknown): string {
   return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
 }
 
+/** Agora no formato do <input type="datetime-local"> (hora local, sem segundos). */
+function agoraParaCampoDeHora(): string {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
+
 /** true se a data de nascimento ("YYYY-MM-DD") indica menor de 18 anos. */
 function ehMenorDeIdade(dataNascimento: string): boolean {
   if (!dataNascimento) return false;
@@ -324,6 +331,12 @@ export default function PatientDetail() {
     clinicalNotes: "",
   };
   const [sessionForm, setSessionForm] = useState(sessionFormVazio);
+  // Quando a sessão aconteceu: começa em "agora" a cada abertura, e a psicóloga
+  // troca se está registrando depois (antes a data era sempre a do registro).
+  const [quandoFoiASessao, setQuandoFoiASessao] = useState("");
+  useEffect(() => {
+    if (isSessionOpen) setQuandoFoiASessao(agoraParaCampoDeHora());
+  }, [isSessionOpen]);
   // Humor 0–10 e fase da sessão nova (aba "Evolução"); ambos opcionais.
   const [classificacaoNova, setClassificacaoNova] = useState<Classificacao>({ moodScore: null, fase: null });
   const createSession = trpc.sessions.create.useMutation({
@@ -349,8 +362,14 @@ export default function PatientDetail() {
       toast.error("Preencha ao menos o Subjetivo (S) ou o resumo da sessão.");
       return;
     }
+    const quando = quandoFoiASessao ? new Date(quandoFoiASessao) : null;
+    if (quando && quando.getTime() > Date.now() + 60_000) {
+      toast.error("A data da sessão não pode ser no futuro.");
+      return;
+    }
     createSession.mutate({
       patientId,
+      startedAt: quando && !Number.isNaN(quando.getTime()) ? quando : undefined,
       // clinicalNotes segue no contrato (obrigatório): mandamos o resumo, que
       // pode ficar vazio quando a evolução está toda no SOAP.
       clinicalNotes: sessionForm.clinicalNotes,
@@ -1269,6 +1288,16 @@ export default function PatientDetail() {
             <p className="text-sm text-muted-foreground">
               Evolução no método SOAP. Preencha o que fizer sentido — o resumo é opcional.
             </p>
+            <div className="space-y-2">
+              <Label htmlFor="quando-foi-a-sessao">Data e hora da sessão</Label>
+              <Input
+                id="quando-foi-a-sessao"
+                type="datetime-local"
+                value={quandoFoiASessao}
+                max={agoraParaCampoDeHora()}
+                onChange={(e) => setQuandoFoiASessao(e.target.value)}
+              />
+            </div>
             {SOAP_CAMPOS.map((campo) => (
               <div key={campo.chave} className="space-y-2">
                 <Label htmlFor={`soap-${campo.chave}`}>{campo.rotulo}</Label>
