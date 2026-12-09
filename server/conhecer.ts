@@ -1004,6 +1004,18 @@ export const conhecerRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await banco();
       const t = await minhaFicha(db, ctx.user.id);
+      // Horário aberto só chega ao paciente pela busca ou por convite, e os dois pedem o
+      // perfil completo e na busca. Antes abria calado e ninguém via (QA de 09/12/2026).
+      const falta = faltaParaAparecer(t);
+      if (falta.length) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Para abrir horários, complete no seu Perfil: ${falta.join(" e ")}.` });
+      }
+      if (!t.naBusca) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Para abrir horários, ligue “Mostrar meu perfil na busca” e salve: é pela busca e pelos convites que eles chegam aos pacientes.",
+        });
+      }
       const agora = new Date();
       const inicio = new Date(input.inicio);
       if (!horarioPodeSerAberto(inicio, agora)) {

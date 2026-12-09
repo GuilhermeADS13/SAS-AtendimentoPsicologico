@@ -100,6 +100,12 @@ function Vitrine({ v, perfilAcima }: { v: DadosDaVitrine; perfilAcima: boolean }
     form.cidade !== (v.cidade ?? "") ||
     form.uf !== (v.uf ?? "");
   const presencial = form.modalidade !== "online";
+  // O servidor recusa abrir horário fora da busca (ninguém o veria): a tela diz antes.
+  const motivoParaNaoAbrir = v.falta.length
+    ? `Para abrir horários, complete ${perfilAcima ? "o perfil acima" : "o seu Perfil"} e ligue “Mostrar meu perfil na busca”.`
+    : !v.naBusca
+      ? "Para abrir horários, ligue “Mostrar meu perfil na busca” e salve: é pela busca e pelos convites que eles chegam aos pacientes."
+      : null;
 
   return (
     <section aria-labelledby="titulo-busca" className="rounded-2xl border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)]" data-tour="aparecer-na-busca">
@@ -276,7 +282,8 @@ function Vitrine({ v, perfilAcima }: { v: DadosDaVitrine; perfilAcima: boolean }
               type="button"
               variant="outline"
               className="gap-2"
-              disabled={!dia || !hora || abrir.isPending}
+              disabled={!dia || !hora || abrir.isPending || !!motivoParaNaoAbrir}
+              aria-describedby={motivoParaNaoAbrir ? "motivo-sem-horario" : undefined}
               onClick={() => {
                 const inicio = new Date(`${dia}T${hora}`);
                 if (Number.isNaN(inicio.getTime())) return toast.error("Confira o dia e a hora.");
@@ -287,7 +294,11 @@ function Vitrine({ v, perfilAcima }: { v: DadosDaVitrine; perfilAcima: boolean }
               Abrir horário
             </Button>
           </div>
-          {escolhido && hora && (
+          {motivoParaNaoAbrir ? (
+            <p id="motivo-sem-horario" className="text-sm text-amber-800 dark:text-amber-300">
+              {motivoParaNaoAbrir}
+            </p>
+          ) : escolhido && hora && (
             <p className="text-sm text-muted-foreground">
               Vai abrir:{" "}
               <strong className="font-medium text-foreground">

@@ -277,4 +277,8 @@ describe.runIf(RUN)("encontrar uma psicóloga (Postgres real)", () => {
     expect((await visitante.conhecer.buscar({ pagina: 1 })).itens.map((i) => i.id)).not.toContain(idDaA);
     expect(await visitante.conhecer.perfil({ id: idDaA })).toBeNull();
   });
+
+  it("fora da busca, não abre horário: ninguém o veria (QA de 09/12/2026)", async () => {
+    await expect(a.conhecer.abrirHorario({ inicio: emDias(5, 13), duracao: 20 })).rejects.toThrow(/Mostrar meu perfil na busca/);
+  });
 });

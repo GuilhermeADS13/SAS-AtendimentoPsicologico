@@ -363,8 +363,15 @@ function TherapistProfile() {
                       <p className="text-xs text-muted-foreground">Vem do seu cadastro de acesso.</p>
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="crp">
-                        CRP <span className="text-destructive">*</span>
+                      <Label htmlFor="crp" className="flex items-center gap-1.5">
+                        CRP
+                        {crpTravado ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
+                            <Lock className="size-3" aria-hidden /> não editável
+                          </span>
+                        ) : (
+                          <span className="text-destructive">*</span>
+                        )}
                       </Label>
                       <Input
                         id="crp"
@@ -375,7 +382,10 @@ function TherapistProfile() {
                         autoComplete="off"
                         maxLength={9}
                         readOnly={crpTravado}
+                        aria-readonly={crpTravado || undefined}
                         aria-describedby="crp-ajuda"
+                        // Travado não pode parecer editável (QA de 09/12/2026).
+                        className={crpTravado ? "cursor-not-allowed border-dashed bg-muted/60 text-muted-foreground focus-visible:ring-0" : undefined}
                       />
                       <p id="crp-ajuda" className="text-xs text-muted-foreground">
                         {crpTravado
