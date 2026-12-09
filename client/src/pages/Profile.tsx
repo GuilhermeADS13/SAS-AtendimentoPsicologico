@@ -541,13 +541,17 @@ function TherapistProfile() {
                         id="preco"
                         value={form.preco}
                         onChange={(e) => setForm({ ...form, preco: e.target.value })}
-                        placeholder="150,00"
+                        placeholder="Sem preço padrão"
                         inputMode="decimal"
                         className="pl-9 tabular-nums"
                       />
                     </div>
                     <AvisoDeValorAlto texto={form.preco} />
-                    <p className="text-xs text-muted-foreground">Dá para mudar o valor em cada consulta.</p>
+                    <p className="text-xs text-muted-foreground">
+                      {form.preco.trim()
+                        ? "Cada consulta nova já vem com este valor, e dá para mudar em cada uma."
+                        : "Sem preço padrão, cada consulta nova começa sem valor. Ex.: 150,00."}
+                    </p>
                   </div>
                 </Secao>
 

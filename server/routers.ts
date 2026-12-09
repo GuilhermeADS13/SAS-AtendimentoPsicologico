@@ -2746,9 +2746,10 @@ export const appRouter = router({
 
     create: therapistProcedure
       .input(z.object({
-        firstName: z.string().max(NOME_MAX),
-        lastName: z.string().max(NOME_MAX),
-        email: z.string().email(),
+        // Nome em branco (só espaços) não cadastra: a tela avisa, e o servidor confere.
+        firstName: z.string().trim().min(1, "Informe o nome.").max(NOME_MAX),
+        lastName: z.string().trim().min(1, "Informe o sobrenome.").max(NOME_MAX),
+        email: z.string().trim().email("E-mail inválido."),
         phone: telefoneOpcional,
         medicalHistory: z.string().max(TEXTO_CLINICO_MAX).optional(),
       }))

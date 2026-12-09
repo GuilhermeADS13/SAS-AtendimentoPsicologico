@@ -56,6 +56,8 @@ import { AvatarDaPessoa } from "@/components/AvatarDaPessoa";
 import { MAX_PARTICIPANTES_EXTRAS } from "@shared/chamadaEmGrupo";
 import { aguardandoDesfecho, horarioJaPassou, jaComecou, pagamentoNaAgenda, type PagamentoNaAgenda } from "@shared/situacaoDaConsulta";
 import { reaisParaCentavos, centavosParaInput, formatarBRL } from "@shared/dinheiro";
+import { ajudaDoValorDaConsulta, valorInicialDaConsulta } from "@shared/valorDaConsulta";
+import { errosDaNovaConsulta, temErro } from "@shared/validacaoDosFormularios";
 import { AvisoDeValorAlto, useConferirValor } from "@/components/ConferirValor";
 import { PedidosParaConhecer } from "@/components/PedidosParaConhecer";
 
@@ -143,7 +145,7 @@ export default function Appointments() {
   useEffect(() => {
     if (!precoPendente.current || !therapist) return;
     precoPendente.current = false;
-    setFormData((f) => ({ ...f, valor: f.valor || centavosParaInput(therapist.sessionPrice) }));
+    setFormData((f) => ({ ...f, valor: f.valor || valorInicialDaConsulta(therapist.sessionPrice) }));
   }, [therapist]);
   const [vista, setVista] = useState<"tabela" | "calendario">("tabela");
   const [filtroPagamento, setFiltroPagamento] = useState<"todos" | "pendentes" | "pagos">("todos");
@@ -164,6 +166,21 @@ export default function Appointments() {
   const [deslocamento, setDeslocamento] = useState(0);
   const [paymentUpdatingId, setPaymentUpdatingId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  // Erros do formulário junto ao campo (QA de 09/12/2026): aparecem ao sair do
+  // campo ou ao tentar agendar, e somem quando o diálogo fecha.
+  const [tentouAgendar, setTentouAgendar] = useState(false);
+  const [tocadosConsulta, setTocadosConsulta] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (!isOpen) {
+      setTentouAgendar(false);
+      setTocadosConsulta({});
+    }
+  }, [isOpen]);
+  const tocarConsulta = (campo: string) =>
+    setTocadosConsulta((t) => (t[campo] ? t : { ...t, [campo]: true }));
+  const errosConsulta = errosDaNovaConsulta(formData);
+  const erroConsulta = (campo: keyof typeof errosConsulta) =>
+    tentouAgendar || tocadosConsulta[campo] ? errosConsulta[campo] : "";
 
   const patientOf = (patientId: number) => patients.find((pt) => pt.id === patientId);
 
@@ -348,15 +365,9 @@ export default function Appointments() {
     Boolean(formData.date && formData.time) && horarioJaPassou(instanteEmBrasilia(formData.date, formData.time));
 
   const handleAddAppointment = () => {
-    if (!formData.patientId || !formData.date || !formData.time) {
-      toast.error("Selecione o paciente, a data e a hora.");
-      return;
-    }
+    setTentouAgendar(true);
+    if (temErro(errosConsulta)) return;
     const dur = parseInt(formData.duration, 10);
-    if (!Number.isFinite(dur) || dur < 5 || dur > 480) {
-      toast.error("Informe uma duração entre 5 e 480 minutos.");
-      return;
-    }
     if (!valorLiberado(formData.valor)) return;
     if (horarioPassado && !formData.jaAconteceu) {
       toast.error("Esse horário já passou. Marque \"Já aconteceu\" para registrar a consulta, ou escolha outra data.");
@@ -396,15 +407,9 @@ export default function Appointments() {
 
   const handleEditAppointment = () => {
     if (editingId == null) return;
-    if (!formData.date || !formData.time) {
-      toast.error("Informe a data e a hora.");
-      return;
-    }
+    setTentouAgendar(true);
+    if (temErro({ ...errosConsulta, patientId: "" })) return;
     const dur = parseInt(formData.duration, 10);
-    if (!Number.isFinite(dur) || dur < 5 || dur > 480) {
-      toast.error("Informe uma duração entre 5 e 480 minutos.");
-      return;
-    }
     if (!valorLiberado(formData.valor)) return;
     // Em Brasília: `new Date("2026-10-10T14:00")` leria no fuso do aparelho.
     const scheduledAt = instanteEmBrasilia(formData.date, formData.time).toISOString();
@@ -546,7 +551,7 @@ export default function Appointments() {
             if (aberto && editingId == null) {
               setFormData((f) => ({
                 ...f,
-                valor: f.valor || centavosParaInput(therapist?.sessionPrice),
+                valor: f.valor || valorInicialDaConsulta(therapist?.sessionPrice),
               }));
             }
             // Ao fechar, sai do modo de edição e limpa o formulário.
@@ -567,8 +572,13 @@ export default function Appointments() {
               <DialogTitle>{editingId ? "Editar Consulta" : "Agendar Nova Consulta"}</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
+              <p className="text-xs text-muted-foreground">
+                <span className="text-destructive">*</span> obrigatório
+              </p>
               <div className="space-y-2">
-                <Label htmlFor="patient">Paciente</Label>
+                <Label htmlFor="patient">
+                  Paciente<span className="text-destructive"> *</span>
+                </Label>
                 {patients.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     Nenhum paciente cadastrado. Cadastre um paciente em Prontuários primeiro.
@@ -582,7 +592,11 @@ export default function Appointments() {
                     }
                     disabled={editingId != null}
                   >
-                    <SelectTrigger id="patient">
+                    <SelectTrigger
+                      id="patient"
+                      aria-invalid={erroConsulta("patientId") ? true : undefined}
+                      aria-describedby={erroConsulta("patientId") ? "patient-erro" : undefined}
+                    >
                       <SelectValue placeholder="Selecione o paciente" />
                     </SelectTrigger>
                     <SelectContent>
@@ -594,29 +608,44 @@ export default function Appointments() {
                     </SelectContent>
                   </Select>
                 )}
+                <ErroDoCampo id="patient-erro" erro={erroConsulta("patientId")} />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="date">Data</Label>
+                  <Label htmlFor="date">
+                    Data<span className="text-destructive"> *</span>
+                  </Label>
                   <Input
                     id="date"
                     type="date"
                     value={formData.date}
                     onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                    onBlur={() => tocarConsulta("date")}
+                    aria-invalid={erroConsulta("date") ? true : undefined}
+                    aria-describedby={erroConsulta("date") ? "date-erro" : undefined}
                   />
+                  <ErroDoCampo id="date-erro" erro={erroConsulta("date")} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="time">Hora</Label>
+                  <Label htmlFor="time">
+                    Hora<span className="text-destructive"> *</span>
+                  </Label>
                   <Input
                     id="time"
                     type="time"
                     value={formData.time}
                     onChange={(e) => setFormData({ ...formData, time: e.target.value })}
+                    onBlur={() => tocarConsulta("time")}
+                    aria-invalid={erroConsulta("time") ? true : undefined}
+                    aria-describedby={erroConsulta("time") ? "time-erro" : undefined}
                   />
+                  <ErroDoCampo id="time-erro" erro={erroConsulta("time")} />
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="duration">Duração (minutos)</Label>
+                <Label htmlFor="duration">
+                  Duração (minutos)<span className="text-destructive"> *</span>
+                </Label>
                 <Input
                   id="duration"
                   type="number"
@@ -625,11 +654,18 @@ export default function Appointments() {
                   step={5}
                   value={formData.duration}
                   onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
+                  onBlur={() => tocarConsulta("duration")}
+                  aria-invalid={erroConsulta("duration") ? true : undefined}
+                  aria-describedby={erroConsulta("duration") ? "duration-erro" : undefined}
                   placeholder="Ex.: 50"
                 />
-                <p className="text-xs text-muted-foreground">
-                  Escolha a duração em minutos (ex.: 50). De 5 a 480 minutos.
-                </p>
+                {erroConsulta("duration") ? (
+                  <ErroDoCampo id="duration-erro" erro={erroConsulta("duration")} />
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Escolha a duração em minutos (ex.: 50). De 5 a 480 minutos.
+                  </p>
+                )}
               </div>
               {/* Terapia é semanal: repetir cria N consultas independentes, no
                   mesmo dia/hora das semanas seguintes, cada uma com sua sala.
@@ -685,14 +721,15 @@ export default function Appointments() {
                     id="valor"
                     value={formData.valor}
                     onChange={(e) => setFormData({ ...formData, valor: e.target.value })}
-                    placeholder="150,00"
+                    // Sem número de exemplo: "150,00" em cinza parecia valor aplicado (QA de 09/12/2026).
+                    placeholder="Sem valor"
                     inputMode="decimal"
                     className="pl-9"
                   />
                 </div>
                 <AvisoDeValorAlto texto={formData.valor} />
                 <p className="text-xs text-muted-foreground">
-                  Já vem do preço padrão do seu perfil. Deixe vazio se não quiser registrar valor.
+                  {ajudaDoValorDaConsulta({ editando: editingId != null, precoPadraoCentavos: therapist?.sessionPrice })}
                 </p>
               </div>
               {/* Chamada em grupo (terapia de casal; responsáveis + criança). Só ao
@@ -1514,4 +1551,14 @@ function pacienteDoLink(): string {
   const resto = params.toString();
   window.history.replaceState(null, "", `${window.location.pathname}${resto ? `?${resto}` : ""}`);
   return /^\d+$/.test(id) ? id : "";
+}
+
+/** Erro de um campo do formulário, em vermelho logo abaixo dele. */
+function ErroDoCampo({ id, erro }: { id: string; erro: string }) {
+  if (!erro) return null;
+  return (
+    <p id={id} className="text-xs text-destructive" role="alert">
+      {erro}
+    </p>
+  );
 }

@@ -131,6 +131,13 @@ describe.runIf(RUN)("fluxo de integração (Postgres real)", () => {
     expect((await caller.therapists.me())?.crp).toBe("IT-0001");
   });
 
+  it("o servidor recusa paciente sem nome, sem sobrenome ou com e-mail inválido (não só a tela)", async () => {
+    await expect(caller.patients.create({ firstName: "   ", lastName: "Test", email: TEST_EMAIL })).rejects.toThrow(/Informe o nome/);
+    await expect(caller.patients.create({ firstName: "Int", lastName: "", email: TEST_EMAIL })).rejects.toThrow(/Informe o sobrenome/);
+    await expect(caller.patients.create({ firstName: "Int", lastName: "Test", email: "sem-arroba" })).rejects.toThrow(/E-mail inválido/);
+    expect(await caller.patients.list()).toHaveLength(0);
+  });
+
   it("cadastra, lista e edita um paciente", async () => {
     await caller.patients.create({ firstName: "Int", lastName: "Test", email: TEST_EMAIL });
     const list = await caller.patients.list();

@@ -63,6 +63,7 @@ import { iniciais } from "@/lib/iniciais";
 import { cn } from "@/lib/utils";
 import { FUSO_BR, formatarData, formatarHora } from "@shared/datas";
 import { mascaraTelefone, numeroDoWhatsApp } from "@shared/telefone";
+import { errosDoNovoPaciente } from "@shared/validacaoDosFormularios";
 import { SugestaoDeEmail } from "@/components/SugestaoDeEmail";
 import { ImportarPacientes } from "@/components/ImportarPacientes";
 
@@ -77,7 +78,6 @@ const emptyForm = {
 type Filtro = "todos" | "active" | "pending" | "inactive" | "archived";
 type Ordem = "nome" | "proxima" | "recentes";
 
-const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** "há 3 semanas", "em 2 dias" — para a última/próxima consulta. */
 const relativo = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
@@ -126,6 +126,10 @@ export default function Records() {
   const [modelosOpen, setModelosOpen] = useState(false);
   const [formData, setFormData] = useState(emptyForm);
   const [tentouEnviar, setTentouEnviar] = useState(false);
+  // Campo que a pessoa já deixou: o erro dele aparece sem esperar o "Cadastrar".
+  const [tocados, setTocados] = useState<Record<string, boolean>>({});
+  const tocar = (campo: string) => setTocados((t) => (t[campo] ? t : { ...t, [campo]: true }));
+  const erroDe = (campo: keyof typeof erros) => (tentouEnviar || tocados[campo] ? erros[campo] : "");
   // E-mail que o servidor recusou por já ser de um paciente dela: o erro vai para
   // baixo do campo (era só um aviso no canto). Aqui pode dizer "já existe" —
   // são os pacientes da própria psicóloga, não revela nada a terceiros.
@@ -253,19 +257,16 @@ export default function Records() {
 
   const agora = relogio.getTime();
 
-  // Validação do cadastro: mostra o erro do campo só depois da 1ª tentativa.
+  // Validação do cadastro (shared/validacaoDosFormularios): o erro de um campo
+  // aparece quando a pessoa sai dele ou ao tentar cadastrar.
+  const errosBase = errosDoNovoPaciente(formData);
   const erros = {
-    firstName: !formData.firstName.trim() ? "Informe o nome." : "",
-    lastName: !formData.lastName.trim() ? "Informe o sobrenome." : "",
-    email: !formData.email.trim()
-      ? "Informe o e-mail."
-      : !EMAIL_VALIDO.test(formData.email.trim())
-        ? "E-mail inválido."
-        : emailEmUso && formData.email.trim().toLowerCase() === emailEmUso
-          ? "Já existe um paciente seu com esse e-mail. Procure-o na lista."
-          : "",
-    phone:
-      formData.phone && formData.phone.replace(/\D/g, "").length < 10 ? "Telefone incompleto (DDD + número)." : "",
+    ...errosBase,
+    email:
+      errosBase.email ||
+      (emailEmUso && formData.email.trim().toLowerCase() === emailEmUso
+        ? "Já existe um paciente seu com esse e-mail. Procure-o na lista."
+        : ""),
   };
   const formularioValido = !Object.values(erros).some(Boolean);
 
@@ -327,7 +328,10 @@ export default function Records() {
               open={isOpen}
               onOpenChange={(aberto) => {
                 setIsOpen(aberto);
-                if (!aberto) setTentouEnviar(false);
+                if (!aberto) {
+                  setTentouEnviar(false);
+                  setTocados({});
+                }
               }}
             >
               <DialogTrigger asChild>
@@ -378,19 +382,28 @@ export default function Records() {
                   }}
                   noValidate
                 >
+                  <p className="text-xs text-muted-foreground">
+                    <span className="text-destructive">*</span> obrigatório
+                  </p>
                   <div className="grid grid-cols-2 gap-3">
-                    <Campo id="firstName" rotulo="Nome" obrigatorio erro={tentouEnviar ? erros.firstName : ""}>
+                    <Campo id="firstName" rotulo="Nome" obrigatorio erro={erroDe("firstName")}>
                       <Input
                         id="firstName"
+                        onBlur={() => tocar("firstName")}
+                        aria-invalid={erroDe("firstName") ? true : undefined}
+                        aria-describedby={erroDe("firstName") ? "firstName-erro" : undefined}
                         value={formData.firstName}
                         onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
                         autoComplete="off"
                         autoFocus
                       />
                     </Campo>
-                    <Campo id="lastName" rotulo="Sobrenome" obrigatorio erro={tentouEnviar ? erros.lastName : ""}>
+                    <Campo id="lastName" rotulo="Sobrenome" obrigatorio erro={erroDe("lastName")}>
                       <Input
                         id="lastName"
+                        onBlur={() => tocar("lastName")}
+                        aria-invalid={erroDe("lastName") ? true : undefined}
+                        aria-describedby={erroDe("lastName") ? "lastName-erro" : undefined}
                         value={formData.lastName}
                         onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
                         autoComplete="off"
@@ -401,13 +414,16 @@ export default function Records() {
                     id="email"
                     rotulo="E-mail"
                     obrigatorio
-                    erro={tentouEnviar ? erros.email : ""}
+                    erro={erroDe("email")}
                     dica="É com ele que o paciente cria a conta e recebe os lembretes."
                   >
                     <Input
                       id="email"
                       type="email"
                       inputMode="email"
+                      onBlur={() => tocar("email")}
+                      aria-invalid={erroDe("email") ? true : undefined}
+                      aria-describedby={erroDe("email") ? "email-erro" : undefined}
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                       placeholder="nome@exemplo.com"
@@ -418,12 +434,15 @@ export default function Records() {
                   <Campo
                     id="phone"
                     rotulo="Telefone (WhatsApp)"
-                    erro={tentouEnviar ? erros.phone : ""}
+                    erro={erroDe("phone")}
                     dica="Opcional. Usado nos avisos por WhatsApp."
                   >
                     <Input
                       id="phone"
                       inputMode="tel"
+                      onBlur={() => tocar("phone")}
+                      aria-invalid={erroDe("phone") ? true : undefined}
+                      aria-describedby={erroDe("phone") ? "phone-erro" : undefined}
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: mascaraTelefone(e.target.value) })}
                       placeholder="(81) 99999-9999"
@@ -857,7 +876,7 @@ function Campo({
       </Label>
       <div className={cn(erro && "[&_input]:border-destructive [&_input]:ring-destructive/20")}>{children}</div>
       {erro ? (
-        <p className="text-xs text-destructive" role="alert">
+        <p id={`${id}-erro`} className="text-xs text-destructive" role="alert">
           {erro}
         </p>
       ) : dica ? (
