@@ -52,7 +52,8 @@ import {
 // (apt<id>-<token>), que é o que liga prontuário, anotações e gravação. Uma sala
 // avulsa seria "cega" — sem paciente, as anotações da sessão se perderiam.
 const therapistMenu = [
-  { icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
+  // "Início", não "Dashboard": o resto do menu é em português (QA de 09/12/2026).
+  { icon: LayoutDashboard, label: "Início", path: "/dashboard" },
   { icon: Users, label: "Pacientes / Prontuários", path: "/records" },
   { icon: MessageSquare, label: "Mensagens", path: "/mensagens" },
   { icon: LumaOwlIcon, label: "Luma — Assistente IA", path: "/luma" },

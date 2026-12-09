@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { LogoLockup } from "@/components/Logo";
 import { ArrowLeft, LifeBuoy } from "lucide-react";
 import { Link } from "wouter";
+import { useRole } from "@/hooks/useRole";
 
 /**
  * Endereço que não existe. Antes era a tela padrão do modelo do Manus, em inglês e
@@ -9,6 +10,13 @@ import { Link } from "wouter";
  * o sistema tinha caído. O servidor responde 404 de verdade (server/_core/vite.ts).
  */
 export default function NotFound() {
+  // Logado, "/" manda para o painel: o botão diz isso e já leva direto (QA de 09/12/2026).
+  const { user, isTherapist } = useRole();
+  const voltar = !user
+    ? { href: "/", rotulo: "Ir para a página inicial" }
+    : isTherapist
+      ? { href: "/dashboard", rotulo: "Voltar ao Início" }
+      : { href: "/consultas", rotulo: "Ir para Minhas consultas" };
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b border-border">
@@ -29,9 +37,9 @@ export default function NotFound() {
           </p>
           <div className="flex flex-col justify-center gap-3 pt-2 sm:flex-row">
             <Button asChild>
-              <Link href="/">
+              <Link href={voltar.href}>
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Voltar ao início
+                {voltar.rotulo}
               </Link>
             </Button>
             <Button asChild variant="outline">

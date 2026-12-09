@@ -93,6 +93,39 @@ export function rotaExiste(url: string): boolean {
   });
 }
 
+/**
+ * Título da aba nas telas do app (logadas), para achar a aba certa entre várias:
+ * antes todas eram só "VozInterior" (QA de 09/12/2026). As rotas são as do ROTAS_DO_APP.
+ */
+export const TITULOS_DO_APP: Readonly<Record<string, string>> = {
+  "/dashboard": "Início",
+  "/records": "Pacientes",
+  "/records/:id": "Prontuário",
+  "/appointments": "Agendamentos",
+  "/financeiro": "Financeiro",
+  "/assinatura": "Assinatura",
+  "/indique": "Indique uma colega",
+  "/solicitacoes": "Solicitações",
+  "/mensagens": "Mensagens",
+  "/consultas": "Minhas consultas",
+  "/psicologa": "Minha psicóloga",
+  "/documentos": "Meus documentos",
+  "/profile": "Perfil",
+  "/configuracoes": "Configurações",
+  "/rede": "Rede",
+  "/luma": "Luma",
+  "/videocall/:roomId": "Videochamada",
+  "/redefinir-senha": "Redefinir senha",
+  "/demonstracao": "Demonstração",
+};
+
+function tituloDoApp(caminho: string): string | null {
+  for (const [rota, titulo] of Object.entries(TITULOS_DO_APP)) {
+    if (new RegExp(`^${rota.replace(/:[^/]+/g, "[^/]+")}$`).test(caminho)) return titulo;
+  }
+  return null;
+}
+
 export type MetaDaPagina = {
   titulo: string;
   descricao: string;
@@ -107,5 +140,6 @@ export function metaDaPagina(url: string): MetaDaPagina {
   if (!rotaExiste(caminho)) {
     return { titulo: `Página não encontrada — ${MARCA}`, descricao: PAGINAS_PUBLICAS[0].descricao, indexar: false };
   }
-  return { titulo: MARCA, descricao: PAGINAS_PUBLICAS[0].descricao, indexar: false };
+  const doApp = tituloDoApp(caminho);
+  return { titulo: doApp ? `${doApp} — ${MARCA}` : MARCA, descricao: PAGINAS_PUBLICAS[0].descricao, indexar: false };
 }

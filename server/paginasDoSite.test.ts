@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { PAGINAS_PUBLICAS, ROTAS_DO_APP, caminhoLimpo, metaDaPagina, rotaExiste } from "../shared/paginasDoSite";
+import { PAGINAS_PUBLICAS, ROTAS_DO_APP, TITULOS_DO_APP, caminhoLimpo, metaDaPagina, rotaExiste } from "../shared/paginasDoSite";
 import { htmlComMetadados, robotsTxt, sitemapXml } from "./paginaHtml";
 
 const raiz = path.resolve(__dirname, "..");
@@ -48,6 +48,17 @@ describe("título e descrição", () => {
     expect(metaDaPagina("/precos").indexar).toBe(true);
     expect(metaDaPagina("/dashboard").indexar).toBe(false);
     expect(metaDaPagina("/nao-existe")).toMatchObject({ indexar: false, titulo: expect.stringContaining("não encontrada") });
+  });
+
+  // QA de 09/12/2026: toda tela logada tinha o título "VozInterior", e as abas ficavam iguais.
+  it("cada tela do app tem o próprio título na aba", () => {
+    expect(metaDaPagina("/dashboard").titulo).toBe("Início — VozInterior");
+    expect(metaDaPagina("/records/42").titulo).toBe("Prontuário — VozInterior");
+    expect(metaDaPagina("/videocall/apt7-abc?x=1").titulo).toBe("Videochamada — VozInterior");
+    const semTituloProprio = ROTAS_DO_APP.filter(
+      (r) => !PAGINAS_PUBLICAS.some((p) => p.caminho === r) && !["/404", "/demostracao", "/psicologas/:id", "/__e2e__/agent-chat"].includes(r) && !TITULOS_DO_APP[r],
+    );
+    expect(semTituloProprio).toEqual([]);
   });
 });
 
