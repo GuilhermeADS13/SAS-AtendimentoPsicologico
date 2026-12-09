@@ -66,7 +66,7 @@ import { randomInt, createHash } from "node:crypto";
 import { eq, and, or, asc, desc, isNull, isNotNull, ne, inArray, getTableColumns, sql, ilike } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { TRPCError } from "@trpc/server";
-import { ANOTACOES_RETIRADAS, runOpenSourceAgent, trazAnotacoesClinicas } from "./ai/llm";
+import { ANOTACOES_RETIRADAS, runOpenSourceAgent, trazAnotacoesClinicas, ultimaFalaTrazAnotacoes } from "./ai/llm";
 import { relatorioDaPsicologa } from "./relatorioDeGestao";
 import { answerSiteHelp } from "./ai/site-help";
 import { mascararParaIA } from "./ai/data-loss-prevention";
@@ -650,12 +650,24 @@ export const appRouter = router({
           }
         }
 
+        // Anotações de sessão coladas não vão à IA e também não ficam guardadas
+        // no histórico da Luma: grava-se só o aviso no lugar delas. Mandadas em
+        // pedaços, saem também as duas falas anteriores dela.
+        const comAnotacoes = ultimaFalaTrazAnotacoes([...historicoDoBanco, { role: "user", content: latestUserMessage.content }]);
+        if (comAnotacoes && !trazAnotacoesClinicas(latestUserMessage.content)) {
+          const pedacos = await db.select({ id: aiMessages.id })
+            .from(aiMessages)
+            .where(and(eq(aiMessages.conversationId, conversationId), eq(aiMessages.role, "user")))
+            .orderBy(desc(aiMessages.createdAt), desc(aiMessages.id))
+            .limit(2);
+          if (pedacos.length) {
+            await db.update(aiMessages).set({ content: ANOTACOES_RETIRADAS }).where(inArray(aiMessages.id, pedacos.map((p) => p.id)));
+          }
+        }
         await db.insert(aiMessages).values({
           conversationId,
           role: "user",
-          // Anotações de sessão coladas não vão à IA e também não ficam guardadas
-          // no histórico da Luma: grava-se só o aviso no lugar delas.
-          content: trazAnotacoesClinicas(latestUserMessage.content) ? ANOTACOES_RETIRADAS : latestUserMessage.content,
+          content: comAnotacoes ? ANOTACOES_RETIRADAS : latestUserMessage.content,
           clientRequestId: requestId,
         }).onConflictDoNothing({ target: [aiMessages.conversationId, aiMessages.clientRequestId] });
         const [assistantMessage] = await db.insert(aiMessages).values({

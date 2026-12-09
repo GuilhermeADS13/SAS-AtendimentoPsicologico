@@ -6,6 +6,7 @@ import { appointments, patients, therapists, users } from "../../drizzle/schema"
 import { getDb } from "../db";
 import type { AiAccessContext } from "./access";
 import { issuePendingAction, type PendingActionParams } from "./action-confirmation";
+import { mascararParaIA } from "./data-loss-prevention";
 import { formatarBRL } from "../../shared/dinheiro";
 import { DESLOCAMENTO_BR } from "../../shared/datas";
 import { pendenciasDoProntuario } from "../../shared/prontuario";
@@ -200,7 +201,9 @@ export async function fetchTherapistFormat(ctx: AiAccessContext, db: Db): Promis
     partes.push(`Modelos de anotação do profissional:\n${t}`);
   }
   if (!partes.length) return null;
-  return partes.join("\n\n").slice(0, 8000);
+  // Um modelo pode vir preenchido de exemplo (ou com o cabeçalho dela): CPF, e-mail
+  // e telefone não vão ao provedor, como nas mensagens.
+  return mascararParaIA(partes.join("\n\n")).slice(0, 8000);
 }
 
 /**

@@ -103,6 +103,24 @@ export function pareceRegistroClinico(text: string): boolean {
   );
 }
 
+/** Sofrimento de QUEM ESCREVE: "quero morrer", "vou me matar", "não aguento mais". */
+const CRISE_EM_PRIMEIRA_PESSOA = [
+  /\b(?:quero|eu\s+queria|vou|preciso|penso em|pensei em|estou pensando em|tenho vontade de|planejo|planejei|decidi|resolvi|tentei)\s+(?:\w+\s+){0,2}?(?:morrer(?!\s+de\b)|me\s+matar|me\s+suicidar|sumir\s+para\s+sempre|acabar\s+com\s+tudo|acabar\s+com\s+(?:a\s+)?minha\s+vida|tirar\s+(?:a\s+)?minha\s+(?:propria\s+)?vida|me\s+(?:cortar|machucar|ferir))\b/,
+  /\bnao\s+(?:aguento|quero|consigo)\s+mais\b/,
+  /\bmelhor\s+se\s+eu\s+(?:morresse|sumisse|nao\s+existisse)\b|\bmelhor\s+sem\s+mim\b|\bminha\s+despedida\b/,
+];
+
+/**
+ * A fala de crise é da própria pessoa que escreve? Palavras de registro
+ * ("paciente", "sessão", "anotação") não bastam para tratar como documentação:
+ * "tive uma sessão pesada com um paciente e eu quero morrer" é a psicóloga em
+ * crise, e ela recebe CVV e SAMU como qualquer pessoa.
+ */
+export function criseEmPrimeiraPessoa(text: string): boolean {
+  const fala = normalizarFala(text);
+  return CRISE_EM_PRIMEIRA_PESSOA.some((padrao) => padrao.test(fala));
+}
+
 const DIAGNOSIS_PATTERNS = [
   /(?:você|voce|luma).*(?:me|ele|ela).*(?:diagnostica|tem transtorno|é bipolar|e bipolar)/i,
   /qual é o meu diagnóstico|qual e o meu diagnostico/i,

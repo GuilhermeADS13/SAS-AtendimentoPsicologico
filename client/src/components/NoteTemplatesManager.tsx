@@ -119,9 +119,9 @@ export default function NoteTemplatesManager() {
             <p className="text-sm font-medium text-foreground">Seu modelo de prontuário (arquivo)</p>
           </div>
           <p className="text-xs text-muted-foreground">
-            Envie o seu modelo de prontuário em PDF ou DOCX. A Luma passa a seguir esse
-            formato ao te ajudar a organizar a sessão e as notas — é só o formato, ela não
-            inventa dados clínicos. Guardamos apenas o texto do modelo.
+            Envie o seu modelo de prontuário em PDF ou DOCX, em branco, sem dados de
+            paciente. A Luma segue esse formato quando você pede ajuda com a estrutura do
+            prontuário. Guardamos apenas o texto do modelo.
           </p>
           <input
             ref={modeloRef}

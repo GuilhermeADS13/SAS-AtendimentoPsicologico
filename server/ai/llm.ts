@@ -9,7 +9,7 @@ import { relatorioDaPsicologa, relatorioEmTexto } from "../relatorioDeGestao";
 import type { AiAccessContext } from "./access";
 import { buildAgentCacheKey, getCachedAgentResponse, setCachedAgentResponse } from "./response-cache";
 import { recordAgentCacheMiss, recordAgentKillSwitch, recordAgentRequest, recordAgentSafetyIntercept } from "./runtime-metrics";
-import { buildCrisisSafeResponse, buildSafetyRedirect, classifyClinicalSafetyIntent, pareceRegistroClinico } from "./clinical-safety";
+import { buildCrisisSafeResponse, buildSafetyRedirect, classifyClinicalSafetyIntent, criseEmPrimeiraPessoa, pareceRegistroClinico } from "./clinical-safety";
 import { aiMaintenanceMessage, areClinicalToolsEnabled, isAiAgentEnabled, isAiRagEnabled } from "./runtime-config";
 
 /** Ação de escrita proposta pela Luma, aguardando o clique da terapeuta. */
@@ -153,6 +153,25 @@ function contentToText(content: unknown): string {
     .join("");
 }
 
+/**
+ * Anotações de sessão coladas nunca vão para a IA, nem nas perguntas seguintes,
+ * quando o histórico é reenviado (ver trazAnotacoesClinicas). Mandadas em
+ * pedaços, saem a fala que completou o relato e as duas anteriores a ela.
+ */
+function retirarAnotacoes(messages: OpenSourceChatMessage[]): OpenSourceChatMessage[] {
+  const retirar = new Set<number>();
+  const doUsuario = messages.flatMap((m, i) => (m.role === "user" ? [i] : []));
+  doUsuario.forEach((i, k) => {
+    const anteriores = doUsuario.slice(Math.max(0, k - 2), k);
+    if (trazAnotacoesClinicas(messages[i].content)) {
+      retirar.add(i);
+    } else if (anotacoesEmPedacos(messages[i].content, anteriores.map((j) => messages[j].content))) {
+      for (const j of [...anteriores, i]) retirar.add(j);
+    }
+  });
+  return messages.map((m, i) => (retirar.has(i) ? { ...m, content: ANOTACOES_RETIRADAS } : m));
+}
+
 export function prepareMessagesForAgent(
   messages: OpenSourceChatMessage[],
   env: NodeJS.ProcessEnv = process.env,
@@ -168,11 +187,7 @@ export function prepareMessagesForAgent(
   const janelaInteira = Math.max(2, Number(env.AI_AGENT_FULL_RECENT_MESSAGES ?? 4));
   /** Teto das mensagens ANTIGAS. Elas servem de contexto, não de transcrição. */
   const maxAntigasChars = Math.max(80, Number(env.AI_AGENT_OLDER_MESSAGE_CHARS ?? 220));
-  const normalized = messages
-    .filter(message => message.role === "user" || message.role === "assistant")
-    // Anotações de sessão coladas nunca vão para a IA — nem nas perguntas seguintes,
-    // quando o histórico é reenviado (ver trazAnotacoesClinicas).
-    .map(message => (message.role === "user" && trazAnotacoesClinicas(message.content) ? { ...message, content: ANOTACOES_RETIRADAS } : message))
+  const normalized = retirarAnotacoes(messages.filter(message => message.role === "user" || message.role === "assistant"))
     .map(message => ({ ...message, content: message.content.trim().slice(0, maxMessageChars) }))
     .filter(message => message.content.length > 0);
   const firstUser = normalized.find(message => message.role === "user");
@@ -217,6 +232,14 @@ export type FocoDoPrompt = {
   /** Pergunta sobre documento psicologico (declaracao, atestado, laudo...). */
   documentos?: boolean;
 };
+
+/**
+ * O formato de prontuário dela só vai ao provedor quando uma das últimas falas é
+ * sobre prontuário: o modelo pode trazer dados, e nas outras conversas não serve.
+ */
+export function conversaSobreProntuario(mensagens: ReadonlyArray<{ role: string; content: string }>): boolean {
+  return mensagens.slice(-4).some((m) => m.role === "user" && pareceAssuntoDeProntuario(m.content));
+}
 
 /** A mensagem é sobre prontuário, registro ou modelo de anotação? */
 export function pareceAssuntoDeProntuario(mensagem: string): boolean {
@@ -501,7 +524,48 @@ export function pareceRascunhoDeProntuario(mensagem: string): boolean {
 export function trazAnotacoesClinicas(mensagem: string): boolean {
   const m = mensagem.trim();
   if (pareceRascunhoDeProntuario(m) && (/:\s*\S/.test(m) || m.includes("\n") || m.length >= 120)) return true;
+  if (pareceRelatoDeSessao(m)) return true;
   return m.length >= 200 && pareceRegistroClinico(m);
+}
+
+const MARCA_DE_PACIENTE = /\b(?:paciente|pcte|pct|cliente)\b/i;
+const VERBO_DE_RELATO =
+  /\b(?:relat(?:ou|a)|refer(?:iu|e)|verbaliz\w*|queix\w*|chor(?:ou|a)|apresent(?:ou|a)|demonstr(?:ou|a)|neg(?:ou|a)|trouxe|disse que|contou que|falou que)\b/i;
+
+/**
+ * Relato de sessão em poucas palavras ("paciente relatou briga com o marido e
+ * chorou"): paciente + verbo de relato. Pergunta e pedido de modelo passam
+ * ("como registro quando o paciente relata ideação?").
+ */
+function pareceRelatoDeSessao(m: string): boolean {
+  return (
+    m.length >= 40 &&
+    MARCA_DE_PACIENTE.test(m) &&
+    VERBO_DE_RELATO.test(m) &&
+    !/\?\s*$/.test(m) &&
+    !/\b(?:modelos?|template|estrutura|campos?)\b|como\s+(?:registr|escrev|anot)/i.test(m)
+  );
+}
+
+/**
+ * Anotações mandadas em pedaços: cada fala curta passa sozinha, mas a atual
+ * somada às duas anteriores forma um relato. Só conta se a atual também traz
+ * paciente ou verbo de relato ("ok, obrigada" não é pedaço de anotação).
+ */
+export function anotacoesEmPedacos(atual: string, anteriores: readonly string[]): boolean {
+  const pedacos = anteriores.filter((t) => t !== ANOTACOES_RETIRADAS).slice(-2);
+  const m = atual.trim();
+  if (!pedacos.length || /\?\s*$/.test(m)) return false;
+  if (!MARCA_DE_PACIENTE.test(m) && !VERBO_DE_RELATO.test(m)) return false;
+  return trazAnotacoesClinicas([...pedacos, m].join("\n"));
+}
+
+/** A última fala do usuário traz anotações, sozinha ou somada às anteriores? */
+export function ultimaFalaTrazAnotacoes(mensagens: ReadonlyArray<{ role: string; content: string }>): boolean {
+  const doUsuario = mensagens.filter((m) => m.role === "user").map((m) => m.content);
+  const atual = doUsuario.at(-1);
+  if (atual === undefined) return false;
+  return trazAnotacoesClinicas(atual) || anotacoesEmPedacos(atual, doUsuario.slice(0, -1));
 }
 
 /** O que fica no histórico no lugar das anotações: nem na próxima pergunta elas vão. */
@@ -603,8 +667,14 @@ export async function runOpenSourceAgent(
   // bloqueava justamente o registro que mais precisa ser feito. Nesse caso a
   // mensagem segue para o modelo, que tem a regra de segurança no prompt. Se a
   // fala da terapeuta NÃO tem cara de registro (primeira pessoa, sem paciente,
-  // sessão ou anotação), ela recebe a resposta de crise como qualquer pessoa.
-  const psicologaRegistrandoRisco = ctx.role === "therapist" && pareceRegistroClinico(ultimaFala);
+  // sessão ou anotação), ela recebe a resposta de crise como qualquer pessoa. Palavra
+  // de registro com sofrimento em primeira pessoa ("tive uma sessão pesada e eu
+  // quero morrer") também recebe. Anotações coladas seguem para a resposta de só
+  // estrutura abaixo, que já começa pelo CVV quando há sinal de crise.
+  const psicologaColouAnotacoes = ctx.role === "therapist" && ultimaFalaTrazAnotacoes(messages);
+  const psicologaRegistrandoRisco =
+    psicologaColouAnotacoes ||
+    (ctx.role === "therapist" && pareceRegistroClinico(ultimaFala) && !criseEmPrimeiraPessoa(ultimaFala));
   if (safetyIntent === "crisis" && !psicologaRegistrandoRisco) {
     recordAgentSafetyIntercept();
     recordAgentRequest(Date.now() - startedAt, "success");
@@ -630,7 +700,7 @@ export async function runOpenSourceAgent(
   // Anotações de sessão (conteúdo clínico de um paciente) não vão para a IA: a
   // resposta é fixa e oferece ajuda com a ESTRUTURA. Vem depois da crise, que tem
   // prioridade; um texto clínico longo com sinal de crise leva também o CVV.
-  if (ctx.role === "therapist" && trazAnotacoesClinicas(ultimaFala)) {
+  if (psicologaColouAnotacoes) {
     recordAgentRequest(Date.now() - startedAt, "success");
     return { content: buildSoEstruturaResponse(safetyIntent === "crisis", recursos.prontuario), model: "prontuario-so-estrutura", sources: [] };
   }
@@ -693,7 +763,7 @@ export async function runOpenSourceAgent(
   // Formato de prontuário DESTE profissional (modelo que ele enviou + templates):
   // a Luma segue essa estrutura ao montar um modelo em branco. Escopo do
   // profissional; independe de haver paciente selecionado.
-  if (toolsEnabled && recursos.prontuario) {
+  if (toolsEnabled && recursos.prontuario && conversaSobreProntuario(preparedMessages)) {
     const formato = await fetchTherapistFormat(ctx, db);
     if (formato) {
       systemPrompt += `\n\nFORMATO DE PRONTUÁRIO/ANOTAÇÃO DESTE PROFISSIONAL — quando montar um modelo em branco ou sugerir a estrutura de uma nota, SIGA esta estrutura/modelo do profissional, NUNCA o SOAP padrão. É só o FORMATO; NÃO invente dados clínicos a partir dele:\n${formato}`;
