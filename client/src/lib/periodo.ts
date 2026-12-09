@@ -40,3 +40,13 @@ export const dentroDoIntervalo = (quando: string | Date, i: { inicio: Date; fim:
   const d = new Date(quando);
   return d >= i.inicio && d < i.fim;
 };
+
+/**
+ * A seta "próximo" do Financeiro só anda enquanto houver consulta marcada no próximo
+ * período ou depois: além disso eram só zeros (QA de 09/12/2026). Para trás, sempre.
+ */
+export function podeAvancar(periodo: Periodo, deslocamento: number, datasDasConsultas: (string | Date)[]): boolean {
+  if (deslocamento < 0) return true;
+  const proximo = intervalo(periodo, deslocamento + 1);
+  return datasDasConsultas.some((d) => new Date(d) >= proximo.inicio);
+}

@@ -18,7 +18,7 @@ import { pixComValor } from "@shared/pix";
 import { pixPagavel } from "@/lib/demonstracao";
 import { RelatorioDaClinica } from "@/components/RelatorioDaClinica";
 import { RecibosReceitaSaude } from "@/components/RecibosReceitaSaude";
-import { intervalo, type Periodo } from "@/lib/periodo";
+import { intervalo, podeAvancar, type Periodo } from "@/lib/periodo";
 
 const PERIODOS: { valor: Periodo; rotulo: string }[] = [
   { valor: "semana", rotulo: "Semana" },
@@ -58,6 +58,14 @@ export default function Financeiro() {
     a.status !== "cancelled" && a.status !== "no_show";
 
   const { inicio, fim, label } = intervalo(periodo, deslocamento);
+  // Período que ainda não começou: só previsão. A seta para a frente para depois da
+  // última consulta marcada (QA de 09/12/2026: andava sem fim mostrando zeros).
+  const ehPrevisao = deslocamento > 0;
+  const avancar = podeAvancar(
+    periodo,
+    deslocamento,
+    appointments.filter((a) => a.status !== "cancelled").map((a) => a.scheduledAt),
+  );
   const noPeriodo = appointments.filter((a) => {
     const d = new Date(a.scheduledAt);
     return d >= inicio && d < fim;
@@ -212,14 +220,16 @@ export default function Financeiro() {
           </Button>
           <p className="min-w-40 text-center text-base font-semibold text-foreground first-letter:uppercase" aria-live="polite">
             {label}
+            {ehPrevisao && <span className="sr-only"> (previsão)</span>}
           </p>
           <Button
             variant="outline"
             size="icon"
             className="size-9"
             onClick={() => setDeslocamento((d) => d + 1)}
+            disabled={!avancar}
             aria-label={periodo === "semana" ? "Próxima semana" : periodo === "mes" ? "Próximo mês" : "Próximo ano"}
-            title="Próximo"
+            title={avancar ? "Próximo" : "Não há consultas marcadas depois deste período"}
           >
             <ChevronRight className="size-4" />
           </Button>
@@ -228,7 +238,17 @@ export default function Financeiro() {
               Hoje
             </Button>
           )}
+          {ehPrevisao && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+              Previsão
+            </span>
+          )}
         </div>
+        {ehPrevisao && (
+          <p className="-mt-3 text-sm text-muted-foreground">
+            Este período ainda não começou: os valores são só das consultas já marcadas.
+          </p>
+        )}
 
         {/* Cartões do período */}
         <div className="grid gap-4 sm:grid-cols-3" data-tour="financeiro">
