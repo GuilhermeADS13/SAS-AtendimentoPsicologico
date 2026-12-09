@@ -5,7 +5,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { respostaDaDemonstracao } from "../client/src/lib/dadosDaDemonstracao";
-import { AVISO_DA_DEMONSTRACAO, entrarNaDemonstracao } from "../client/src/lib/demonstracao";
+import { AVISO_DA_DEMONSTRACAO, entrarNaDemonstracao, linkDaDemonstracao, pixPagavel } from "../client/src/lib/demonstracao";
+import { PIX_COPIA_E_COLA } from "../client/src/lib/suporte";
+import { pixComValor } from "../shared/pix";
 import { removeAvatarFile, uploadAvatarFile, uploadChatFile, uploadDocumentFile, uploadModelFile } from "../client/src/lib/supabase";
 
 /** sessionStorage de mentira; `bloqueado` imita a aba privada que recusa gravar. */
@@ -132,5 +134,48 @@ describe("telas da demonstração que quebravam ou ficavam vazias (auditoria de 
     expect(link).toMatch(/ABREM_ARQUIVO = new Set\(\["documents\.urlDoArquivo", "documents\.textoDoArquivo", "chat\.attachmentUrl", "me\.urlDoDocumento"\]\)/);
     const video = readFileSync(new URL("../client/src/pages/VideoCallDynamic.tsx", import.meta.url), "utf8");
     expect(video).toMatch(/if \(emDemonstracao\(\)\) \{[\s\S]{0,400}Na demonstração a videochamada não abre/);
+  });
+
+  /**
+   * QA de 09/12/2026: a aba Assinatura da demonstração mostrava o Pix DE VERDADE do
+   * VozInterior com o valor (QR e "Copiar"), e o perfil fictício montava Pix com uma
+   * chave de e-mail que pode existir. Nenhum código Pix sai da tela no demo.
+   */
+  it("nenhum código Pix pagável sai da tela na demonstração", () => {
+    abaCom({});
+    expect(pixPagavel(PIX_COPIA_E_COLA)).toBe(PIX_COPIA_E_COLA);
+    abaCom({ "vozinterior-demonstracao": "1" });
+    expect(pixPagavel(PIX_COPIA_E_COLA)).toBeNull();
+    expect(pixPagavel(pixComValor(PIX_COPIA_E_COLA, 8100))).toBeNull();
+    // Todo QR e todo "Copiar Pix" passam pelos dois componentes, que usam a trava;
+    // o texto de cobrança do WhatsApp também.
+    const qr = readFileSync(new URL("../client/src/components/QrDoPix.tsx", import.meta.url), "utf8");
+    expect(qr).toMatch(/const pagavel = pixPagavel\(codigo\)/);
+    expect(qr).toMatch(/q\.addData\(pagavel/);
+    const copiar = readFileSync(new URL("../client/src/components/CopiarPix.tsx", import.meta.url), "utf8");
+    expect(copiar).toMatch(/const pagavel = pixPagavel\(codigo\);\s+if \(!pagavel\) return;/);
+    expect(copiar).toMatch(/disabled=\{!pixPagavel\(codigo\)\}/);
+    const financeiro = readFileSync(new URL("../client/src/pages/Financeiro.tsx", import.meta.url), "utf8");
+    expect(financeiro).toMatch(/const pixDoTexto = pixPagavel\(meuPix\)/);
+    expect(financeiro).not.toMatch(/pixComValor\(meuPix/);
+  });
+
+  it("trocar de plano ou o vencimento na demonstração não chega ao servidor", async () => {
+    abaCom({ "vozinterior-demonstracao": "1" });
+    for (const path of ["assinatura.mudarPlano", "assinatura.definirVencimento"]) {
+      const resultado = await new Promise<{ erro?: string }>((resolve) => {
+        const observavel = (linkDaDemonstracao as unknown as (r: unknown) => (o: unknown) => { subscribe: (s: unknown) => unknown })({})({
+          op: { path, type: "mutation", input: { plano: "sussurro" }, id: 1, context: {}, signal: null },
+          next: () => {
+            throw new Error("chegou ao servidor");
+          },
+        });
+        observavel.subscribe({
+          next: () => resolve({}),
+          error: (e: Error) => resolve({ erro: e.message }),
+        });
+      });
+      expect(resultado.erro, path).toBe(AVISO_DA_DEMONSTRACAO);
+    }
   });
 });

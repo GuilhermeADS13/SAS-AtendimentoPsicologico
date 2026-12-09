@@ -20,6 +20,7 @@ import {
 } from "@shared/precos";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { PIX_COPIA_E_COLA, linkWhatsAppDoSuporte } from "@/lib/suporte";
+import { emDemonstracao } from "@/lib/demonstracao";
 import { Button } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { CopiarPix } from "@/components/CopiarPix";
@@ -297,6 +298,12 @@ function EscolherPlano({ data }: { data: Resumo }) {
                 <Button variant="outline" disabled className="w-full whitespace-normal">
                   Seus {n} pacientes passam do limite
                 </Button>
+              ) : emDemonstracao() ? (
+                // A troca já não chega ao servidor na demonstração; o botão desligado
+                // deixa isso claro antes do clique (QA de 09/12/2026).
+                <Button className="w-full whitespace-normal" disabled title="Na demonstração não dá para trocar de plano">
+                  Mudar para {p.nome} (desligado na demonstração)
+                </Button>
               ) : (
                 <Button className="w-full" onClick={() => setConfirmar(p)}>
                   Mudar para {p.nome}
@@ -428,7 +435,8 @@ function PagarAssinatura({ data }: { data: Resumo }) {
   const valor = valorDoPlano(data.pacientes, data.planoEscolhido, { fundador: data.fundador, combinado: data.valorCombinado, ciclo }) ?? 0;
   const mensal = valorDoPlano(data.pacientes, data.planoEscolhido, { fundador: data.fundador, combinado: data.valorCombinado }) ?? 0;
   const economia = mensal * 12 - mensal * MESES_PAGOS_NO_ANUAL;
-  const comprovante = linkWhatsAppDoSuporte(
+  // Na demonstração não há Pix nem comprovante (o QR e o "Copiar" também se desligam).
+  const comprovante = emDemonstracao() ? null : linkWhatsAppDoSuporte(
     `Olá! Paguei o Pix do VozInterior: ${plural(data.pacientes, "paciente", "pacientes")}, plano ${data.plano.nome}, ${ciclo} — ${formatarReais(valor)}. Segue o comprovante.`,
   );
 
@@ -498,6 +506,9 @@ function PagarAssinatura({ data }: { data: Resumo }) {
             </p>
           </Passo>
           <Passo n={3} titulo="Envie o comprovante">
+            {!comprovante && emDemonstracao() && (
+              <p className="text-sm text-muted-foreground">Na sua conta, aqui aparece o botão para mandar o comprovante.</p>
+            )}
             {comprovante && (
               <Button asChild size="sm" variant="outline" className="gap-2">
                 <a href={comprovante} target="_blank" rel="noopener noreferrer">
@@ -516,7 +527,9 @@ function PagarAssinatura({ data }: { data: Resumo }) {
             className="mx-auto size-44 rounded-xl border"
           />
           <figcaption className="max-w-[11rem] text-xs text-muted-foreground">
-            No computador? Escaneie com o celular: o valor de {formatarReais(valor)} já vem preenchido.
+            {emDemonstracao()
+              ? "Na sua conta, aqui fica o QR com o valor certo."
+              : `No computador? Escaneie com o celular: o valor de ${formatarReais(valor)} já vem preenchido.`}
           </figcaption>
         </figure>
       </div>

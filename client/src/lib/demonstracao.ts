@@ -66,6 +66,19 @@ function lerTourVisto(): boolean {
 export const AVISO_DA_DEMONSTRACAO = "Isto é uma demonstração: nada é salvo. Crie sua conta grátis para usar de verdade.";
 
 /**
+ * Na demonstração nenhum código Pix sai da tela (QR, "Copiar Pix", texto do
+ * WhatsApp). O da aba Assinatura é o Pix DE VERDADE do VozInterior, e o da
+ * psicóloga fictícia usa uma chave de e-mail que pode existir: qualquer um dos
+ * dois seria pagável por um visitante (QA de 09/12/2026). Todos os pontos que
+ * mostram Pix passam por aqui.
+ */
+export const AVISO_DE_PIX_NA_DEMONSTRACAO = "Na demonstração não há Pix de verdade: nada pode ser pago aqui.";
+export function pixPagavel(codigo: string | null | undefined): string | null {
+  if (!codigo || emDemonstracao()) return null;
+  return codigo;
+}
+
+/**
  * Gravações que acontecem sozinhas na tela (marcar como lida, "digitando", fim do
  * tour): respondem "ok" em silêncio, para não pipocar aviso sem a pessoa ter feito nada.
  */

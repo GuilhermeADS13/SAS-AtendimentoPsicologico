@@ -15,6 +15,7 @@ import { AvatarDaPessoa } from "@/components/AvatarDaPessoa";
 import { CobrarPorPix } from "@/components/CobrarPorPix";
 import { useMeuPix } from "@/hooks/useMeuPix";
 import { pixComValor } from "@shared/pix";
+import { pixPagavel } from "@/lib/demonstracao";
 import { RelatorioDaClinica } from "@/components/RelatorioDaClinica";
 import { RecibosReceitaSaude } from "@/components/RecibosReceitaSaude";
 import { intervalo, type Periodo } from "@/lib/periodo";
@@ -132,8 +133,10 @@ export default function Financeiro() {
             g.consultas[0].scheduledAt,
           )} (${formatarBRL(g.total)})`
         : `do pagamento de ${g.consultas.length} consultas (total ${formatarBRL(g.total)})`;
-    const pix = meuPix
-      ? `\n\nPara pagar, copie o código abaixo e cole no app do seu banco, em Pix → Copia e Cola (o valor já vem preenchido):\n\n${pixComValor(meuPix, g.total)}\n\nDepois de pagar, toque em “Já paguei” em Minhas Consultas.`
+    // Na demonstração o código Pix não vai no texto (ver pixPagavel).
+    const pixDoTexto = pixPagavel(meuPix);
+    const pix = pixDoTexto
+      ? `\n\nPara pagar, copie o código abaixo e cole no app do seu banco, em Pix → Copia e Cola (o valor já vem preenchido):\n\n${pixComValor(pixDoTexto, g.total)}\n\nDepois de pagar, toque em “Já paguei” em Minhas Consultas.`
       : "";
     const msg = `Olá, ${nome}! 😊\n\nPassando para lembrar ${corpo}.${pix}\n\nQualquer dúvida, estou à disposição!`;
     return `https://wa.me/${numero}?text=${encodeURIComponent(msg)}`;
