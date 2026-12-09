@@ -3,6 +3,7 @@ import {
   aguardandoDesfecho,
   avisaCancelamento,
   contaComoAReceber,
+  contagemDeConsultas,
   horarioJaPassou,
   jaComecou,
   MENSAGEM_PAGA_CANCELADA,
@@ -174,5 +175,19 @@ describe("consulta nova com horário que já passou (item 18)", () => {
     expect(horarioJaPassou(em(HORA), agora)).toBe(false);
     expect(horarioJaPassou(em(-10 * 60_000), agora)).toBe(false);
     expect(horarioJaPassou(em(-20 * 60_000), agora)).toBe(true);
+  });
+});
+
+// QA de 09/12/2026: "11 de 11 consulta(s)".
+describe("contagem de consultas na Agenda", () => {
+  it("sem filtro, só o total, no singular ou no plural", () => {
+    expect(contagemDeConsultas(11, 11)).toBe("11 consultas");
+    expect(contagemDeConsultas(1, 1)).toBe("1 consulta");
+    expect(contagemDeConsultas(0, 0)).toBe("0 consultas");
+  });
+
+  it("filtrado, mostra quantas de quantas", () => {
+    expect(contagemDeConsultas(3, 11)).toBe("3 de 11 consultas");
+    expect(contagemDeConsultas(0, 1)).toBe("0 de 1 consulta");
   });
 });

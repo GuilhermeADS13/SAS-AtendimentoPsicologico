@@ -121,3 +121,9 @@ export function motivoParaNaoMarcarPaga(c: { status: string; price: number | nul
   if (!podeMarcarComoPaga(c.price)) return MENSAGEM_PAGA_SEM_VALOR;
   return null;
 }
+
+/** "3 de 11 consultas", ou "11 consultas" / "1 consulta" quando nada está filtrado. */
+export function contagemDeConsultas(mostradas: number, total: number): string {
+  const palavra = (n: number) => (n === 1 ? "consulta" : "consultas");
+  return mostradas === total ? `${total} ${palavra(total)}` : `${mostradas} de ${total} ${palavra(total)}`;
+}

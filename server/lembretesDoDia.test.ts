@@ -3,7 +3,7 @@
  * na lista de um dia, no calendário de Brasília.
  */
 import { describe, expect, it } from "vitest";
-import { consultasDoDia, hojeEmBrasilia, somarDias } from "../shared/lembretesDoDia";
+import { consultasDoDia, diaDosLembretes, hojeEmBrasilia, somarDias } from "../shared/lembretesDoDia";
 
 describe("dias no calendário de Brasília", () => {
   it("hoje é o de Brasília, não o do servidor", () => {
@@ -34,5 +34,24 @@ describe("consultas do dia", () => {
       consulta(7, "2026-11-21T01:30:00Z"),
     ];
     expect(consultasDoDia(lista, "2026-11-20").map((c) => c.id)).toEqual([2, 1, 7]);
+  });
+});
+
+// QA de 09/12/2026: o botão abria só para dizer "Nenhuma consulta amanhã".
+describe("dia em que os lembretes abrem", () => {
+  const hoje = "2026-12-09";
+  const marcada = (quando: string, status = "scheduled") => ({ scheduledAt: quando, status });
+
+  it("amanhã quando há consulta amanhã", () => {
+    expect(diaDosLembretes([marcada("2026-12-10T14:00:00-03:00")], hoje)).toBe("amanha");
+  });
+
+  it("hoje quando só há consulta hoje", () => {
+    expect(diaDosLembretes([marcada("2026-12-09T18:00:00-03:00")], hoje)).toBe("hoje");
+  });
+
+  it("nenhuma hoje nem amanhã (ou só cancelada): desligado", () => {
+    expect(diaDosLembretes([], hoje)).toBeNull();
+    expect(diaDosLembretes([marcada("2026-12-10T14:00:00-03:00", "cancelled"), marcada("2026-12-15T14:00:00-03:00")], hoje)).toBeNull();
   });
 });

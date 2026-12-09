@@ -54,7 +54,7 @@ import { CalendarioAgenda } from "@/components/CalendarioAgenda";
 import AddToCalendar from "@/components/AddToCalendar";
 import { AvatarDaPessoa } from "@/components/AvatarDaPessoa";
 import { MAX_PARTICIPANTES_EXTRAS } from "@shared/chamadaEmGrupo";
-import { aguardandoDesfecho, horarioJaPassou, jaComecou, pagamentoNaAgenda, type PagamentoNaAgenda } from "@shared/situacaoDaConsulta";
+import { aguardandoDesfecho, contagemDeConsultas, horarioJaPassou, jaComecou, pagamentoNaAgenda, type PagamentoNaAgenda } from "@shared/situacaoDaConsulta";
 import { reaisParaCentavos, centavosParaInput, formatarBRL } from "@shared/dinheiro";
 import { ajudaDoValorDaConsulta, valorInicialDaConsulta } from "@shared/valorDaConsulta";
 import { errosDaNovaConsulta, temErro } from "@shared/validacaoDosFormularios";
@@ -513,14 +513,15 @@ export default function Appointments() {
 
   const getStatusLabel = (status: Status) => {
     switch (status) {
+      // No feminino, como "consulta" (QA de 09/12/2026: "Realizado" ao lado de "Realizada").
       case "scheduled":
-        return "Agendado";
+        return "Agendada";
       case "completed":
-        return "Realizado";
+        return "Realizada";
       case "cancelled":
-        return "Cancelado";
+        return "Cancelada";
       case "no_show":
-        return "Não Compareceu";
+        return "Não compareceu";
       default:
         return status;
     }
@@ -968,7 +969,7 @@ export default function Appointments() {
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                  {filteredAppointments.length} de {appointments.length} consulta(s)
+                  {contagemDeConsultas(filteredAppointments.length, appointments.length)}
                 </p>
               </div>
             )}
@@ -1083,7 +1084,7 @@ export default function Appointments() {
                           <>
                             <p className="text-xs text-muted-foreground sm:col-span-2">O horário já passou. Registre o que aconteceu:</p>
                             <Button variant="outline" size="sm" onClick={() => setConfirmarRealizada(appointment)} className="h-10 justify-center gap-1.5 border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-400" title="Marcar consulta como realizada">
-                              <CheckCircle className="h-4 w-4" /> Realizada
+                              <CheckCircle className="h-4 w-4" /> Marcar realizada
                             </Button>
                             <Button variant="outline" size="sm" onClick={() => updateStatus.mutate({ id: appointment.id, status: "no_show" })} className="h-10 justify-center gap-1.5" title="O paciente não compareceu">
                               <UserX className="h-4 w-4" /> Não compareceu
@@ -1092,7 +1093,7 @@ export default function Appointments() {
                               <Pencil className="h-4 w-4" /> Remarcar ou corrigir
                             </Button>
                             <Button variant="outline" size="sm" onClick={() => updateStatus.mutate({ id: appointment.id, status: "cancelled" })} className="h-10 justify-center gap-1.5 border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400" title="Marcar como cancelada">
-                              <XCircle className="h-4 w-4" /> Cancelada
+                              <XCircle className="h-4 w-4" /> Marcar cancelada
                             </Button>
                           </>
                         ) : status === "scheduled" ? (
@@ -1121,7 +1122,7 @@ export default function Appointments() {
                               }}
                             />
                             <Button variant="outline" size="sm" onClick={() => setConfirmarRealizada(appointment)} className="h-10 justify-center gap-1.5 border-green-200 bg-green-50 text-green-700 hover:bg-green-100 hover:text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-400" title="Marcar consulta como realizada">
-                              <CheckCircle className="h-4 w-4" /> Realizada
+                              <CheckCircle className="h-4 w-4" /> Marcar realizada
                             </Button>
                             <Button variant="outline" size="sm" onClick={() => updateStatus.mutate({ id: appointment.id, status: "cancelled" })} className="h-10 justify-center gap-1.5 border-red-200 bg-red-50 text-red-700 hover:bg-red-100 hover:text-red-800 sm:col-span-2 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400" title="Cancelar consulta">
                               <XCircle className="h-4 w-4" /> Cancelar
@@ -1334,7 +1335,7 @@ export default function Appointments() {
                                     title="Marcar consulta como realizada"
                                   >
                                     <CheckCircle className="h-4 w-4" />
-                                    <span>Realizada</span>
+                                    <span>Marcar realizada</span>
                                   </Button>
                                   <Button
                                     variant="outline"
@@ -1364,7 +1365,7 @@ export default function Appointments() {
                                     title="Marcar como cancelada"
                                   >
                                     <XCircle className="h-4 w-4" />
-                                    <span>Cancelada</span>
+                                    <span>Marcar cancelada</span>
                                   </Button>
                                 </>
                               ) : status === "scheduled" ? (
@@ -1400,7 +1401,7 @@ export default function Appointments() {
                                     aria-label="Marcar consulta como realizada"
                                   >
                                     <CheckCircle className="h-4 w-4" />
-                                    <span>Realizada</span>
+                                    <span>Marcar realizada</span>
                                   </Button>
                                   <Button
                                     variant="outline"

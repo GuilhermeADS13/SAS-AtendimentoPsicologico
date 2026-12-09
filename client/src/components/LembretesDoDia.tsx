@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { lembretesEnviados, marcarLembreteEnviado } from "@/lib/lembretesEnviados";
 import { formatarHora } from "@shared/datas";
-import { consultasDoDia, hojeEmBrasilia, somarDias } from "@shared/lembretesDoDia";
+import { consultasDoDia, diaDosLembretes, hojeEmBrasilia, somarDias } from "@shared/lembretesDoDia";
 
 type Consulta = { id: number; patientId: number; scheduledAt: Date | string; status: string; confirmedAt: Date | string | null };
 
@@ -31,6 +31,7 @@ export function LembretesDoDia<T extends Consulta>({
   const doDia = consultasDoDia(consultas, quando === "hoje" ? hoje : somarDias(hoje, 1));
   // Só conta quem dá para avisar: paciente sem telefone não tem botão de enviar.
   const faltamAmanha = consultasDoDia(consultas, somarDias(hoje, 1)).filter((c) => !enviados.has(c.id) && linkDoLembrete(c)).length;
+  const diaInicial = diaDosLembretes(consultas, hoje);
 
   const enviar = (c: T, href: string) => {
     window.open(href, "_blank", "noopener");
@@ -42,8 +43,12 @@ export function LembretesDoDia<T extends Consulta>({
     <>
       <Button
         variant="outline"
+        disabled={!diaInicial}
+        title={diaInicial ? undefined : "Nenhuma consulta marcada para hoje nem para amanhã"}
         onClick={() => {
+          if (!diaInicial) return;
           setEnviados(lembretesEnviados());
+          setQuando(diaInicial);
           setAberto(true);
         }}
         className="border-green-300 text-green-700 hover:bg-green-50 hover:text-green-800 dark:border-green-800 dark:text-green-400"
