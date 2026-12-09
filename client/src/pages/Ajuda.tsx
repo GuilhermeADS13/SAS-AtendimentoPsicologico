@@ -9,6 +9,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import DashboardLayout from "@/components/DashboardLayout";
 import { LogoLockup, LumaOwlIcon } from "@/components/Logo";
 import { OPEN_ONBOARDING_EVENT } from "@/components/LumaOnboarding";
@@ -16,8 +17,9 @@ import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { useRole } from "@/hooks/useRole";
 import { RedesSociais } from "@/components/RedesSociais";
 import { linkWhatsAppDoSuporte } from "@/lib/suporte";
+import { filtrarDuvidas } from "@/lib/buscaNaAjuda";
 import { DIAS_DE_TESTE_GRATIS, DIAS_PARA_O_PRIMEIRO_PACIENTE } from "@shared/precos";
-import { ArrowLeft, CircleHelp, Mail } from "lucide-react";
+import { ArrowLeft, CircleHelp, Mail, Search, X } from "lucide-react";
 
 const MENSAGEM_PRONTA = "Olá! Preciso de ajuda com o VozInterior.";
 
@@ -975,19 +977,47 @@ export default function Ajuda() {
   // aba do paciente, que é a maioria. Depois do primeiro clique, manda a escolha.
   const [abaEscolhida, setAbaEscolhida] = useState<string | null>(null);
   const aba = abaEscolhida ?? (isTherapist ? "psicologa" : "paciente");
+  // Busca nas perguntas e respostas das duas abas (QA de 09/12/2026).
+  const [busca, setBusca] = useState("");
+  const achadas = {
+    paciente: filtrarDuvidas(DUVIDAS_PACIENTE, busca),
+    psicologa: filtrarDuvidas(DUVIDAS_PSICOLOGA, busca),
+  };
+  const ROTULO_DA_ABA = { paciente: "Sou paciente", psicologa: "Sou psicóloga" } as const;
 
-  const listaDeDuvidas = (duvidas: Duvida[], prefixo: string) => (
-    <Accordion type="single" collapsible className="w-full">
-      {duvidas.map((d, i) => (
-        <AccordionItem key={d.pergunta} value={`${prefixo}-${i}`}>
-          <AccordionTrigger className="text-left">{d.pergunta}</AccordionTrigger>
-          <AccordionContent className="text-muted-foreground text-sm leading-relaxed">
-            {d.resposta}
-          </AccordionContent>
-        </AccordionItem>
-      ))}
-    </Accordion>
-  );
+  const listaDeDuvidas = (qual: "paciente" | "psicologa", prefixo: string) => {
+    const duvidas = achadas[qual];
+    const outra = qual === "paciente" ? "psicologa" : "paciente";
+    if (busca.trim() && duvidas.length === 0) {
+      return (
+        <div className="space-y-3 rounded-lg border p-4 text-sm">
+          <p className="text-muted-foreground">Nenhuma pergunta sobre “{busca.trim()}” em “{ROTULO_DA_ABA[qual]}”.</p>
+          <div className="flex flex-wrap gap-2">
+            {achadas[outra].length > 0 && (
+              <Button size="sm" onClick={() => setAbaEscolhida(outra)}>
+                Ver {achadas[outra].length} em “{ROTULO_DA_ABA[outra]}”
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => setBusca("")}>
+              Limpar busca
+            </Button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <Accordion type="single" collapsible className="w-full">
+        {duvidas.map((d, i) => (
+          <AccordionItem key={d.pergunta} value={`${prefixo}-${i}`}>
+            <AccordionTrigger className="text-left">{d.pergunta}</AccordionTrigger>
+            <AccordionContent className="text-muted-foreground text-sm leading-relaxed">
+              {d.resposta}
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
+    );
+  };
 
   const conteudo = (
     <div className="max-w-2xl mx-auto space-y-10">
@@ -1012,16 +1042,42 @@ export default function Ajuda() {
         </div>
 
         <Tabs value={aba} onValueChange={setAbaEscolhida} className="w-full space-y-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              placeholder="Buscar na ajuda (ex.: recibo, senha, Pix)"
+              aria-label="Buscar na ajuda"
+              className="bg-card pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+            {busca && (
+              <button
+                type="button"
+                onClick={() => setBusca("")}
+                aria-label="Limpar busca"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="paciente">Sou paciente</TabsTrigger>
-            <TabsTrigger value="psicologa">Sou psicóloga</TabsTrigger>
+            <TabsTrigger value="paciente">
+              {ROTULO_DA_ABA.paciente}
+              {busca.trim() ? ` (${achadas.paciente.length})` : ""}
+            </TabsTrigger>
+            <TabsTrigger value="psicologa">
+              {ROTULO_DA_ABA.psicologa}
+              {busca.trim() ? ` (${achadas.psicologa.length})` : ""}
+            </TabsTrigger>
           </TabsList>
-          <TabsContent value="paciente">
-            {listaDeDuvidas(DUVIDAS_PACIENTE, "pac")}
-          </TabsContent>
-          <TabsContent value="psicologa">
-            {listaDeDuvidas(DUVIDAS_PSICOLOGA, "psi")}
-          </TabsContent>
+          <p className="sr-only" aria-live="polite">
+            {busca.trim() ? `${achadas[aba as "paciente" | "psicologa"].length} perguntas encontradas` : ""}
+          </p>
+          <TabsContent value="paciente">{listaDeDuvidas("paciente", "pac")}</TabsContent>
+          <TabsContent value="psicologa">{listaDeDuvidas("psicologa", "psi")}</TabsContent>
         </Tabs>
 
         {/* Um cartão por canal, cada um com o seu botão. Antes era um cartão só,
