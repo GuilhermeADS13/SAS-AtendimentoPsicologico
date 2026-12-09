@@ -51,6 +51,7 @@ describe.runIf(RUN)("assinatura com o banco (Postgres real)", () => {
     const ids = ts.map((t) => t.id as number);
     if (ids.length) {
       await sql`delete from "appointmentParticipants" where "patientId" in (select id from patients where "therapistId" in ${sql(ids)})`;
+      await sql`delete from sessions where "therapistId" in ${sql(ids)}`;
       await sql`delete from appointments where "therapistId" in ${sql(ids)}`;
       await sql`delete from patients where "therapistId" in ${sql(ids)}`;
       await sql`delete from assinaturas where "therapistId" in ${sql(ids)}`;
@@ -174,5 +175,13 @@ describe.runIf(RUN)("assinatura com o banco (Postgres real)", () => {
                                  values (${therapistId}, ${titular.id}, now(), 50) returning id`;
     await sql`insert into "appointmentParticipants" ("appointmentId", "patientId") values (${consulta.id}, ${conjuge.id})`;
     expect(await contarPacientesCobrados(db, therapistId)).toBe(1);
+
+    // Com prontuário ou chat próprio deixa de ser acompanhante e conta (item 15).
+    await sql`insert into "chatMessages" ("therapistId", "patientId", "senderUserId", "senderRole", content)
+              values (${therapistId}, ${conjuge.id}, 1, 'therapist', 'oi')`;
+    expect(await contarPacientesCobrados(db, therapistId)).toBe(2);
+    await sql`delete from "chatMessages" where "patientId" = ${conjuge.id}`;
+    await sql`insert into sessions ("appointmentId", "patientId", "therapistId", "startedAt") values (${consulta.id}, ${conjuge.id}, ${therapistId}, now())`;
+    expect(await contarPacientesCobrados(db, therapistId)).toBe(2);
   });
 });

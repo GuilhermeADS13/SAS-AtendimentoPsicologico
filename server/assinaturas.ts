@@ -6,7 +6,11 @@ import {
   appointmentParticipants,
   appointments,
   assinaturas,
+  chatMessages,
+  documents,
   patients,
+  sessionNotes,
+  sessions,
   therapists,
   users,
 } from "../drizzle/schema";
@@ -27,6 +31,11 @@ type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
  * Pacientes que entram na conta (decisão de 2026-10-26): os cadastrados, menos
  * os inativos/arquivados e menos quem SÓ participa de chamada em grupo (o cônjuge,
  * o outro responsável) — está em appointmentParticipants e não tem consulta própria.
+ *
+ * A exceção é só para acompanhante (auditoria de 07/12/2026, item 15): se a
+ * psicóloga usa com a pessoa algo individual (sessão, anotação, documento ou
+ * chat), ela conta. Sem isso, dava para cadastrar pacientes como "participantes"
+ * e ficar num plano menor.
  */
 export async function contarPacientesCobrados(db: Db, therapistId: number): Promise<number> {
   const [linha] = await db
@@ -39,6 +48,10 @@ export async function contarPacientesCobrados(db: Db, therapistId: number): Prom
         sql`NOT (
           EXISTS (SELECT 1 FROM ${appointmentParticipants} WHERE ${appointmentParticipants.patientId} = ${patients.id})
           AND NOT EXISTS (SELECT 1 FROM ${appointments} WHERE ${appointments.patientId} = ${patients.id})
+          AND NOT EXISTS (SELECT 1 FROM ${sessions} WHERE ${sessions.patientId} = ${patients.id})
+          AND NOT EXISTS (SELECT 1 FROM ${sessionNotes} WHERE ${sessionNotes.patientId} = ${patients.id})
+          AND NOT EXISTS (SELECT 1 FROM ${documents} WHERE ${documents.patientId} = ${patients.id})
+          AND NOT EXISTS (SELECT 1 FROM ${chatMessages} WHERE ${chatMessages.patientId} = ${patients.id})
         )`,
       ),
     );

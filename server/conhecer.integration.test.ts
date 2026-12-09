@@ -117,6 +117,10 @@ describe.runIf(RUN)("encontrar uma psicóloga (Postgres real)", () => {
     expect(ids).not.toContain(idDaB);
     const item = r.itens.find((i) => i.id === idDaA)!;
     expect(item.horariosLivres).toBe(2);
+    // O resumo feito no banco (item 14) aponta o mesmo próximo horário do perfil.
+    const primeiro = (await visitante.conhecer.perfil({ id: idDaA }))!.horarios[0].inicio;
+    expect(item.proximoHorario).toBeInstanceOf(Date);
+    expect(item.proximoHorario!.getTime()).toBe(primeiro.getTime());
     const texto = JSON.stringify(r);
     expect(texto).not.toContain("15000");
     expect(texto).not.toContain("@teste.local");

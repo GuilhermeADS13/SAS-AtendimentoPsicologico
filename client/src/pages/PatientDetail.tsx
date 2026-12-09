@@ -49,6 +49,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, FileText, Calendar, MessageSquare, Pencil, Plus, Upload, Trash2, FileDown, Loader2, Wallet, CheckCircle2, ClipboardList, FileSignature, Save } from "lucide-react";
 import { formatarBRL } from "@shared/dinheiro";
+import { resumoAReceber } from "@shared/situacaoDaConsulta";
 import { SugestaoDeEmail } from "@/components/SugestaoDeEmail";
 import { GerarRecibo } from "@/components/GerarRecibo";
 import { emDemonstracao } from "@/lib/demonstracao";
@@ -389,17 +390,16 @@ export default function PatientDetail() {
   });
 
   // Pagamentos DESTE paciente. appointments.list traz todas as consultas da
-  // psicóloga; filtramos por este paciente. "Falta pagar" = pendentes que não
-  // foram canceladas/faltadas; cobrar por consulta que não houve não faz sentido.
+  // psicóloga; filtramos por este paciente. "Falta pagar" usa a mesma regra do
+  // Financeiro e do Início: consulta futura ainda não é dívida (auditoria de
+  // 07/12/2026, item 6), e cancelada/falta não se cobra.
   const { data: todasConsultas = [] } = trpc.appointments.list.useQuery();
   const consultasDoPaciente = dadosExemplo
     ? (dadosExemplo.consultas as unknown as typeof todasConsultas)
     : todasConsultas.filter((a) => a.patientId === patientId);
   const ativa = (a: (typeof todasConsultas)[number]) =>
     a.status !== "cancelled" && a.status !== "no_show";
-  const faltaPagar = consultasDoPaciente
-    .filter((a) => !a.paid && ativa(a))
-    .reduce((soma, a) => soma + (a.price ?? 0), 0);
+  const faltaPagar = resumoAReceber(consultasDoPaciente).totalCentavos;
   const jaPago = consultasDoPaciente
     .filter((a) => a.paid)
     .reduce((soma, a) => soma + (a.price ?? 0), 0);

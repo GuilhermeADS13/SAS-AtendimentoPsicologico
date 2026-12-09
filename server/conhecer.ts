@@ -229,7 +229,6 @@ async function psicologasVisiveis(db: Db, ids?: number[]) {
  */
 async function horariosLivres(db: Db, therapistIds: number[], agora: Date) {
   if (!therapistIds.length) return [];
-  const limite = new Date(agora.getTime() + ANTECEDENCIA_MINIMA_MIN * MINUTO);
   return db
     .select({
       id: horariosParaConhecer.id,
@@ -238,38 +237,60 @@ async function horariosLivres(db: Db, therapistIds: number[], agora: Date) {
       duracao: horariosParaConhecer.duracao,
     })
     .from(horariosParaConhecer)
-    .where(
-      and(
-        inArray(horariosParaConhecer.therapistId, therapistIds),
-        gt(horariosParaConhecer.inicio, limite),
-        // Convite pendente para quem já ganhou psicóloga por outro caminho não segura mais
-        // o horário (encerrarConvitesSemDestino o fecha de vez quando alguém pede ou ela
-        // convida): assim a busca, que é pública, só lê e não grava a cada visita.
-        sql`NOT EXISTS (
-          SELECT 1 FROM ${pedidosParaConhecer}
-          WHERE ${pedidosParaConhecer.horarioId} = ${horariosParaConhecer.id}
-            AND ${pedidosParaConhecer.status} IN ('pendente', 'aceito')
-            AND NOT (
-              ${pedidosParaConhecer.origem} = 'psicologa' AND ${pedidosParaConhecer.status} = 'pendente'
-              AND EXISTS (SELECT 1 FROM ${users} WHERE ${users.id} = ${pedidosParaConhecer.pacienteUserId} AND NOT ${SEM_PSICOLOGA})
-            )
-        )`,
-        sql`NOT EXISTS (
-          SELECT 1 FROM ${appointments}
-          WHERE ${appointments.therapistId} = ${horariosParaConhecer.therapistId}
-            AND ${appointments.status} <> 'cancelled'
-            AND ${appointments.scheduledAt} < ${horariosParaConhecer.inicio} + (${horariosParaConhecer.duracao} * interval '1 minute')
-            AND ${appointments.scheduledAt} + (${appointments.duration} * interval '1 minute') > ${horariosParaConhecer.inicio}
-        )`,
-        // Férias dela (server/ferias.ts): nesses dias de Brasília o horário sai da busca.
-        sql`NOT EXISTS (
-          SELECT 1 FROM ${ferias}
-          WHERE ${ferias.therapistId} = ${horariosParaConhecer.therapistId}
-            AND (${horariosParaConhecer.inicio} AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN ${ferias.inicio} AND ${ferias.fim}
-        )`,
-      ),
-    )
+    .where(horarioLivre(therapistIds, agora))
     .orderBy(asc(horariosParaConhecer.inicio));
+}
+
+/**
+ * Para a busca: o próximo horário livre e quantos são, uma linha por psicóloga. Antes
+ * a busca pública trazia cada horário (até 40 por psicóloga) só para contar
+ * (auditoria de 07/12/2026, item 14).
+ */
+async function resumoDosHorariosLivres(db: Db, therapistIds: number[], agora: Date) {
+  if (!therapistIds.length) return new Map<number, { inicio: Date; total: number }>();
+  const linhas = await db
+    .select({
+      therapistId: horariosParaConhecer.therapistId,
+      inicio: sql<Date>`min(${horariosParaConhecer.inicio})`.mapWith(horariosParaConhecer.inicio),
+      total: count(),
+    })
+    .from(horariosParaConhecer)
+    .where(horarioLivre(therapistIds, agora))
+    .groupBy(horariosParaConhecer.therapistId);
+  return new Map(linhas.map((l) => [l.therapistId, { inicio: l.inicio, total: Number(l.total) }]));
+}
+
+function horarioLivre(therapistIds: number[], agora: Date) {
+  const limite = new Date(agora.getTime() + ANTECEDENCIA_MINIMA_MIN * MINUTO);
+  return and(
+    inArray(horariosParaConhecer.therapistId, therapistIds),
+    gt(horariosParaConhecer.inicio, limite),
+    // Convite pendente para quem já ganhou psicóloga por outro caminho não segura mais
+    // o horário (encerrarConvitesSemDestino o fecha de vez quando alguém pede ou ela
+    // convida): assim a busca, que é pública, só lê e não grava a cada visita.
+    sql`NOT EXISTS (
+      SELECT 1 FROM ${pedidosParaConhecer}
+      WHERE ${pedidosParaConhecer.horarioId} = ${horariosParaConhecer.id}
+        AND ${pedidosParaConhecer.status} IN ('pendente', 'aceito')
+        AND NOT (
+          ${pedidosParaConhecer.origem} = 'psicologa' AND ${pedidosParaConhecer.status} = 'pendente'
+          AND EXISTS (SELECT 1 FROM ${users} WHERE ${users.id} = ${pedidosParaConhecer.pacienteUserId} AND NOT ${SEM_PSICOLOGA})
+        )
+    )`,
+    sql`NOT EXISTS (
+      SELECT 1 FROM ${appointments}
+      WHERE ${appointments.therapistId} = ${horariosParaConhecer.therapistId}
+        AND ${appointments.status} <> 'cancelled'
+        AND ${appointments.scheduledAt} < ${horariosParaConhecer.inicio} + (${horariosParaConhecer.duracao} * interval '1 minute')
+        AND ${appointments.scheduledAt} + (${appointments.duration} * interval '1 minute') > ${horariosParaConhecer.inicio}
+    )`,
+    // Férias dela (server/ferias.ts): nesses dias de Brasília o horário sai da busca.
+    sql`NOT EXISTS (
+      SELECT 1 FROM ${ferias}
+      WHERE ${ferias.therapistId} = ${horariosParaConhecer.therapistId}
+        AND (${horariosParaConhecer.inicio} AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN ${ferias.inicio} AND ${ferias.fim}
+    )`,
+  );
 }
 
 function lista(texto: string | null): string[] {
@@ -596,13 +617,7 @@ export const conhecerRouter = router({
           modalidadeAtende(p.modalidade, input?.modalidade) &&
           (!input?.uf || p.uf === input.uf),
       );
-      const livres = await horariosLivres(db, todas.map((p) => p.id), agora);
-      const proximo = new Map<number, { inicio: Date; total: number }>();
-      for (const h of livres) {
-        const atual = proximo.get(h.therapistId);
-        if (atual) atual.total += 1;
-        else proximo.set(h.therapistId, { inicio: h.inicio, total: 1 });
-      }
+      const proximo = await resumoDosHorariosLivres(db, todas.map((p) => p.id), agora);
       // Quem tem horário livre primeiro (o mais cedo antes); depois, por nome.
       const ordenadas = todas.sort((a, b) => {
         const pa = proximo.get(a.id)?.inicio.getTime() ?? Infinity;

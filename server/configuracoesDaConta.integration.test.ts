@@ -184,7 +184,21 @@ describe.runIf(RUN)("configurações da conta (Postgres real)", () => {
     await sql`insert into "appointmentParticipants" ("appointmentId", "patientId") values (${agendada.id}, ${extra.id})`;
     await sql`insert into notifications ("appointmentId", "recipientType", "recipientEmail", "notificationType")
               values (${agendada.id}, 'patient', 'sem-pront@teste.local', 'appointment_reminder')`;
+    // Chat e conversa da Luma sobre ele também saem (auditoria de 07/12/2026, item 12).
+    await sql`insert into "chatMessages" ("therapistId", "patientId", "senderUserId", "senderRole", content, "fileKey")
+              values (${t.id}, ${semProntuario.id}, ${ID.ANA}, 'therapist', 'oi', 'sb:x/chat/anexo.pdf')`;
+    const [conversa] = await sql`insert into "aiConversations" ("userId", "therapistId", "patientId")
+                                 values (${ID.ANA}, ${t.id}, ${semProntuario.id}) returning id`;
+    const [msg] = await sql`insert into "aiMessages" ("conversationId", role, content) values (${conversa.id}, 'user', 'resumo') returning id`;
+    await sql`insert into "aiMessageFeedback" ("messageId", "userId", rating) values (${msg.id}, ${ID.ANA}, 'helpful')`;
+    await sql`insert into "aiMemories" (scope, "memoryType", "userId", "therapistId", "patientId", content)
+              values ('patient', 'workflow_context', ${ID.ANA}, ${t.id}, ${semProntuario.id}, 'x')`;
     expect(await ana.patients.delete({ id: semProntuario.id })).toEqual({ action: "deleted", consultas: 1 });
+    expect(await sql`select id from "chatMessages" where "patientId" = ${semProntuario.id}`).toHaveLength(0);
+    expect(await sql`select id from "aiConversations" where id = ${conversa.id}`).toHaveLength(0);
+    expect(await sql`select id from "aiMessages" where id = ${msg.id}`).toHaveLength(0);
+    expect(await sql`select id from "aiMessageFeedback" where "messageId" = ${msg.id}`).toHaveLength(0);
+    expect(await sql`select id from "aiMemories" where "patientId" = ${semProntuario.id}`).toHaveLength(0);
     expect(await sql`select id from patients where id = ${semProntuario.id}`).toHaveLength(0);
     expect(await sql`select id from appointments where id = ${agendada.id}`).toHaveLength(0);
     expect(await sql`select id from notifications where "appointmentId" = ${agendada.id}`).toHaveLength(0);

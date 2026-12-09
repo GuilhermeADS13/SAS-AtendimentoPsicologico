@@ -8,7 +8,7 @@ import { publicProcedure, contaProcedure, protectedProcedure, therapistProcedure
 import { z } from "zod";
 import { STUN_PADRAO, iceServersParaChamada } from "./turn";
 import { getDb } from "./db";
-import { aiConversations, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas } from "../drizzle/schema";
+import { aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas } from "../drizzle/schema";
 import { signDocumentUrl, downloadDocumentFile, apagarArquivoDoDocumento, removeDocumentFile as removeStorageFile, assinarFotos } from "./storage";
 import { extractClinicalDocument, textoSemCortes } from "./ai/document-ingestion";
 import {
@@ -2979,17 +2979,41 @@ export const appRouter = router({
           );
         }
 
-        // Sem prontuário: apaga a ficha e as consultas agendadas/canceladas. Não há
-        // FK no banco (sem cascade), então cada tabela ligada sai aqui.
+        // Sem prontuário: apaga a ficha e tudo que é dela, numa transação só. Não há
+        // FK no banco (sem cascade), então cada tabela ligada sai aqui. Chat e
+        // conversas da Luma sobre o paciente também saem: sem a ficha ninguém mais
+        // os abre (auditoria de 07/12/2026, item 12). A Luma do PRÓPRIO paciente
+        // é dele e fica.
         const idsDasConsultas = apts.map((a) => a.id);
-        if (idsDasConsultas.length) {
-          await db.delete(notifications).where(inArray(notifications.appointmentId, idsDasConsultas));
-          await db.delete(appointmentParticipants).where(inArray(appointmentParticipants.appointmentId, idsDasConsultas));
-          await db.delete(appointments).where(inArray(appointments.id, idsDasConsultas));
-        }
-        await db.delete(appointmentParticipants).where(eq(appointmentParticipants.patientId, input.id));
-        await db.delete(videoCalls).where(eq(videoCalls.patientId, input.id));
-        await db.delete(patients).where(eq(patients.id, input.id));
+        const anexos = await db.transaction(async (tx) => {
+          if (idsDasConsultas.length) {
+            await tx.delete(notifications).where(inArray(notifications.appointmentId, idsDasConsultas));
+            await tx.delete(appointmentParticipants).where(inArray(appointmentParticipants.appointmentId, idsDasConsultas));
+            await tx.delete(appointments).where(inArray(appointments.id, idsDasConsultas));
+          }
+          await tx.delete(appointmentParticipants).where(eq(appointmentParticipants.patientId, input.id));
+          await tx.delete(videoCalls).where(eq(videoCalls.patientId, input.id));
+          const doChat = await tx
+            .delete(chatMessages)
+            .where(and(eq(chatMessages.therapistId, therapist[0].id), eq(chatMessages.patientId, input.id)))
+            .returning({ fileKey: chatMessages.fileKey });
+          const daLuma = and(eq(aiConversations.therapistId, therapist[0].id), eq(aiConversations.patientId, input.id));
+          const conversas = await tx.select({ id: aiConversations.id }).from(aiConversations).where(daLuma);
+          if (conversas.length) {
+            const idsDasConversas = conversas.map((c) => c.id);
+            await tx.delete(aiMessageFeedback).where(inArray(
+              aiMessageFeedback.messageId,
+              tx.select({ id: aiMessages.id }).from(aiMessages).where(inArray(aiMessages.conversationId, idsDasConversas)),
+            ));
+            await tx.delete(aiMessages).where(inArray(aiMessages.conversationId, idsDasConversas));
+            await tx.delete(aiConversations).where(daLuma);
+          }
+          await tx.delete(aiMemories).where(and(eq(aiMemories.therapistId, therapist[0].id), eq(aiMemories.patientId, input.id)));
+          await tx.delete(patients).where(eq(patients.id, input.id));
+          return doChat.map((m) => m.fileKey).filter((k): k is string => Boolean(k));
+        });
+        // Arquivo fora do banco: depois do commit, sem travar a exclusão se falhar.
+        for (const fileKey of anexos) await removeStorageFile(fileKey);
 
         return { action: "deleted" as const, consultas: apts.length };
       }),
