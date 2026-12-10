@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { remocaoDoAparelho, saidaDaSessao } from "@/lib/remocaoDeAparelho";
 import { formatarDataHora } from "@shared/datas";
+import { palavrasDoGenero } from "@shared/genero";
 import { AVISOS_DA_PSICOLOGA, TIPOS_DE_AVISO, type AvisosPorEmail } from "@shared/avisosPorEmail";
 
 /**
@@ -478,7 +479,7 @@ export function VinculoComAPsicologa() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <UserMinus className="w-5 h-5 text-primary" />
-          Quem me atende
+          {palavrasDoGenero(psicologa.genero).quemMeAtende}
         </CardTitle>
       </CardHeader>
       <CardContent className="pt-0">

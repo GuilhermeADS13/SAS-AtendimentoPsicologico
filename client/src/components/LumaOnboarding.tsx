@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { usePalavrasDaConta } from "@/hooks/usePalavrasDaConta";
+import { palavrasDoGenero } from "@shared/genero";
 import { Button } from "@/components/ui/button";
 import { LumaOwlIcon } from "./Logo";
 import {
@@ -357,7 +359,19 @@ function recorteAbaixoDaBarra(r: { top: number; height: number }): { top: number
 
 export default function LumaOnboarding({ role, userId }: { role: Role; userId?: number | string }) {
   const stepKey = userId != null ? `${STEP_PREFIX}${userId}` : null;
-  const steps = role === "therapist" ? therapistSteps : patientSteps;
+  // Os títulos "Indique…" e "Minha psicóloga…" seguem o gênero da conta (shared/genero.ts).
+  const palavras = usePalavrasDaConta();
+  const steps = useMemo(
+    () =>
+      (role === "therapist" ? therapistSteps : patientSteps).map((s) =>
+        s.path === "/indique"
+          ? { ...s, title: palavras.indique }
+          : s.path === "/psicologa"
+            ? { ...s, title: palavras.quemMeAtende, body: s.body.replace(palavrasDoGenero("feminino").dadosDeQuemAtende, palavras.dadosDeQuemAtende) }
+            : s,
+      ),
+    [role, palavras.indique, palavras.quemMeAtende, palavras.dadosDeQuemAtende],
+  );
   const [, setLocation] = useLocation();
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
+import { palavrasDoGenero } from "@shared/genero";
 import { trpc } from "@/lib/trpc";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ export default function MyTherapist() {
           Minhas Consultas
         </Button>
         {/* O cartão já mostra quem é; o título fica só para o leitor de tela. */}
-        <h1 className="sr-only">Quem me atende</h1>
+        <h1 className="sr-only">{palavrasDoGenero(psi?.genero).quemMeAtende}</h1>
 
         {isLoading ? (
           <Skeleton className="h-96 w-full rounded-2xl" />

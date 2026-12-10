@@ -60,6 +60,7 @@ import { IDS_DOS_PERIODOS } from "../shared/listaDeEspera";
 import { VALOR_MAXIMO_DA_CONSULTA } from "../shared/dinheiro";
 import { FASES_VALORES } from "../shared/evolucao";
 import { FREQUENCIA_REGEX } from "../shared/frequencia";
+import { GENEROS } from "../shared/genero";
 import { MAX_PARTICIPANTES_EXTRAS, motivoParaRecusarParticipante } from "../shared/chamadaEmGrupo";
 import { faixaDoHibp, MENSAGEM_SENHA_VAZADA, PREFIXO_HIBP, senhaVazada } from "../shared/senhaVazada";
 import { emailComMarca } from "./emailLayout";
@@ -85,7 +86,7 @@ import {
 // A regra de acesso à sala e o vínculo paciente↔usuário moram em ./roomAccess,
 // compartilhados com a sinalização e a presença do vídeo (mesma barreira nos dois
 // lugares). `normalizarEmail`/`pacienteDoUsuario` seguem usados aqui como antes.
-import { aceitarConvite, conviteParaAceitar, encerrarVinculo, normalizarEmail, pacienteDoUsuario, recusarConvite, resolverAcessoSala } from "./roomAccess";
+import { aceitarConvite, conviteParaAceitar, encerrarVinculo, generoDeQuemAtende, normalizarEmail, pacienteDoUsuario, recusarConvite, resolverAcessoSala } from "./roomAccess";
 import { conhecerRouter, dadosDaBuscaParaExportar } from "./conhecer";
 import { feriasRouter } from "./ferias";
 import { darMesDaIndicacao, indicacaoRouter, listarIndicacoes } from "./indicacao";
@@ -509,7 +510,7 @@ export const appRouter = router({
           content: input.question,
           clientRequestId: requestId,
         }).onConflictDoNothing({ target: [aiMessages.conversationId, aiMessages.clientRequestId] });
-        const siteResponse = answerSiteHelp(input.question);
+        const siteResponse = answerSiteHelp(input.question, await generoDeQuemAtende(db, ctx.user));
         const content = siteResponse.content;
         const [assistantMessage] = await db.insert(aiMessages).values({
           conversationId,
@@ -1743,6 +1744,7 @@ export const appRouter = router({
           photoKey: therapists.photoKey,
           formacao: therapists.formacao,
           publicoAtendido: therapists.publicoAtendido,
+          genero: therapists.genero,
         })
         .from(therapists)
         .innerJoin(users, eq(users.id, therapists.userId))
@@ -2516,6 +2518,9 @@ export const appRouter = router({
         publicoAtendido: z.string().max(1000).optional(),
         // Preço padrão em centavos (ver shared/dinheiro.ts). null limpa o valor.
         sessionPrice: precoEmCentavos.nullish(),
+        // Como o sistema se refere a ela (shared/genero.ts). null = neutro; ausente
+        // (cliente antigo) não mexe no que está salvo.
+        genero: z.enum(GENEROS).nullable().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         // A foto vai para a busca pública assinada pelo servidor: só a da própria pasta.
@@ -2548,6 +2553,7 @@ export const appRouter = router({
               formacao: input.formacao,
               publicoAtendido: input.publicoAtendido,
               sessionPrice: input.sessionPrice ?? null,
+              ...(input.genero !== undefined ? { genero: input.genero } : {}),
             })
             .where(eq(therapists.id, existing[0].id));
           return { success: true, action: "updated" as const };
@@ -2562,6 +2568,7 @@ export const appRouter = router({
           formacao: input.formacao,
           publicoAtendido: input.publicoAtendido,
           sessionPrice: input.sessionPrice ?? null,
+          genero: input.genero ?? null,
         });
         return { success: true, action: "created" as const };
       }),

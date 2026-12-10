@@ -276,6 +276,7 @@ export function respostaDaDemonstracao(caminho: string, entrada: unknown): unkno
         modalidade: "online",
         cidade: "Recife",
         uf: "PE",
+        genero: "feminino",
         createdAt: dia(-150, 9),
         updatedAt: dia(-1, 9),
       } satisfies O["therapists"]["me"];

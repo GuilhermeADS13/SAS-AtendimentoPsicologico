@@ -15,6 +15,7 @@ import { LogoLockup, LumaOwlIcon } from "@/components/Logo";
 import { OPEN_ONBOARDING_EVENT } from "@/components/LumaOnboarding";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { useRole } from "@/hooks/useRole";
+import { usePalavrasDaConta } from "@/hooks/usePalavrasDaConta";
 import { RedesSociais } from "@/components/RedesSociais";
 import { linkWhatsAppDoSuporte } from "@/lib/suporte";
 import { filtrarDuvidas } from "@/lib/buscaNaAjuda";
@@ -78,11 +79,11 @@ const DUVIDAS_PACIENTE: Duvida[] = [
           consultas, as mensagens e os documentos dela por aqui.
         </li>
         <li>
-          Se não for sua psicóloga, toque em <strong>“Não sou paciente dela”</strong>: o convite some
+          Se não for quem te atende, toque em <strong>“Não sou paciente”</strong>: o convite some
           e ela é avisada.
         </li>
         <li>
-          Para encerrar depois, abra <strong>Configurações da conta</strong> &gt; “Quem me atende” &gt;
+          Para encerrar depois, abra <strong>Configurações da conta</strong> e toque em
           “Encerrar vínculo”. O seu prontuário continua guardado com ela.
         </li>
       </ul>
@@ -406,7 +407,7 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
           O <strong>e-mail é o dado mais importante</strong>: é ele que liga o cadastro à
           conta do paciente. Use o mesmo e-mail que ele vai usar para entrar (maiúsculas e
           minúsculas não importam). Ao entrar, ele vê o seu convite e clica em{" "}
-          <strong>“Aceitar”</strong>; se clicar em “Não sou paciente dela”, você é avisada no sino.
+          <strong>“Aceitar”</strong>; se clicar em “Não sou paciente”, você recebe o aviso no sino.
         </li>
         <li>
           O telefone vale a pena preencher — sem ele o botão de avisar por WhatsApp fica
@@ -857,14 +858,29 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
     resposta: (
       <ul className="list-disc pl-5 space-y-1">
         <li>
-          No menu, abra <strong>Indique colegas</strong>. Lá está o seu link: toque em <strong>“Copiar link”</strong> ou em{" "}
+          No menu, abra <strong><RotuloDaIndicacao /></strong>. Lá está o seu link: toque em <strong>“Copiar link”</strong> ou em{" "}
           <strong>“Enviar pelo WhatsApp”</strong>, que abre a mensagem pronta para você escolher o contato.
         </li>
         <li>
           Quando alguém cria a conta por esse link e assina um plano, as duas contas ganham 1 mês grátis. Depois do primeiro
           pagamento da conta nova, o suporte lança o mês nas duas assinaturas.
         </li>
-        <li>Na mesma tela você vê quantas colegas já criaram conta pelo seu link e quantas assinaram.</li>
+        <li>Na mesma tela você vê quantas pessoas já criaram conta pelo seu link e quantas assinaram.</li>
+      </ul>
+    ),
+  },
+  {
+    pergunta: "Como troco “psicóloga” por “psicólogo” no sistema",
+    resposta: (
+      <ul className="list-disc pl-5 space-y-1">
+        <li>
+          Em <strong>Perfil</strong>, no campo <strong>“Como o sistema se refere a você”</strong>, escolha Psicóloga,
+          Psicólogo ou Neutro e salve.
+        </li>
+        <li>
+          Muda o nome de itens do seu menu (como a indicação de colegas) e do menu dos seus pacientes: “Minha
+          psicóloga”, “Meu psicólogo” ou “Quem me atende”. O convite que o paciente recebe também segue a sua escolha.
+        </li>
       </ul>
     ),
   },
@@ -967,6 +983,11 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
  * nunca vai perguntar como baixar um prontuário, e a psicóloga não precisa
  * caçar a resposta dela no meio das dúvidas de acesso do paciente.
  */
+/** O nome do item do menu, como a conta logada o vê ("Indique uma colega", "… um colega" ou "… colegas"). */
+function RotuloDaIndicacao() {
+  return <>{usePalavrasDaConta().indique}</>;
+}
+
 export default function Ajuda() {
   const whats = linkWhatsApp();
   const email = linkEmail();
@@ -983,7 +1004,10 @@ export default function Ajuda() {
     paciente: filtrarDuvidas(DUVIDAS_PACIENTE, busca),
     psicologa: filtrarDuvidas(DUVIDAS_PSICOLOGA, busca),
   };
-  const ROTULO_DA_ABA = { paciente: "Sou paciente", psicologa: "Sou profissional" } as const;
+  // A aba de quem atende segue o gênero escolhido no Perfil (shared/genero.ts); para
+  // paciente e visitante, neutra.
+  const palavras = usePalavrasDaConta();
+  const ROTULO_DA_ABA = { paciente: "Sou paciente", psicologa: isTherapist ? palavras.souProfissional : "Sou profissional" };
 
   const listaDeDuvidas = (qual: "paciente" | "psicologa", prefixo: string) => {
     const duvidas = achadas[qual];

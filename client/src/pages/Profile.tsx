@@ -16,6 +16,8 @@ import { VitrineNaBusca } from "@/components/VitrineNaBusca";
 import { AcoesDoPaciente, CartaoPsicologa, listaDeTexto } from "@/components/CartaoPsicologa";
 import { getAvatarSignedUrl } from "@/lib/supabase";
 import { maskCrp } from "@shared/crp";
+import { GENEROS, palavrasDoGenero, type GeneroProfissional } from "@shared/genero";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { reaisParaCentavos, centavosParaInput } from "@shared/dinheiro";
 import { AvisoDeValorAlto, useConferirValor } from "@/components/ConferirValor";
 import { useMeuPix } from "@/hooks/useMeuPix";
@@ -72,9 +74,11 @@ type Formulario = {
   formacao: string;
   publicoAtendido: string;
   preco: string; // preço padrão em reais (texto do input); convertido no salvar
+  /** Como o sistema se refere a ela (shared/genero.ts): "feminino", "masculino" ou "neutro". */
+  genero: string;
 };
 
-const VAZIO: Formulario = { crp: "", specialties: "", bio: "", photoKey: "", formacao: "", publicoAtendido: "", preco: "" };
+const VAZIO: Formulario = { crp: "", specialties: "", bio: "", photoKey: "", formacao: "", publicoAtendido: "", preco: "", genero: "neutro" };
 
 /**
  * Formulário → payload do therapists.upsert.
@@ -93,6 +97,7 @@ function montarPayload(f: Formulario) {
     publicoAtendido: f.publicoAtendido,
     // Reais (texto) → centavos. Vazio manda null (limpa o preço padrão).
     sessionPrice: reaisParaCentavos(f.preco),
+    genero: (GENEROS as readonly string[]).includes(f.genero) ? (f.genero as GeneroProfissional) : null,
   };
 }
 
@@ -137,6 +142,7 @@ function TherapistProfile() {
           formacao: therapist.formacao ?? "",
           publicoAtendido: therapist.publicoAtendido ?? "",
           preco: centavosParaInput(therapist.sessionPrice),
+          genero: therapist.genero ?? "neutro",
         }
       : VAZIO;
     setForm(inicial);
@@ -303,7 +309,7 @@ function TherapistProfile() {
         <header className="space-y-1.5">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">Perfil profissional</h1>
           <p className="max-w-2xl text-muted-foreground">
-            O que você preencher aqui aparece para os seus pacientes em “Quem me atende”.
+            O que você preencher aqui aparece para os seus pacientes em “{palavrasDoGenero(form.genero).quemMeAtende}”.
           </p>
         </header>
 
@@ -393,6 +399,24 @@ function TherapistProfile() {
                           : "Região / número, como na carteira do CRP."}
                       </p>
                     </div>
+                  </div>
+
+                  {/* QA de 09/12/2026, item 17: o texto não presume o gênero de quem atende. */}
+                  <div className="space-y-2 sm:max-w-xs">
+                    <Label htmlFor="genero">Como o sistema se refere a você</Label>
+                    <Select value={form.genero} onValueChange={(v) => setForm({ ...form, genero: v })}>
+                      <SelectTrigger id="genero" aria-describedby="genero-ajuda">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="feminino">Psicóloga</SelectItem>
+                        <SelectItem value="masculino">Psicólogo</SelectItem>
+                        <SelectItem value="neutro">Neutro (profissional)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p id="genero-ajuda" className="text-xs text-muted-foreground">
+                      Seus pacientes veem “{palavrasDoGenero(form.genero).quemMeAtende}” no menu, e você vê “{palavrasDoGenero(form.genero).indique}”.
+                    </p>
                   </div>
                 </Secao>
 

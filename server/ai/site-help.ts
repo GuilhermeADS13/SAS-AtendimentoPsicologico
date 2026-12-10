@@ -1,3 +1,4 @@
+import { palavrasDoGenero, type PalavrasDoGenero } from "../../shared/genero";
 import { buildApoioResponse, buildCrisisSafeResponse, classifyClinicalSafetyIntent, detectaSofrimento } from "./clinical-safety";
 
 export type SiteHelpTopic =
@@ -37,7 +38,11 @@ function normalize(text: string): string {
     .toLowerCase();
 }
 
-export function answerSiteHelp(question: string): SiteHelpResponse {
+/**
+ * `generoDeQuemAtende` (shared/genero.ts): as respostas citam os rótulos que o
+ * paciente vê no menu e no convite ("Minha psicóloga", "Meu psicólogo" ou "Quem me atende").
+ */
+export function answerSiteHelp(question: string, generoDeQuemAtende?: string | null): SiteHelpResponse {
   // SEGURANÇA primeiro: mesmo sendo a Luma de navegação (sem LLM), o paciente é
   // quem mais provavelmente desabafa aqui. Uma fala de crise NÃO pode cair no
   // matcher de palavra-chave — responde com acolhimento e CVV/SAMU. Diagnóstico e
@@ -63,7 +68,7 @@ export function answerSiteHelp(question: string): SiteHelpResponse {
     };
   }
 
-  const roteada = rotearPorPalavraChave(normalize(question));
+  const roteada = rotearPorPalavraChave(normalize(question), palavrasDoGenero(generoDeQuemAtende));
 
   // Sofrimento sem sinal explícito de risco ("estou muito mal", "não aguento
   // mais"): sozinho, cairia no menu genérico do site.
@@ -84,7 +89,7 @@ export function answerSiteHelp(question: string): SiteHelpResponse {
 }
 
 /** Roteamento por palavra-chave. A ORDEM importa: específicos antes do genérico. */
-function rotearPorPalavraChave(normalized: string): SiteHelpResponse {
+function rotearPorPalavraChave(normalized: string, p: PalavrasDoGenero): SiteHelpResponse {
   // Convite da psicóloga que cadastrou o e-mail (auditoria de 07/12/2026, item 5).
   // Antes da Rede: "convite da psicóloga" lá é o do mural.
   if (/(cadastrou (?:voce|me)|me cadastrou|nao sou paciente|encerr\w* (?:o |meu )?vinculo|desvincul|sair da (?:minha )?psicolog|trocar de psicolog|deixar de ser paciente)/.test(normalized)) {
@@ -92,7 +97,7 @@ function rotearPorPalavraChave(normalized: string): SiteHelpResponse {
       model: "site-help-local",
       topic: "vinculo",
       content:
-        "Quando uma psicóloga cadastra o seu e-mail, aparece no topo da página um convite com “Aceitar” e “Não sou paciente dela”. Ao aceitar, você vê as consultas, as mensagens e os documentos dela por aqui. Se não for sua psicóloga, toque em “Não sou paciente dela”: o convite some e ela é avisada. Para encerrar o vínculo depois, abra “Configurações da conta” > “Minha psicóloga” > “Encerrar vínculo”; o seu prontuário continua guardado com ela, como exige o Conselho Federal de Psicologia.",
+        `Quando quem te atende cadastra o seu e-mail, aparece no topo da página um convite com “Aceitar” e “${p.naoSouPaciente}”. Ao aceitar, você vê as consultas, as mensagens e os documentos por aqui. Se não for quem te atende, toque em “${p.naoSouPaciente}”: o convite some e quem te cadastrou recebe o aviso. Para encerrar o vínculo depois, abra “Configurações da conta” > “${p.quemMeAtende}” > “Encerrar vínculo”; o seu prontuário continua guardado com quem te atendeu, como exige o Conselho Federal de Psicologia.`,
     };
   }
   // Busca de psicólogas (2026-11-13). Antes de remarcar ("cancelar meu pedido") e de
@@ -102,7 +107,7 @@ function rotearPorPalavraChave(normalized: string): SiteHelpResponse {
       model: "site-help-local",
       topic: "encontrar",
       content:
-        "Se você ainda não tem psicóloga, abra “Rede” no menu (ou “Encontrar uma psicóloga”, em “Quem me atende”). Lá você procura perfis com o CRP, escolhe um horário e pede uma primeira conversa curta e gratuita, por vídeo. No seu perfil da Rede, “Aparecer para psicólogas” deixa elas te encontrarem e te convidarem: o convite chega por e-mail e no sino, e você aceita ou recusa na Rede. Quando a conversa é confirmada, ela aparece em “Minhas Consultas”. Dá para ter um pedido seu esperando resposta por vez, e cancelar enquanto ela não responde.",
+        `Se você ainda não tem psicóloga, abra “Rede” no menu (ou “Encontrar uma psicóloga”, em “${p.quemMeAtende}”). Lá você procura perfis com o CRP, escolhe um horário e pede uma primeira conversa curta e gratuita, por vídeo. No seu perfil da Rede, “Aparecer para psicólogas” deixa elas te encontrarem e te convidarem: o convite chega por e-mail e no sino, e você aceita ou recusa na Rede. Quando a conversa é confirmada, ela aparece em “Minhas Consultas”. Dá para ter um pedido seu esperando resposta por vez, e cancelar enquanto ela não responde.`,
     };
   }
 
@@ -175,7 +180,7 @@ function rotearPorPalavraChave(normalized: string): SiteHelpResponse {
       model: "site-help-local",
       topic: "therapist",
       content:
-        "Para ver quem é a sua psicóloga, o registro no CRP e os dados de contato, abra “Quem me atende” no menu.",
+        `Para ver quem te atende, o registro no CRP e os dados de contato, abra “${p.quemMeAtende}” no menu.`,
     };
   }
 
@@ -259,6 +264,6 @@ function rotearPorPalavraChave(normalized: string): SiteHelpResponse {
     model: "site-help-local",
     topic: "general",
     content:
-      "Posso te ajudar a encontrar: Minhas Consultas, Mensagens, Meus documentos, Quem me atende, Configurações da conta ou Ajuda. Me diga qual área você quer abrir.",
+      `Posso te ajudar a encontrar: Minhas Consultas, Mensagens, Meus documentos, ${p.quemMeAtende}, Configurações da conta ou Ajuda. Me diga qual área você quer abrir.`,
   };
 }

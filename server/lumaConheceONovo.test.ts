@@ -26,7 +26,8 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
     ["importar no Carnê-Leão", /Importar Escrituração/],
     ["lembretes de amanhã", /Lembretes de amanhã/],
     ["férias", /'Férias' marca folgas e férias/],
-    ["indique colegas", /Indique colegas \(o link da profissional/],
+    ["indique colegas", /Indique colegas \(no menu aparece .*; o link da profissional/],
+    ["gênero no perfil", /Como o sistema se refere a você/],
   ])("%s", (_nome, texto) => {
     expect(mapa).toMatch(texto);
   });
@@ -97,10 +98,21 @@ describe("aceite do vínculo (auditoria de 07/12/2026, item 5)", () => {
     (pergunta) => {
       const r = answerSiteHelp(pergunta);
       expect(r.topic).toBe("vinculo");
-      expect(r.content).toMatch(/Não sou paciente dela/);
-      expect(r.content).toMatch(/Encerrar vínculo/);
+      // Sem saber quem atende, os rótulos são os neutros, iguais aos do convite e do menu.
+      expect(r.content).toMatch(/“Não sou paciente”/);
+      expect(r.content).toMatch(/“Quem me atende” > “Encerrar vínculo”/);
     },
   );
+
+  it("a Luma do paciente cita os rótulos que ele vê, conforme quem o atende (QA de 09/12/2026)", () => {
+    const dela = answerSiteHelp("não sou paciente dessa psicóloga", "feminino").content;
+    expect(dela).toMatch(/“Não sou paciente dela”/);
+    expect(dela).toMatch(/“Minha psicóloga” > “Encerrar vínculo”/);
+    const dele = answerSiteHelp("não sou paciente dessa psicóloga", "masculino").content;
+    expect(dele).toMatch(/“Não sou paciente dele”/);
+    expect(dele).toMatch(/“Meu psicólogo”/);
+    expect(answerSiteHelp("onde vejo minha psicóloga?", "masculino").content).toMatch(/abra “Meu psicólogo” no menu/);
+  });
 });
 
 describe("Luma do paciente", () => {
@@ -143,7 +155,7 @@ describe("Luma do paciente", () => {
     // Convite para a sessão em grupo continua sendo da chamada, e "rede de apoio" não é a Rede.
     expect(answerSiteHelp("recebi um convite da minha psicóloga para a sessão de casal, como entro?").topic).not.toBe("encontrar");
     expect(answerSiteHelp("minha rede de apoio é pequena").topic).not.toBe("encontrar");
-    // Quem já tem psicóloga continua indo para "Minha Psicóloga" e para a agenda.
+    // Quem já tem psicóloga continua indo para a tela de quem o atende e para a agenda.
     expect(answerSiteHelp("onde vejo minha psicóloga?").topic).toBe("therapist");
     expect(answerSiteHelp("quero cancelar a consulta de amanhã").topic).toBe("reschedule");
   });

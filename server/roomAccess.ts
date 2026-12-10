@@ -49,6 +49,7 @@ export async function conviteParaAceitar(db: Db, user: Usuario) {
       phone: patients.phone,
       therapistName: users.name,
       therapistCrp: therapists.crp,
+      therapistGenero: therapists.genero,
     })
     .from(patients)
     .innerJoin(therapists, eq(therapists.id, patients.therapistId))
@@ -64,6 +65,24 @@ export async function conviteParaAceitar(db: Db, user: Usuario) {
     .orderBy(patients.id)
     .limit(1);
   return convite ?? null;
+}
+
+/**
+ * Como o sistema se refere a quem atende o paciente logado (shared/genero.ts): o da
+ * ficha dele, ou o de quem o convidou. A Luma do paciente usa os mesmos rótulos do
+ * menu dele ("Minha psicóloga", "Meu psicólogo" ou "Quem me atende").
+ */
+export async function generoDeQuemAtende(db: Db, user: Usuario): Promise<string | null> {
+  const paciente = await pacienteDoUsuario(db, user);
+  if (paciente) {
+    const [t] = await db
+      .select({ genero: therapists.genero })
+      .from(therapists)
+      .where(eq(therapists.id, paciente.therapistId))
+      .limit(1);
+    return t?.genero ?? null;
+  }
+  return (await conviteParaAceitar(db, user))?.therapistGenero ?? null;
 }
 
 /**

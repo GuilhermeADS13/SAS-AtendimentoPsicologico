@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Redirect, Route, Switch, useLocation } from "wouter";
 import { metaDaPagina } from "@shared/paginasDoSite";
+import { usePalavrasDaConta } from "@/hooks/usePalavrasDaConta";
 
 // Carregadas junto do bundle: são o primeiro contato e precisam pintar na hora.
 import Home from "@/pages/Home";
@@ -70,11 +71,13 @@ import { ThemeProvider } from "./contexts/ThemeContext";
  */
 function TituloDaPagina() {
   const [local] = useLocation();
+  // As duas telas cujo nome segue o gênero da conta (shared/genero.ts).
+  const { indique, quemMeAtende } = usePalavrasDaConta();
   useEffect(() => {
-    const meta = metaDaPagina(local);
+    const meta = metaDaPagina(local, { "/indique": indique, "/psicologa": quemMeAtende });
     document.title = meta.titulo;
     document.querySelector('meta[name="description"]')?.setAttribute("content", meta.descricao);
-  }, [local]);
+  }, [local, indique, quemMeAtende]);
   return null;
 }
 

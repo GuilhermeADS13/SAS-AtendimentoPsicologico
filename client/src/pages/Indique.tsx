@@ -4,6 +4,7 @@ import { Copy, Gift, RotateCcw } from "lucide-react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { usePalavrasDaConta } from "@/hooks/usePalavrasDaConta";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ const podeCopiar = () => typeof navigator !== "undefined" && typeof navigator.cl
 export default function Indique() {
   const { user } = useAuth();
   const minha = trpc.indicacao.minha.useQuery();
+  const { indique } = usePalavrasDaConta();
   const [copiar] = useState(podeCopiar);
 
   const tela = telaDeIndicacao(window.location.origin, { userId: user?.id, resposta: minha.data, erro: minha.isError });
@@ -48,7 +50,7 @@ export default function Indique() {
     <DashboardLayout>
       <div className="max-w-3xl space-y-6">
         <div className="space-y-2">
-          <h1 className="text-3xl font-bold text-foreground">Indique colegas</h1>
+          <h1 className="text-3xl font-bold text-foreground">{indique}</h1>
           <p className="text-muted-foreground">
             Quando alguém cria a conta pelo seu link e assina um plano, as duas contas ganham 1 mês grátis.
           </p>

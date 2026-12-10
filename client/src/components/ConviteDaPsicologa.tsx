@@ -3,6 +3,7 @@ import { BadgeCheck } from "lucide-react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { palavrasDoGenero } from "@shared/genero";
 
 /**
  * Convite da psicóloga que cadastrou o e-mail deste paciente (auditoria de
@@ -19,20 +20,22 @@ export function ConviteDaPsicologa() {
     onSuccess: () => {
       // A área inteira muda (consultas, psicóloga, mensagens, Rede): recarrega tudo.
       void utils.invalidate();
-      toast.success(`Pronto! Agora você é paciente de ${convite?.therapistName ?? "sua psicóloga"}.`);
+      toast.success(`Pronto! Agora você é paciente de ${convite?.therapistName ?? "quem te cadastrou"}.`);
     },
     onError: (e) => toast.error(e.message || "Não foi possível aceitar o convite."),
   });
   const recusar = trpc.me.recusarConvite.useMutation({
     onSuccess: () => {
       void utils.invalidate();
-      toast.success("Convite recusado. A psicóloga foi avisada.");
+      toast.success("Convite recusado. O aviso foi enviado.");
     },
     onError: (e) => toast.error(e.message || "Não foi possível recusar o convite."),
   });
 
   if (!convite) return null;
-  const nome = convite.therapistName ?? "Uma psicóloga";
+  const nome = convite.therapistName ?? "Quem te atende";
+  // Ela/ele/neutro conforme o que quem cadastrou escolheu no Perfil (QA de 09/12/2026).
+  const palavras = palavrasDoGenero(convite.therapistGenero);
   const ocupado = aceitar.isPending || recusar.isPending;
 
   return (
@@ -46,18 +49,18 @@ export function ConviteDaPsicologa() {
           <p id="convite-da-psicologa" className="text-foreground">
             <strong>{nome}</strong>
             {convite.therapistCrp ? ` (CRP ${convite.therapistCrp})` : ""} cadastrou você como paciente.
-            Ao aceitar, você vê suas consultas, conversa com ela e entra nas videochamadas por aqui.
+            Ao aceitar, você vê suas consultas, {palavras.conversaCom} e entra nas videochamadas por aqui.
           </p>
           {confirmarRecusa ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground">Ela será avisada e o convite some. Confirma?</span>
+              <span className="text-muted-foreground">{palavras.avisoDaRecusa} Confirma?</span>
               <Button
                 size="sm"
                 variant="destructive"
                 disabled={ocupado}
                 onClick={() => recusar.mutate({ patientId: convite.patientId })}
               >
-                Sim, não sou paciente dela
+                Sim, {palavras.naoSouPaciente.toLowerCase()}
               </Button>
               <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => setConfirmarRecusa(false)}>
                 Voltar
@@ -69,7 +72,7 @@ export function ConviteDaPsicologa() {
                 {aceitar.isPending ? "Aceitando..." : "Aceitar"}
               </Button>
               <Button size="sm" variant="outline" disabled={ocupado} onClick={() => setConfirmarRecusa(true)}>
-                Não sou paciente dela
+                {palavras.naoSouPaciente}
               </Button>
             </div>
           )}

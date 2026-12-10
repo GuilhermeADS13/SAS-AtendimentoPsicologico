@@ -14,6 +14,7 @@ import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
 import { getDb } from "./db";
 import { criarAssinaturaNaAprovacao } from "./assinaturas";
+import { generoDeQuemAtende } from "./roomAccess";
 
 const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.DATABASE_URL);
 const ID = { A: 990801, B: 990802, P: 990803, X: 990804 } as const;
@@ -96,6 +97,23 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     expect(ficha).toEqual({ userId: null, vinculoRecusadoEm: null });
   });
 
+  it("o gênero escolhido no Perfil chega ao convite e à Luma do paciente (QA de 09/12/2026)", async () => {
+    const db = (await getDb())!;
+    const usuarioP = ctx(ID.P).user!;
+    // Sem escolha: texto neutro.
+    expect((await p.me.invitation())?.therapistGenero).toBeNull();
+    expect(await generoDeQuemAtende(db, usuarioP)).toBeNull();
+    await a.therapists.upsert({ crp: "VINCULO01", genero: "masculino" });
+    expect((await p.me.invitation())?.therapistGenero).toBe("masculino");
+    expect(await generoDeQuemAtende(db, usuarioP)).toBe("masculino");
+    // Salvar sem o campo (cliente antigo) não apaga a escolha; null volta ao neutro.
+    await a.therapists.upsert({ crp: "VINCULO01", bio: "Atendo adultos." });
+    expect((await a.therapists.me())?.genero).toBe("masculino");
+    await a.therapists.upsert({ crp: "VINCULO01", genero: null });
+    expect((await a.therapists.me())?.genero).toBeNull();
+    await expect(a.therapists.upsert({ crp: "VINCULO01", genero: "outro" as never })).rejects.toThrow();
+  });
+
   it("aceitar liga a ficha, registra a data e mostra a consulta", async () => {
     await p.me.aceitarConvite({ patientId: fichaDaA });
     const [ficha] = await sql`select "userId", status, "vinculoAceitoEm" from patients where id = ${fichaDaA}`;
@@ -104,6 +122,12 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     expect(ficha.vinculoAceitoEm).not.toBeNull();
     expect(await p.me.appointments()).toHaveLength(1);
     expect(await p.me.invitation()).toBeNull();
+  });
+
+  it("depois do aceite, a tela de quem atende traz o gênero escolhido", async () => {
+    await a.therapists.upsert({ crp: "VINCULO01", genero: "feminino" });
+    expect((await p.me.therapist())?.genero).toBe("feminino");
+    expect(await generoDeQuemAtende((await getDb())!, ctx(ID.P).user!)).toBe("feminino");
   });
 
   it("encerrar o vínculo solta a conta, a ficha fica com ela e não volta como convite", async () => {

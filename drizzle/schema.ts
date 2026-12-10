@@ -4,6 +4,7 @@ import type { Modalidade, OrigemDoPedido, StatusDoPedido } from "../shared/conhe
 import { relations, sql } from "drizzle-orm";
 import type { AnamneseData, TcleData, NoteTemplate } from "../shared/prontuario";
 import type { TipoChavePix } from "../shared/pix";
+import type { GeneroProfissional } from "../shared/genero";
 
 /**
  * Schema Postgres (Supabase). Colunas em camelCase para casar com os tipos gerados.
@@ -207,6 +208,8 @@ export const therapists = pgTable("therapists", {
   modalidade: varchar("modalidade", { length: 12 }).$type<Modalidade>(),
   cidade: varchar("cidade", { length: 80 }),
   uf: varchar("uf", { length: 2 }),
+  /** Como o sistema se refere a ela (migração 0060, shared/genero.ts). Nulo = texto neutro. */
+  genero: varchar("genero", { length: 10 }).$type<GeneroProfissional>(),
   createdAt: timestamp("createdAt", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updatedAt: timestamp("updatedAt", { withTimezone: true, mode: "date" })
     .defaultNow()

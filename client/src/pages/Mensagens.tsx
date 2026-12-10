@@ -7,6 +7,7 @@ import { getAvatarSignedUrl } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { FUSO_BR, formatarHora } from "@shared/datas";
 import { contemTodos, termosDaBusca } from "@shared/buscaTexto";
+import { palavrasDoGenero } from "@shared/genero";
 import DashboardLayout from "@/components/DashboardLayout";
 import ChatConversa from "@/components/ChatConversa";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -324,7 +325,7 @@ function MensagensPaciente() {
     };
   }, [psi?.photoKey]);
 
-  const nome = psi?.nome?.trim() || "Quem me atende";
+  const nome = psi?.nome?.trim() || palavrasDoGenero(psi?.genero).quemMeAtende;
 
   return (
     <div className="space-y-5">

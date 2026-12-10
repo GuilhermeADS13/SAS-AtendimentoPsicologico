@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatarData, formatarDataHora, formatarHora, formatarMesAno } from "@shared/datas";
+import { usePalavrasDaConta } from "@/hooks/usePalavrasDaConta";
 
 /**
  * Data e hora da consulta — e, quando o aparelho está em outro fuso, a hora local.
@@ -63,6 +64,7 @@ export default function MyAppointments() {
   const utils = trpc.useUtils();
   const { data: appointments = [], isLoading } = trpc.me.appointments.useQuery();
   const { data: profile } = trpc.me.profile.useQuery();
+  const { quemMeAtende } = usePalavrasDaConta();
   const { data: pedidoProfissional } = trpc.me.therapistRequest.useQuery();
   const whatsLiberacao =
     pedidoProfissional?.status === "pending"
@@ -146,7 +148,7 @@ export default function MyAppointments() {
             </Button>
             <Button variant="outline" onClick={() => setLocation("/psicologa")}>
               <UserRound className="w-4 h-4 mr-2" />
-              Quem me atende
+              {quemMeAtende}
             </Button>
           </div>
         </div>

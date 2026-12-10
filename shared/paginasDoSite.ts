@@ -119,7 +119,8 @@ export const TITULOS_DO_APP: Readonly<Record<string, string>> = {
   "/demonstracao": "Demonstração",
 };
 
-function tituloDoApp(caminho: string): string | null {
+function tituloDoApp(caminho: string, trocas?: Partial<Record<string, string>>): string | null {
+  if (trocas?.[caminho]) return trocas[caminho]!;
   for (const [rota, titulo] of Object.entries(TITULOS_DO_APP)) {
     if (new RegExp(`^${rota.replace(/:[^/]+/g, "[^/]+")}$`).test(caminho)) return titulo;
   }
@@ -133,13 +134,14 @@ export type MetaDaPagina = {
   indexar: boolean;
 };
 
-export function metaDaPagina(url: string): MetaDaPagina {
+/** `trocas`: título de uma rota que depende da conta (ex.: "/psicologa" → "Meu psicólogo"). */
+export function metaDaPagina(url: string, trocas?: Partial<Record<string, string>>): MetaDaPagina {
   const caminho = caminhoLimpo(url);
   const publica = PAGINAS_PUBLICAS.find((p) => p.caminho === caminho);
   if (publica) return { titulo: publica.titulo, descricao: publica.descricao, indexar: true };
   if (!rotaExiste(caminho)) {
     return { titulo: `Página não encontrada — ${MARCA}`, descricao: PAGINAS_PUBLICAS[0].descricao, indexar: false };
   }
-  const doApp = tituloDoApp(caminho);
+  const doApp = tituloDoApp(caminho, trocas);
   return { titulo: doApp ? `${doApp} — ${MARCA}` : MARCA, descricao: PAGINAS_PUBLICAS[0].descricao, indexar: false };
 }

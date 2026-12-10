@@ -34,6 +34,7 @@ import LumaOnboarding from "./LumaOnboarding";
 import { AvisoDoPlano } from "./SeuPlano";
 import { ConviteDaPsicologa } from "./ConviteDaPsicologa";
 import { FaixaDaDemonstracaoNoTopo } from "./FaixaDaDemonstracao";
+import { usePalavrasDaConta } from "@/hooks/usePalavrasDaConta";
 import { BadgeCheck, Brain, Calendar, CircleHelp, CreditCard, FileText, Gift, Handshake, LayoutDashboard, LogOut, MessageSquare, PanelLeft, Settings, Stethoscope, UserRound, Users, Video, Wallet } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -235,11 +236,18 @@ function DashboardLayoutContent({
   const seloDaRede = isTherapist
     ? (pedidosNaRede ?? []).filter((p) => p.status === "pendente").length
     : (situacaoNaRede?.convites ?? []).filter((c) => c.status === "pendente").length;
-  const menuItems = isTherapist
+  // "Indique…" e "Minha psicóloga…" seguem o gênero da conta (shared/genero.ts).
+  const palavras = usePalavrasDaConta();
+  const menuItems = (isTherapist
     ? [...therapistMenu, ...(isAdmin ? adminMenu : [])]
     : pacienteSemPsicologa
       ? [...patientMenu.slice(0, 5), { icon: Handshake, label: "Rede", path: "/rede" }, ...patientMenu.slice(5)]
-      : patientMenu;
+      : patientMenu
+  ).map((item) =>
+    item.path === "/indique" ? { ...item, label: palavras.indique }
+    : item.path === "/psicologa" ? { ...item, label: palavras.quemMeAtende }
+    : item,
+  );
   const activeMenuItem = menuItems.find(item => item.path === location);
 
   // Durante a videochamada, clicar num item do menu trocaria a rota e ENCERRARIA

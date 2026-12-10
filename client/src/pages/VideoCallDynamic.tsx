@@ -26,6 +26,7 @@ import { formatarData, formatarDataHora, formatarNascimento } from "@shared/data
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MODELOS_INTERNOS } from "@shared/prontuario";
 import { telefoneParaExibir } from "@shared/telefone";
+import { palavrasDoGenero } from "@shared/genero";
 import EditorDeAnotacao from "@/components/EditorDeAnotacao";
 import { textoSemMarkdown } from "@shared/notasMarkdown";
 import { tempoDaSessao } from "@shared/tempoDaSessao";
@@ -583,7 +584,7 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
               >
                 <ChatConversa
                   patientId={isTherapist ? patientId : undefined}
-                  titulo={isTherapist ? (patient ? `${patient.firstName} ${patient.lastName}` : "Mensagens") : psicologa.data?.nome?.trim() || "Quem me atende"}
+                  titulo={isTherapist ? (patient ? `${patient.firstName} ${patient.lastName}` : "Mensagens") : psicologa.data?.nome?.trim() || palavrasDoGenero(psicologa.data?.genero).quemMeAtende}
                   onClose={() => setShowChat(false)}
                   ativo={showChat}
                 />
