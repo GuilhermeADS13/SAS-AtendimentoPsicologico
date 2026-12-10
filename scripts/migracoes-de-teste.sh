@@ -22,6 +22,22 @@ PSQL="${PSQL:-psql}"
 # 0035 e 0036: agendador pg_cron/pg_net que acorda o Render
 PULAR="0024_ 0031_ 0034_ 0035_ 0036_ 0049_"
 
+# Os testes de integração conferem os arquivos no `storage.objects` do Supabase
+# (ver server/espacoDeArquivos.ts). No Postgres puro do CI essa tabela não existe,
+# e os testes quebravam no preparo: CI vermelho de 09/12 a 10/12/2026. Aqui vai só
+# o mínimo que eles usam; no Supabase (local ou real) a tabela já existe e o
+# `if not exists` não mexe em nada.
+$PSQL "$DATABASE_URL" -v ON_ERROR_STOP=1 -q <<'SQL'
+create schema if not exists storage;
+create table if not exists storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text,
+  name text,
+  metadata jsonb,
+  created_at timestamptz not null default now()
+);
+SQL
+
 for arquivo in drizzle/migrations/*.sql; do
   nome=$(basename "$arquivo")
   pular=""
