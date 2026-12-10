@@ -315,6 +315,14 @@ describe.runIf(RUN)("fluxo de integração (Postgres real)", () => {
     expect(conversas.find((c) => c.patientId === patientId)?.preview).toBe("mensagem antiga");
     expect(conversas.find((c) => c.patientId === outro.id)?.preview).toBe("oi 1");
     expect(conversas[0].patientId).toBe(outro.id);
+
+    // Selo do "Mensagens" da chamada: só a conversa daquele paciente; sem filtro,
+    // todas (é o selo do menu). Antes a chamada mostrava o total.
+    const [{ n: doPaciente }] = await sql`select count(*)::int as n from "chatMessages"
+      where "patientId" = ${patientId} and "senderRole" = 'patient' and "readAt" is null`;
+    expect(await caller.chat.unreadCount({ patientId: outro.id })).toBe(450);
+    expect(await caller.chat.unreadCount({ patientId })).toBe(doPaciente);
+    expect(await caller.chat.unreadCount()).toBeGreaterThanOrEqual(450 + doPaciente);
     await caller.patients.delete({ id: outro.id });
   });
 

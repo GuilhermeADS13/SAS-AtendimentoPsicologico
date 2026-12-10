@@ -239,6 +239,7 @@ export default function WebRTCCall({
   onError,
   onEndCall,
   areaTelaCheia,
+  extrasNaBarra,
   extrasTelaCheia,
   aoMudarTelaCheia,
 }: {
@@ -257,6 +258,8 @@ export default function WebRTCCall({
    * chat) vai junto.
    */
   areaTelaCheia?: HTMLElement | null;
+  /** Botões a mais na barra, sempre (ex.: Mensagens). */
+  extrasNaBarra?: ReactNode;
   /** Botões a mais na barra, só em tela cheia (o cabeçalho da página fica coberto). */
   extrasTelaCheia?: ReactNode;
   /** Avisa a página quando entra/sai da tela cheia (ela muda o layout do prontuário). */
@@ -1404,7 +1407,9 @@ export default function WebRTCCall({
           por cima do vídeo. A altura vem medida, porque no celular a barra
           quebra em 2 linhas — com um `bottom` fixo, a miniatura cobria a de cima. */}
       <div
-        className={`absolute right-3 h-20 w-28 sm:h-28 sm:w-40 lg:h-32 lg:w-48 ${
+        // Celular deitado (até 560px de altura): miniatura menor, senão ela subia
+        // por cima do relógio e do nome de quem está do outro lado.
+        className={`absolute right-3 h-20 w-28 sm:h-28 sm:w-40 lg:h-32 lg:w-48 [@media(max-height:560px)]:h-16 [@media(max-height:560px)]:w-24 ${
           selfViewHidden ? "hidden" : ""
         }`}
         style={{ bottom: alturaBarra + 20 }}
@@ -1475,7 +1480,7 @@ export default function WebRTCCall({
           vídeo, e no celular a barra quebrava em 3 linhas com a tela sobrando. */}
       <div
         ref={barraRef}
-        className="absolute inset-x-0 bottom-3 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-center gap-2 rounded-3xl bg-black/50 p-1.5 backdrop-blur"
+        className="absolute inset-x-0 bottom-3 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-center gap-2 rounded-3xl bg-black/50 p-1.5 backdrop-blur [@media(max-height:560px)]:gap-1"
       >
         <div className="flex">
           <Button
@@ -1661,6 +1666,7 @@ export default function WebRTCCall({
               </p>
             </PopoverContent>
           </Popover>
+        {extrasNaBarra}
         {emTelaCheia && extrasTelaCheia}
         <Button
           variant="secondary"

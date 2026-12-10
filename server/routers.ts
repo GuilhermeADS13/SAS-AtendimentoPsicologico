@@ -4912,43 +4912,49 @@ export const appRouter = router({
         return { typing: Date.now() - outro < CHAT_TYPING_TTL_MS };
       }),
 
-    // Total de não-lidas do usuário (badge do menu). Psicóloga: todos os pacientes.
-    unreadCount: protectedProcedure.query(async ({ ctx }) => {
-      const db = await getDb();
-      if (!db) return 0;
-      const therapist = await db
-        .select({ id: therapists.id })
-        .from(therapists)
-        .where(eq(therapists.userId, ctx.user.id))
-        .limit(1);
-      if (therapist.length) {
+    // Total de não-lidas do usuário (badge do menu). Psicóloga: todos os pacientes;
+    // com `patientId` (a sala da chamada), só a conversa daquele paciente — o selo
+    // do "Mensagens" da chamada somava todos e abria uma conversa sem nada novo
+    // (teste de 10/12/2026).
+    unreadCount: protectedProcedure
+      .input(z.object({ patientId: z.number().int().positive().optional() }).optional())
+      .query(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) return 0;
+        const therapist = await db
+          .select({ id: therapists.id })
+          .from(therapists)
+          .where(eq(therapists.userId, ctx.user.id))
+          .limit(1);
+        if (therapist.length) {
+          const rows = await db
+            .select({ n: sql<number>`count(*)` })
+            .from(chatMessages)
+            .where(
+              and(
+                eq(chatMessages.therapistId, therapist[0].id),
+                eq(chatMessages.senderRole, "patient"),
+                isNull(chatMessages.readAt),
+                input?.patientId ? eq(chatMessages.patientId, input.patientId) : undefined,
+              ),
+            );
+          return Number(rows[0]?.n ?? 0);
+        }
+        const paciente = await pacienteDoUsuario(db, { id: ctx.user.id, email: ctx.user.email });
+        if (!paciente) return 0;
         const rows = await db
           .select({ n: sql<number>`count(*)` })
           .from(chatMessages)
           .where(
             and(
-              eq(chatMessages.therapistId, therapist[0].id),
-              eq(chatMessages.senderRole, "patient"),
+              eq(chatMessages.therapistId, paciente.therapistId),
+              eq(chatMessages.patientId, paciente.id),
+              eq(chatMessages.senderRole, "therapist"),
               isNull(chatMessages.readAt),
             ),
           );
         return Number(rows[0]?.n ?? 0);
-      }
-      const paciente = await pacienteDoUsuario(db, { id: ctx.user.id, email: ctx.user.email });
-      if (!paciente) return 0;
-      const rows = await db
-        .select({ n: sql<number>`count(*)` })
-        .from(chatMessages)
-        .where(
-          and(
-            eq(chatMessages.therapistId, paciente.therapistId),
-            eq(chatMessages.patientId, paciente.id),
-            eq(chatMessages.senderRole, "therapist"),
-            isNull(chatMessages.readAt),
-          ),
-        );
-      return Number(rows[0]?.n ?? 0);
-    }),
+      }),
 
     // URL assinada (servidor) para baixar o anexo de uma mensagem do meu thread.
     attachmentUrl: protectedProcedure

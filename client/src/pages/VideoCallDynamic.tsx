@@ -19,7 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { AlertCircle, ChevronUp, CheckCircle2, Copy, ShieldAlert, Loader2, MessageSquare, NotebookPen } from "lucide-react";
+import { AlertCircle, ChevronUp, CheckCircle2, Columns2, Copy, ShieldAlert, Loader2, MessageSquare, NotebookPen } from "lucide-react";
 import { useLocation } from "wouter";
 import { emDemonstracao } from "@/lib/demonstracao";
 import { formatarData, formatarDataHora, formatarNascimento } from "@shared/datas";
@@ -53,6 +53,24 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
   // "Prontuário" esconde/mostra, para quem quiser o vídeo maior. No desktop ele
   // fica sempre ao lado.
   const [mostrarProntuario, setMostrarProntuario] = useState(true);
+  // "Ampliar" (desktop): o prontuário divide a tela com o vídeo, para escrever com
+  // folga. Fica lembrado neste aparelho.
+  const [prontuarioLargo, setProntuarioLargo] = useState(() => {
+    try {
+      return localStorage.getItem("sas-prontuario-largo") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const alternarProntuarioLargo = () => {
+    const novo = !prontuarioLargo;
+    setProntuarioLargo(novo);
+    try {
+      localStorage.setItem("sas-prontuario-largo", novo ? "1" : "0");
+    } catch {
+      /* armazenamento bloqueado: vale só nesta sala */
+    }
+  };
   // Confirmações de encerrar a chamada / marcar como realizada (modal, no lugar
   // do window.confirm).
   const [confirmarEncerrar, setConfirmarEncerrar] = useState(false);
@@ -96,7 +114,8 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
   // (conectados). Disponível quando há thread: psicóloga com paciente, ou o
   // próprio paciente. O badge de não lidas ajuda a achar o chat.
   const podeChat = allowed && (isTherapist ? patientId > 0 : true);
-  const chatUnread = trpc.chat.unreadCount.useQuery(undefined, {
+  // Psicóloga: só a conversa DESTE paciente (sem o filtro, o selo somava todos).
+  const chatUnread = trpc.chat.unreadCount.useQuery(isTherapist ? { patientId } : undefined, {
     enabled: podeChat,
     refetchInterval: 15000,
     retry: false,
@@ -235,11 +254,12 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
       setPatientPresent(true);
       // Só a psicóloga é avisada (som + toast) quando o paciente entra. Se ele já
       // estava (ela entrou depois ou recarregou), avisa sem o som de chegada.
+      // Avisos da chamada no TOPO: embaixo à direita cobriam as anotações.
       if (isTherapist && msg.jaNaSala) {
-        toast.info(`${msg.name} já está na sala`);
+        toast.info(`${msg.name} já está na sala`, { position: "top-center" });
       } else if (isTherapist) {
         playPresenceChime();
-        toast.info(`${msg.name} entrou na sala`);
+        toast.info(`${msg.name} entrou na sala`, { position: "top-center" });
       }
     }
     if (msg.type === "patient-left") setPatientPresent(false);
@@ -260,6 +280,28 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
     { enabled: isTherapist && patientId > 0 },
   );
   const lastSession = patientSessions[0];
+
+  // Quem está do outro lado, pelo nome (cabeçalho e aviso de mensagem nova).
+  const nomeDoOutroLado = isTherapist
+    ? patient ? `${patient.firstName} ${patient.lastName}`.trim() : ""
+    : psicologa.data?.nome?.trim() ?? "";
+
+  // Mensagem nova com o chat fechado: aviso no topo com "Abrir". Só o selo no
+  // botão passava despercebido, dos dois lados (teste de 10/12/2026). As que já
+  // estavam sem ler quando a sala abriu ficam só no selo, sem aviso.
+  const naoLidasAntesRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (chatUnread.data === undefined) return;
+    const antes = naoLidasAntesRef.current;
+    naoLidasAntesRef.current = chatUnread.data;
+    if (antes === null || chatUnread.data <= antes || showChat) return;
+    toast.info(nomeDoOutroLado ? `Nova mensagem de ${nomeDoOutroLado}` : "Nova mensagem no chat", {
+      position: "top-center",
+      duration: 8000, // no meio da conversa, os 4 s padrão passam sem ser vistos
+      action: { label: "Abrir", onClick: () => setShowChat(true) },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatUnread.data]);
 
   /**
    * Dá para virar sessão do prontuário? Precisa de anotação escrita, de consulta
@@ -419,14 +461,17 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
           topo, 3,5rem, e o respiro de 2rem): o `h-full` sozinho não segurava,
           nenhum pai tem altura definida, e quando o vídeo do outro lado chegava, o
           tamanho natural dele (4:3, 16:9, celular em pé) esticava a página e jogava
-          os controles para baixo da dobra (teste de 10/12/2026). */}
+          os controles para baixo da dobra (teste de 10/12/2026).
+          O título é "Consulta com <nome>", dos dois lados: "Videochamada" vinha
+          repetido (a barra do topo já diz) e o paciente lia "Consulta em tempo
+          real", sem saber com quem. Mais baixo, sobra altura para o vídeo e as
+          anotações. */}
       <div className="space-y-4 h-full lg:h-[calc(100dvh-5.5rem)] [@media(max-height:560px)]:h-[calc(100dvh-5.5rem)] flex flex-col [@media(max-height:560px)]:space-y-2">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <h1 className="text-2xl font-bold text-foreground sm:text-3xl [@media(max-height:560px)]:hidden">Videochamada</h1>
-            <p className="truncate font-medium text-muted-foreground [@media(max-height:560px)]:text-sm">
-              {patient ? `Consulta com ${patient.firstName} ${patient.lastName}` : "Consulta em tempo real"}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold text-foreground sm:text-2xl [@media(max-height:560px)]:text-base">
+              {nomeDoOutroLado ? `Consulta com ${nomeDoOutroLado}` : "Videochamada"}
+            </h1>
             {scheduledAt && (
               <p className="text-sm text-muted-foreground [@media(max-height:560px)]:hidden">
                 {new Date(scheduledAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
@@ -434,21 +479,23 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
               </p>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          {/* flex-wrap: no celular em pé os 4 botões da psicóloga saíam pela lateral. */}
+          <div className="flex flex-wrap items-center gap-2">
             {/* Chat dentro da chamada. Mesmo nome/ícone do menu "Mensagens" e
-                sempre visível — uma cliente não achava o chat na sessão. */}
+                sempre visível — uma cliente não achava o chat na sessão. Botão
+                CHEIO (cor da marca) e com o número dentro: contornado e pequeno,
+                passava despercebido dos dois lados (teste de 10/12/2026). Há
+                outro igual na barra de controles do vídeo. */}
             {podeChat && (
               <Button
-                variant="outline"
-                size="sm"
                 onClick={() => setShowChat(true)}
-                className="relative"
                 title="Abrir mensagens"
+                aria-label={chatNaoLidas > 0 ? `Abrir mensagens, ${chatNaoLidas} não lidas` : "Abrir mensagens"}
               >
-                <MessageSquare className="w-4 h-4 mr-1.5" />
+                <MessageSquare className="size-4" />
                 Mensagens
                 {chatNaoLidas > 0 && (
-                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">
+                  <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">
                     {chatNaoLidas}
                   </span>
                 )}
@@ -544,25 +591,31 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
                 onEndCall={handleEndCall}
                 areaTelaCheia={areaChamada}
                 aoMudarTelaCheia={setTelaCheia}
+                // Mensagens na barra do vídeo também, SEMPRE (antes só aparecia em
+                // tela cheia): é para onde se olha na chamada. Com mensagem nova,
+                // fica na cor da marca.
+                extrasNaBarra={
+                  podeChat && (
+                    <Button
+                      variant={chatNaoLidas > 0 ? "default" : "secondary"}
+                      onClick={() => setShowChat(true)}
+                      className="relative h-9 rounded-full px-3 sm:px-4"
+                      aria-label={chatNaoLidas > 0 ? `Mensagens, ${chatNaoLidas} não lidas` : "Mensagens"}
+                      title="Mensagens"
+                    >
+                      <MessageSquare className="size-4" />
+                      {/* O nome só onde a barra cabe numa linha (no celular, só o ícone). */}
+                      <span className="hidden lg:inline [@media(max-height:560px)]:hidden">Mensagens</span>
+                      {chatNaoLidas > 0 && (
+                        <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-bold text-white">
+                          {chatNaoLidas}
+                        </span>
+                      )}
+                    </Button>
+                  )
+                }
                 extrasTelaCheia={
                   <>
-                    {podeChat && (
-                      <Button
-                        variant="secondary"
-                        size="icon"
-                        onClick={() => setShowChat(true)}
-                        className="relative rounded-full"
-                        aria-label="Mensagens"
-                        title="Mensagens"
-                      >
-                        <MessageSquare className="h-4 w-4" />
-                        {chatNaoLidas > 0 && (
-                          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">
-                            {chatNaoLidas}
-                          </span>
-                        )}
-                      </Button>
-                    )}
                     {/* No desktop o prontuário já fica ao lado do vídeo. */}
                     {isTherapist && patient && (
                       <Button
@@ -616,11 +669,19 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
           )}
 
           {/* Prontuário — no fluxo, junto do vídeo: ao lado (desktop e celular
-              deitado) ou embaixo (celular em pé). Ver `mostrarProntuario`. */}
+              deitado) ou embaixo (celular em pé). Ver `mostrarProntuario`.
+              Anotações vêm PRIMEIRO e o campo ocupa a altura toda: é o que a
+              psicóloga usa durante a sessão. No desktop o painel ficou mais largo
+              (com 320px a barra de formatação quebrava em 4 linhas e sobravam
+              ~150px para escrever) e "Ampliar" divide a tela com o vídeo. O
+              histórico saiu de baixo do campo para uma aba própria (teste de
+              10/12/2026). */}
           {patient && (
             <>
               <div
-                className={`flex shrink-0 flex-col overflow-hidden border-border bg-card lg:w-80 lg:rounded-lg lg:border max-lg:landscape:h-auto max-lg:landscape:w-[42%] ${
+                className={`flex shrink-0 flex-col overflow-hidden border-border bg-card lg:rounded-lg lg:border ${
+                  prontuarioLargo ? "lg:w-1/2" : "lg:w-96 xl:w-[26rem]"
+                } max-lg:landscape:h-auto max-lg:landscape:w-[42%] ${
                   telaCheia
                     ? // Tela cheia no celular: colado no vídeo, sem moldura.
                       "max-lg:h-[52%] max-lg:border-t max-lg:landscape:border-l max-lg:landscape:border-t-0"
@@ -628,9 +689,20 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
                       "max-lg:h-[70vh] max-lg:rounded-lg max-lg:border"
                 } ${mostrarProntuario ? "" : "max-lg:hidden"}`}
               >
-                <div className="bg-primary/10 p-4 border-b border-border">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-semibold text-foreground">Prontuário</h2>
+                <div className="flex items-center justify-between gap-2 border-b border-border bg-primary/10 px-4 py-2">
+                  <h2 className="font-semibold text-foreground">Prontuário</h2>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="hidden lg:inline-flex"
+                      onClick={alternarProntuarioLargo}
+                      aria-pressed={prontuarioLargo}
+                      title={prontuarioLargo ? "Voltar o vídeo ao tamanho maior" : "Dividir a tela: mais espaço para escrever"}
+                    >
+                      <Columns2 className="size-4" />
+                      {prontuarioLargo ? "Reduzir" : "Ampliar"}
+                    </Button>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -643,19 +715,105 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
                   </div>
                 </div>
 
-              <div className="flex-1 overflow-y-auto">
-                <Tabs defaultValue="info" className="w-full">
-                  <TabsList className="w-full rounded-none border-b">
-                    <TabsTrigger value="info" className="flex-1">
-                      Info
+                <Tabs defaultValue="notes" className="min-h-0 flex-1 gap-0">
+                  <TabsList className="h-10 w-full shrink-0 rounded-none border-b">
+                    <TabsTrigger value="notes">Anotações</TabsTrigger>
+                    <TabsTrigger value="historico">
+                      Histórico
+                      {patientSessions.length > 0 && (
+                        <span className="tabular-nums text-muted-foreground">({patientSessions.length})</span>
+                      )}
                     </TabsTrigger>
-                    <TabsTrigger value="notes" className="flex-1">
-                      Anotações
-                    </TabsTrigger>
+                    <TabsTrigger value="info">Paciente</TabsTrigger>
                   </TabsList>
 
-                  {/* Info Tab */}
-                  <TabsContent value="info" className="p-4 space-y-4">
+                  {/* Anotações — SOAP/markdown, modelos e auto-save. O campo cresce
+                      até o fim do painel. */}
+                  <TabsContent value="notes" className="flex min-h-0 flex-col overflow-y-auto p-3">
+                    <EditorDeAnotacao
+                      className="flex-1"
+                      minAltura="min-h-[160px]"
+                      valor={sessionNotes}
+                      aoMudar={setSessionNotes}
+                      modelos={[...MODELOS_INTERNOS, ...templates.map((t) => ({ nome: t.nome, corpo: t.corpo }))]}
+                      placeholder="O que você quer registrar desta sessão. Um modelo acima já monta a estrutura, e o que você escreve salva sozinho."
+                      rodape={
+                        <>
+                          <span className="text-muted-foreground">
+                            {!notesEnabled && "Sala avulsa — a anotação não fica vinculada a uma consulta"}
+                            {notesEnabled && autoSaveStatus === "saving" && (
+                              <span className="flex items-center gap-1"><Loader2 className="size-3 animate-spin" /> Salvando…</span>
+                            )}
+                            {notesEnabled && autoSaveStatus === "saved" && (
+                              <span className="flex items-center gap-1 text-green-700 dark:text-green-400">
+                                <CheckCircle2 className="size-3" /> Salvo
+                              </span>
+                            )}
+                            {notesEnabled && autoSaveStatus === "error" && (
+                              <span className="text-destructive">Não consegui salvar — verifique a conexão</span>
+                            )}
+                            {notesEnabled && autoSaveStatus === "idle" && "Salva sozinho enquanto você escreve."}
+                          </span>
+                          {sessionNotes.trim() && (
+                            <span className="shrink-0 tabular-nums text-muted-foreground">
+                              {sessionNotes.trim().split(/\s+/).length} palavras
+                            </span>
+                          )}
+                        </>
+                      }
+                    />
+                  </TabsContent>
+
+                  {/* Sessões anteriores (e as chamadas), para consultar sem sair da sala. */}
+                  <TabsContent value="historico" className="min-h-0 space-y-4 overflow-y-auto p-4">
+                    {patientSessions.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">Nenhuma sessão registrada ainda.</p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {patientSessions.map((session) => (
+                          <li key={session.id} className="rounded-md border border-border/60 bg-muted/30 p-3 text-sm">
+                            <p className="font-semibold text-foreground">{formatarData(session.startedAt)}</p>
+                            <p className="mt-1 line-clamp-4 text-muted-foreground">
+                              {textoSemMarkdown(session.clinicalNotes || session.subjective || session.assessment || "—")}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {notesEnabled && (recordings.data?.length ?? 0) > 0 && (
+                      <div className="border-t border-border pt-3">
+                        <p className="text-xs font-semibold text-foreground mb-2">
+                          Gravações
+                        </p>
+                        <div className="space-y-2">
+                          {recordings.data?.map((rec) => (
+                            <div key={rec.id} className="bg-muted/30 rounded p-2 text-xs border border-border/50 flex items-center justify-between gap-2">
+                              <span className="text-muted-foreground">
+                                {rec.startedAt ? formatarDataHora(rec.startedAt) : "—"}
+                                {rec.duration ? ` · ${Math.round(rec.duration / 60)}min` : ""}
+                              </span>
+                              {rec.recordingUrl ? (
+                                <a
+                                  href={rec.recordingUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-primary underline shrink-0"
+                                >
+                                  Ver
+                                </a>
+                              ) : (
+                                <span className="text-muted-foreground shrink-0">sem gravação</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </TabsContent>
+
+                  {/* Dados do paciente */}
+                  <TabsContent value="info" className="min-h-0 space-y-4 overflow-y-auto p-4">
                     <div>
                       <p className="text-xs text-muted-foreground uppercase">
                         Nome
@@ -708,97 +866,8 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
                       </p>
                     </div>
                   </TabsContent>
-
-                  {/* Notes Tab — SOAP/markdown, modelos e auto-save */}
-                  <TabsContent value="notes" className="flex min-h-0 flex-col gap-3 p-4">
-                        <EditorDeAnotacao
-                          valor={sessionNotes}
-                          aoMudar={setSessionNotes}
-                          modelos={[...MODELOS_INTERNOS, ...templates.map((t) => ({ nome: t.nome, corpo: t.corpo }))]}
-                          placeholder="O que você quer registrar desta sessão. Um modelo acima já monta a estrutura, e o que você escreve salva sozinho."
-                          rodape={
-                            <>
-                              <span className="text-muted-foreground">
-                                {!notesEnabled && "Sala avulsa — a anotação não fica vinculada a uma consulta"}
-                                {notesEnabled && autoSaveStatus === "saving" && (
-                                  <span className="flex items-center gap-1"><Loader2 className="size-3 animate-spin" /> Salvando…</span>
-                                )}
-                                {notesEnabled && autoSaveStatus === "saved" && (
-                                  <span className="flex items-center gap-1 text-green-700 dark:text-green-400">
-                                    <CheckCircle2 className="size-3" /> Salvo
-                                  </span>
-                                )}
-                                {notesEnabled && autoSaveStatus === "error" && (
-                                  <span className="text-destructive">Não consegui salvar — verifique a conexão</span>
-                                )}
-                                {notesEnabled && autoSaveStatus === "idle" && "Salva sozinho enquanto você escreve."}
-                              </span>
-                              {sessionNotes.trim() && (
-                                <span className="shrink-0 tabular-nums text-muted-foreground">
-                                  {sessionNotes.trim().split(/\s+/).length} palavras
-                                </span>
-                              )}
-                            </>
-                          }
-                        />
-
-                        <div className="border-t border-border pt-3">
-                          <p className="text-xs font-semibold text-foreground mb-2">
-                            Histórico de Sessões
-                          </p>
-                          <div className="space-y-2 max-h-32 overflow-y-auto">
-                            {patientSessions.length === 0 ? (
-                              <p className="text-xs text-muted-foreground">
-                                Nenhuma sessão registrada ainda.
-                              </p>
-                            ) : (
-                              patientSessions.map((session) => (
-                                <div key={session.id} className="bg-muted/30 rounded p-2 text-xs border border-border/50">
-                                  <p className="font-semibold text-foreground">
-                                    {formatarData(session.startedAt)}
-                                  </p>
-                                  <p className="text-muted-foreground mt-1 line-clamp-2">
-                                    {textoSemMarkdown(session.clinicalNotes || session.subjective || session.assessment || "—")}
-                                  </p>
-                                </div>
-                              ))
-                            )}
-                          </div>
-                        </div>
-
-                        {notesEnabled && (recordings.data?.length ?? 0) > 0 && (
-                          <div className="border-t border-border pt-3">
-                            <p className="text-xs font-semibold text-foreground mb-2">
-                              Gravações
-                            </p>
-                            <div className="space-y-2 max-h-32 overflow-y-auto">
-                              {recordings.data?.map((rec) => (
-                                <div key={rec.id} className="bg-muted/30 rounded p-2 text-xs border border-border/50 flex items-center justify-between gap-2">
-                                  <span className="text-muted-foreground">
-                                    {rec.startedAt ? formatarDataHora(rec.startedAt) : "—"}
-                                    {rec.duration ? ` · ${Math.round(rec.duration / 60)}min` : ""}
-                                  </span>
-                                  {rec.recordingUrl ? (
-                                    <a
-                                      href={rec.recordingUrl}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="text-primary underline shrink-0"
-                                    >
-                                      Ver
-                                    </a>
-                                  ) : (
-                                    <span className="text-muted-foreground shrink-0">sem gravação</span>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                  </TabsContent>
                 </Tabs>
               </div>
-            </div>
             </>
           )}
         </div>
