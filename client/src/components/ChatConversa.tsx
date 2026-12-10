@@ -352,7 +352,11 @@ export default function ChatConversa({
                 setVendoResultados(true);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Escape") fecharBusca();
+                if (e.key === "Escape") {
+                  // Marca como tratado: na chamada, o Esc também fecha a gaveta do chat.
+                  e.preventDefault();
+                  fecharBusca();
+                }
               }}
               placeholder="Buscar nas mensagens"
               className="h-9 bg-card pl-9"

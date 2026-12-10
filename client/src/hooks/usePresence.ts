@@ -4,6 +4,8 @@ import { getAccessToken } from "@/lib/supabase";
 export type PresenceMessage = {
   type: "patient-joined" | "patient-left";
   name: string;
+  /** O paciente já estava na sala quando a psicóloga entrou (ou recarregou). */
+  jaNaSala?: boolean;
 };
 
 /**

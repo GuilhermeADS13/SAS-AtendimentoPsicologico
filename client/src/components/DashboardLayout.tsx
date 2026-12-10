@@ -112,7 +112,7 @@ export default function DashboardLayout({
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
   });
   const { loading, user } = useAuth();
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
@@ -160,7 +160,10 @@ export default function DashboardLayout({
   }
 
   return (
+    // Na videochamada o menu abre recolhido (só os ícones): o vídeo ganha a largura.
+    // Cada página monta o próprio layout, então ao sair da chamada ele volta aberto.
     <SidebarProvider
+      defaultOpen={!location.startsWith("/videocall")}
       style={
         {
           "--sidebar-width": `${sidebarWidth}px`,
@@ -429,13 +432,16 @@ function DashboardLayoutContent({
             </span>
           </div>
           <FaixaDaDemonstracaoNoTopo />
-          {isTherapist ? <NotificationsBell /> : <PatientNotificationsBell />}
+          {/* Na chamada, o sino e os avisos saem: o selo de notificações distraía, e
+              os avisos acima da página empurravam a barra de controles para baixo
+              da dobra (a sala ocupa 100% da altura). Teste de 10/12/2026. */}
+          {!emChamada && (isTherapist ? <NotificationsBell /> : <PatientNotificationsBell />)}
         </div>
         {/* div, não main: o SidebarInset já é o <main> da página (dois confundem o leitor de tela). */}
         {/* Na demonstração, no celular, a faixa fica fixa embaixo: o pb-20 evita que ela cubra o fim da tela. */}
         <div id="conteudo" tabIndex={-1} className={cn("flex-1 p-4 outline-none", emDemonstracao() && "pb-20 md:pb-4")}>
-          {isTherapist ? <AvisoDoPlano /> : <ConviteDaPsicologa />}
-          <AvisoInstalarApp />
+          {!emChamada && (isTherapist ? <AvisoDoPlano /> : <ConviteDaPsicologa />)}
+          {!emChamada && <AvisoInstalarApp />}
           {children}
         </div>
       </SidebarInset>

@@ -80,6 +80,16 @@ export function createPresenceWss(): WebSocketServer {
       if (role === "patient") {
         broadcastToRole(room, "therapist", { type: "patient-joined", name });
       }
+      // Psicóloga que entra (ou recarrega a página) com o paciente já na sala:
+      // sem isto, a tela dela dizia "Aguardando o paciente entrar…" e ficava sem
+      // cronômetro, com a chamada rolando (teste de 10/12/2026).
+      if (role === "therapist") {
+        existing.forEach((outro) => {
+          if (outro.role === "patient" && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "patient-joined", name: outro.name, jaNaSala: true }));
+          }
+        });
+      }
     };
 
     ws.on("message", async (raw) => {
@@ -127,7 +137,10 @@ export function createPresenceWss(): WebSocketServer {
       if (!clients) return;
       clients.delete(client);
       if (clients.size === 0) rooms.delete(room);
-      if (client.role === "patient") {
+      // Com outro paciente ainda na sala (chamada em grupo, ou a mesma pessoa em
+      // duas abas), a sala não esvaziou: o aviso tiraria o cronômetro da psicóloga.
+      const aindaHaPaciente = Array.from(clients).some((c) => c.role === "patient");
+      if (client.role === "patient" && !aindaHaPaciente) {
         broadcastToRole(room, "therapist", { type: "patient-left", name: client.name });
       }
     });

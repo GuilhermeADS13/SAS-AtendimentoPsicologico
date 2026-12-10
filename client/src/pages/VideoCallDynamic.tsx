@@ -233,8 +233,11 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
   usePresence(joined && allowed ? room : "", presenceRole, presenceName, (msg) => {
     if (msg.type === "patient-joined") {
       setPatientPresent(true);
-      // Só a psicóloga é avisada (som + toast) quando o paciente entra.
-      if (isTherapist) {
+      // Só a psicóloga é avisada (som + toast) quando o paciente entra. Se ele já
+      // estava (ela entrou depois ou recarregou), avisa sem o som de chegada.
+      if (isTherapist && msg.jaNaSala) {
+        toast.info(`${msg.name} já está na sala`);
+      } else if (isTherapist) {
         playPresenceChime();
         toast.info(`${msg.name} entrou na sala`);
       }
@@ -411,8 +414,13 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
           os botões ocupavam a tela inteira e o VÍDEO — que é o motivo da página —
           começava abaixo da dobra. Abaixo de 560px de altura, o cabeçalho encolhe
           para uma linha: o nome do paciente basta (a barra do topo já diz
-          "Videochamada") e a data sai, porque a consulta é agora. */}
-      <div className="space-y-4 h-full flex flex-col [@media(max-height:560px)]:space-y-2">
+          "Videochamada") e a data sai, porque a consulta é agora.
+          No desktop e no celular deitado a altura é FIXA (a tela menos a barra do
+          topo, 3,5rem, e o respiro de 2rem): o `h-full` sozinho não segurava,
+          nenhum pai tem altura definida, e quando o vídeo do outro lado chegava, o
+          tamanho natural dele (4:3, 16:9, celular em pé) esticava a página e jogava
+          os controles para baixo da dobra (teste de 10/12/2026). */}
+      <div className="space-y-4 h-full lg:h-[calc(100dvh-5.5rem)] [@media(max-height:560px)]:h-[calc(100dvh-5.5rem)] flex flex-col [@media(max-height:560px)]:space-y-2">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <h1 className="text-2xl font-bold text-foreground sm:text-3xl [@media(max-height:560px)]:hidden">Videochamada</h1>
@@ -506,11 +514,6 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
           {/* Deitado, 55vh = ~215px e ainda sobrava página para rolar; aí o vídeo
               usa a altura que restou na tela, sem empurrar nada para baixo. */}
           <div className="relative flex-1 min-h-[55vh] bg-black rounded-lg overflow-hidden flex flex-col lg:min-h-0 [@media(max-height:560px)]:min-h-0 group-data-[tela-cheia=sim]/area:min-h-0 group-data-[tela-cheia=sim]/area:rounded-none lg:group-data-[tela-cheia=sim]/area:rounded-lg">
-            {isTherapist && !patientPresent && !error && (
-              <div className="pointer-events-none absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[calc(100%-1.5rem)] rounded-full bg-black/70 px-4 py-1.5 text-xs font-medium text-white shadow">
-                Aguardando o paciente entrar…
-              </div>
-            )}
             {patientPresent && (
               // No zero, pisca só para a psicóloga: é ela quem conduz o fim da sessão,
               // e um alerta piscando na tela do paciente interromperia a fala dele.
@@ -528,6 +531,15 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
               <WebRTCCall
                 roomName={room}
                 role={presenceRole}
+                // Um aviso só (havia dois: "entrar", da presença, e "conectar", da
+                // chamada), e que some quando o vídeo conecta.
+                textoEsperando={
+                  isTherapist
+                    ? patientPresent
+                      ? "Conectando com o paciente…"
+                      : "Aguardando o paciente entrar…"
+                    : palavrasDoGenero(psicologa.data?.genero).conectandoCom
+                }
                 onError={(err) => setError(err)}
                 onEndCall={handleEndCall}
                 areaTelaCheia={areaChamada}
@@ -579,7 +591,18 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
                 onClick={() => setShowChat(false)}
                 aria-hidden="true"
               />
+              {/* Fechada, a gaveta só sai da tela (translate): sem `inert`, o Tab
+                  ainda chegava na caixa de texto invisível e dava para mandar
+                  mensagem sem ver (teste de 10/12/2026). Esc fecha. */}
               <div
+                inert={!showChat}
+                onKeyDown={(e) => {
+                  // Não fecha quando o Esc era de outra coisa: busca/edição do chat
+                  // (marcam preventDefault) ou um seletor aberto em portal (emoji, GIF).
+                  if (e.key === "Escape" && !e.defaultPrevented && e.currentTarget.contains(e.target as Node)) {
+                    setShowChat(false);
+                  }
+                }}
                 className={`fixed inset-y-0 right-0 z-50 flex w-96 max-w-[92vw] flex-col overflow-hidden border-l border-border bg-card shadow-xl transition-transform ${showChat ? "translate-x-0" : "translate-x-full"}`}
               >
                 <ChatConversa

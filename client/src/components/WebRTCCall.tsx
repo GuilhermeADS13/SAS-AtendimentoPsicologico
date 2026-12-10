@@ -116,9 +116,11 @@ const FUNDOS = [
 ] as const;
 
 /**
- * Selinho de engrenagem no CANTO de um ícone (microfone/câmera/alto-falante) que
- * abre a escolha do dispositivo daquele ícone — em vez de uma engrenagem central.
- * É irmão do botão principal (não aninhado), para não virar botão dentro de botão.
+ * Engrenagem colada à DIREITA do botão principal (microfone/câmera/alto-falante),
+ * formando uma pílula só, que abre a escolha do dispositivo daquele ícone. Antes
+ * era um selinho de 16px no canto, pequeno demais e por cima do botão (teste de
+ * 10/12/2026). É irmão do botão principal (não aninhado), para não virar botão
+ * dentro de botão; o principal usa `rounded-l-full rounded-r-none`.
  */
 function BadgeConfig({
   titulo,
@@ -142,11 +144,11 @@ function BadgeConfig({
         <button
           type="button"
           onClick={(e) => e.stopPropagation()}
-          className="absolute -bottom-1 -right-1 z-10 flex h-4 w-4 items-center justify-center rounded-full border border-black/10 bg-white text-neutral-800 shadow hover:bg-neutral-100"
+          className="flex h-9 w-7 items-center justify-center rounded-r-full border-l border-black/15 bg-secondary text-secondary-foreground outline-none transition-colors hover:bg-secondary/80 focus-visible:ring-[3px] focus-visible:ring-ring/50"
           aria-label={`Configurar ${titulo.toLowerCase()}`}
           title={`Escolher ${titulo.toLowerCase()}`}
         >
-          <Settings className="h-2.5 w-2.5" />
+          <Settings className="h-3.5 w-3.5" />
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" className="w-64 p-3" container={container}>
@@ -233,6 +235,7 @@ function preferirAudioRedundante(pc: RTCPeerConnection) {
 export default function WebRTCCall({
   roomName,
   role,
+  textoEsperando,
   onError,
   onEndCall,
   areaTelaCheia,
@@ -241,6 +244,9 @@ export default function WebRTCCall({
 }: {
   roomName: string;
   role: Role;
+  /** O aviso enquanto o outro lado não conecta (a página sabe se o paciente já
+   *  está na sala e o gênero de quem atende). */
+  textoEsperando?: string;
   onError?: (error: string) => void;
   /** Encerrar fica na MESMA barra dos outros controles, como nos apps de vídeo. */
   onEndCall?: () => void;
@@ -1362,7 +1368,9 @@ export default function WebRTCCall({
                   falando[r.id] ? "opacity-100" : "opacity-0",
                 )}
               />
-              {emGrupo && (
+              {/* O nome aparece também na chamada a dois, depois que conecta (antes,
+                  só em grupo — no teste de 10/12/2026 faltava saber quem era quem). */}
+              {(emGrupo || r.conectado) && (
                 <span className="pointer-events-none absolute left-2 top-2 max-w-[80%] truncate rounded-full bg-black/60 px-2.5 py-0.5 text-xs font-medium text-white">
                   {r.nome || (r.role === "therapist" ? "Psicóloga" : "Participante")}
                 </span>
@@ -1384,7 +1392,7 @@ export default function WebRTCCall({
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="flex items-center gap-2 rounded-full bg-black/60 px-4 py-2 text-sm text-white">
             <Loader2 className="h-4 w-4 animate-spin" />
-            {role === "therapist" ? "Aguardando o paciente conectar…" : "Conectando com a psicóloga…"}
+            {textoEsperando ?? (role === "therapist" ? "Aguardando o paciente conectar…" : "Conectando com quem te atende…")}
           </div>
         </div>
       )}
@@ -1410,6 +1418,9 @@ export default function WebRTCCall({
             localFalando ? "ring-2 ring-green-400" : "border border-white/20"
           }`}
         />
+        <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-medium text-white">
+          Você
+        </span>
         <button
           type="button"
           onClick={toggleSelfView}
@@ -1466,12 +1477,12 @@ export default function WebRTCCall({
         ref={barraRef}
         className="absolute inset-x-0 bottom-3 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-center gap-2 rounded-3xl bg-black/50 p-1.5 backdrop-blur"
       >
-        <div className="relative">
+        <div className="flex">
           <Button
             variant={micOn ? "secondary" : "destructive"}
             size="icon"
             onClick={toggleMic}
-            className="rounded-full"
+            className="rounded-l-full rounded-r-none"
             aria-label={micOn ? "Desligar microfone" : "Ligar microfone"}
             title={micOn ? "Desligar microfone" : "Ligar microfone"}
           >
@@ -1486,13 +1497,13 @@ export default function WebRTCCall({
             container={containerDosMenus}
           />
         </div>
-        <div className="relative">
+        <div className="flex">
           <Popover onOpenChange={(o) => { if (o) void atualizarDispositivos(); }}>
             <PopoverTrigger asChild>
               <Button
                 variant={volumeRemoto === 0 ? "destructive" : "secondary"}
                 size="icon"
-                className="rounded-full"
+                className={podeTrocarAltoFalante ? "rounded-l-full rounded-r-none" : "rounded-full"}
                 aria-label="Volume do outro lado"
                 title="Volume do outro lado (só no seu aparelho)"
               >
@@ -1546,12 +1557,12 @@ export default function WebRTCCall({
             />
           )}
         </div>
-        <div className="relative">
+        <div className="flex">
           <Button
             variant={camOn ? "secondary" : "destructive"}
             size="icon"
             onClick={toggleCam}
-            className="rounded-full"
+            className="rounded-l-full rounded-r-none"
             aria-label={camOn ? "Desligar câmera" : "Ligar câmera"}
             title={camOn ? "Desligar câmera" : "Ligar câmera"}
           >

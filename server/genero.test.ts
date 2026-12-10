@@ -5,10 +5,10 @@ import { metaDaPagina } from "../shared/paginasDoSite";
 /** QA de 09/12/2026, item 17: o texto não presume o gênero de quem atende. */
 describe("palavrasDoGenero", () => {
   it("psicóloga, psicólogo e neutro (sem escolha)", () => {
-    expect(palavrasDoGenero("feminino")).toMatchObject({ indique: "Indique uma colega", souProfissional: "Sou psicóloga", quemMeAtende: "Minha psicóloga", naoSouPaciente: "Não sou paciente dela" });
-    expect(palavrasDoGenero("masculino")).toMatchObject({ indique: "Indique um colega", souProfissional: "Sou psicólogo", quemMeAtende: "Meu psicólogo", naoSouPaciente: "Não sou paciente dele" });
+    expect(palavrasDoGenero("feminino")).toMatchObject({ indique: "Indique uma colega", souProfissional: "Sou psicóloga", quemMeAtende: "Minha psicóloga", naoSouPaciente: "Não sou paciente dela", conectandoCom: "Conectando com a psicóloga…" });
+    expect(palavrasDoGenero("masculino")).toMatchObject({ indique: "Indique um colega", souProfissional: "Sou psicólogo", quemMeAtende: "Meu psicólogo", naoSouPaciente: "Não sou paciente dele", conectandoCom: "Conectando com o psicólogo…" });
     for (const g of [null, undefined, "", "outro"]) {
-      expect(palavrasDoGenero(g)).toMatchObject({ indique: "Indique colegas", souProfissional: "Sou profissional", quemMeAtende: "Quem me atende", naoSouPaciente: "Não sou paciente" });
+      expect(palavrasDoGenero(g)).toMatchObject({ indique: "Indique colegas", souProfissional: "Sou profissional", quemMeAtende: "Quem me atende", naoSouPaciente: "Não sou paciente", conectandoCom: "Conectando com quem te atende…" });
     }
   });
 
