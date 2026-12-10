@@ -300,6 +300,8 @@ export default function Luma() {
       if (!emDemonstracao()) setErros(n => n + 1);
       setMessages(current => [...current, {
         role: "assistant",
+        // Falha de verdade ganha o ícone de alerta no balão, não só a coruja.
+        erro: !emDemonstracao(),
         // Na demonstração nada chega ao servidor (lib/demonstracao.ts recusa a
         // gravação): dizer "não consegui concluir" parecia defeito.
         content: emDemonstracao()
@@ -432,12 +434,21 @@ export default function Luma() {
                 : "Tire dúvidas sobre como usar o VozInterior. Este modo não acessa prontuários e não oferece orientação clínica."}
             </p>
           </div>
-          {messages.length > 0 && (
-            <Button variant="outline" className="bg-card md:shrink-0" onClick={resetConversation}>
-              <MessageCirclePlus className="size-4" />
-              Nova conversa
-            </Button>
-          )}
+          {/* O botão aparecer na 1ª mensagem empurrava o chat 52 px para baixo no
+              celular (QA de 10/12/2026). Agora ele ocupa o lugar desde o início
+              (invisível até haver conversa) e, abaixo de md, não aparece: lá o
+              "Voltar ao início" do próprio chat faz o mesmo. */}
+          <Button
+            variant="outline"
+            className={cn(
+              "hidden bg-card transition-[opacity,visibility] duration-200 md:inline-flex md:shrink-0 motion-reduce:transition-none",
+              messages.length > 0 ? "visible opacity-100" : "invisible opacity-0",
+            )}
+            onClick={resetConversation}
+          >
+            <MessageCirclePlus className="size-4" />
+            Nova conversa
+          </Button>
         </header>
 
         {/* Lateral só a partir do xl: com o menu lateral aberto, em 1024px sobravam

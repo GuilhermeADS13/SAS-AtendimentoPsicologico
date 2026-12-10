@@ -4,7 +4,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { LumaOwlIcon } from "@/components/Logo";
 import { LumaAnimada, type EstadoDaLuma } from "@/components/LumaAnimada";
-import { Loader2, Send, User, Sparkles, ThumbsUp, ThumbsDown, RotateCcw, CalendarClock, Check, ChevronRight, X } from "lucide-react";
+import { AlertCircle, Loader2, Send, User, Sparkles, ThumbsUp, ThumbsDown, RotateCcw, CalendarClock, Check, ChevronRight, X } from "lucide-react";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
 import { PLUGINS_REHYPE_SEGUROS } from "@/lib/markdownSeguro";
@@ -25,7 +25,16 @@ export type Message = {
   role: "system" | "user" | "assistant";
   content: string;
   sources?: MessageSource[];
+  /** A resposta é um aviso de falha: o balão ganha um ícone, além do texto. */
+  erro?: boolean;
 };
+
+/** Entrada curta (200 ms) de mensagens, balões e menus; parada para quem pediu "reduzir movimento". */
+const ENTRADA = "animate-in fade-in-0 duration-200 motion-reduce:animate-none";
+
+function reduzirMovimento(): boolean {
+  return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+}
 
 /** Ação de escrita na agenda proposta pela Luma, aguardando confirmação humana. */
 export type PendingAction = {
@@ -204,10 +213,11 @@ export function AIChatBox({
   lumaErro = 0,
 }: AIChatBoxProps) {
   const [input, setInput] = useState("");
-  // Lances da Luma do chat, que tocam uma vez: "chegando" ao abrir, "comemorando"
-  // a cada ação confirmada e "erro" a cada falha. O vídeo avisa no fim; o prazo
-  // cobre o caso de ele não tocar (e é maior que o lance mais longo, o
-  // "chegando", de 8,2 s).
+  // Lances da Luma do chat, que tocam uma vez: "chegando" ao abrir (só a Luma
+  // grande da tela vazia), "comemorando" a cada ação confirmada e "erro" a cada
+  // falha (na Luma da última resposta, com um selo de check ou de alerta). O vídeo
+  // avisa no fim; o prazo cobre o caso de ele não tocar e passa do lance mais
+  // longo de cada tipo ("chegando" tem 8,2 s; os outros, até 4,4 s).
   const [lance, setLance] = useState<"chegando" | "comemorando" | "erro" | null>("chegando");
   useEffect(() => {
     if (lumaComemora) setLance("comemorando");
@@ -217,7 +227,7 @@ export function AIChatBox({
   }, [lumaErro]);
   useEffect(() => {
     if (!lance) return;
-    const prazo = setTimeout(() => setLance(null), 10_000);
+    const prazo = setTimeout(() => setLance(null), lance === "chegando" ? 10_000 : 6_000);
     return () => clearTimeout(prazo);
   }, [lance]);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -233,16 +243,27 @@ export function AIChatBox({
   // Filter out system messages
   const displayMessages = messages.filter((msg) => msg.role !== "system");
 
-  // Um minuto sem escrever nem receber resposta: a Luma cochila ("ociosa") até
-  // a pessoa voltar a mexer no chat.
-  const [ociosa, setOciosa] = useState(false);
+  const estadoDaLuma: EstadoDaLuma = lance ?? "parada";
+  const lanceCurto = lance === "comemorando" || lance === "erro" ? lance : null;
+
+  // Ao mandar a 1ª mensagem, a tela de boas-vindas (Luma grande, texto e sugestões)
+  // não some de uma vez: fica por cima da conversa e sai em 200 ms, encolhendo e
+  // esmaecendo, enquanto a conversa entra (QA de 10/12/2026). O mesmo elemento
+  // continua montado durante a saída, então a Luma não reinicia o vídeo.
+  const vazio = displayMessages.length === 0;
+  const [eraVazio, setEraVazio] = useState(vazio);
+  const [saindoDoVazio, setSaindoDoVazio] = useState(false);
+  if (eraVazio !== vazio) {
+    setEraVazio(vazio);
+    setSaindoDoVazio(eraVazio && !reduzirMovimento());
+  }
   useEffect(() => {
-    setOciosa(false);
-    if (isLoading) return;
-    const prazo = setTimeout(() => setOciosa(true), 60_000);
+    if (!saindoDoVazio) return;
+    // Garantia se o fim da animação não chegar (aba em segundo plano, por exemplo).
+    const prazo = setTimeout(() => setSaindoDoVazio(false), 500);
     return () => clearTimeout(prazo);
-  }, [input, displayMessages.length, isLoading, lance]);
-  const estadoDaLuma: EstadoDaLuma = isLoading ? "pensando" : (lance ?? (ociosa ? "ociosa" : "parada"));
+  }, [saindoDoVazio]);
+
   const ultimaDaLuma = displayMessages.map((m) => m.role).lastIndexOf("assistant");
   const indiceDoAlvo =
     displayMessages.length >= 2 &&
@@ -416,20 +437,30 @@ export function AIChatBox({
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{agentName}</p>
-          {/* "attentive" = processando (ver Luma.tsx). O texto estava trocado:
-              mostrava "Modo economia durante o processamento" justamente quando
-              NÃO havia processamento — afirmava o oposto do que acontecia. */}
-          <p className="truncate text-xs text-muted-foreground">{lumaStatus === "attentive" ? "Pensando…" : agentSubtitle}</p>
+          {/* Não troca para "Pensando…" durante a resposta: o balão com os três
+              pontos já diz isso, e dois avisos ao mesmo tempo eram redundância
+              (QA de 10/12/2026). */}
+          <p className="truncate text-xs text-muted-foreground">{agentSubtitle}</p>
         </div>
       </div>
 
       {/* Messages Area */}
-      <div ref={scrollAreaRef} className="flex-1 overflow-hidden">
-        {displayMessages.length === 0 ? (
+      <div ref={scrollAreaRef} className="relative flex-1 overflow-hidden">
+        {(vazio || saindoDoVazio) && (
           // Rola quando não cabe (celular pequeno, chat baixo) e só centraliza quando
           // sobra espaço: com `justify-center` simples, o conteúdo maior que a área
           // transbordava e os cartões de sugestão ficavam POR CIMA do texto.
-          <div className="flex h-full flex-col overflow-y-auto p-4">
+          // Na saída (ver `saindoDoVazio`) fica por cima da conversa, inerte.
+          <div
+            inert={!vazio}
+            onAnimationEnd={(e) => {
+              if (e.target === e.currentTarget) setSaindoDoVazio(false);
+            }}
+            className={cn(
+              "flex h-full flex-col overflow-y-auto p-4",
+              !vazio && "pointer-events-none absolute inset-0 z-10 bg-card animate-out fade-out-0 zoom-out-95 fill-mode-forwards duration-200",
+            )}
+          >
             <div className="flex flex-1 flex-col items-center justify-center-safe gap-6 text-muted-foreground">
               <div className="flex max-w-full shrink-0 flex-col items-center gap-3 text-center">
                 <LumaAnimada className="size-16 opacity-85" estado={estadoDaLuma} onFimDoLance={() => setLance(null)} />
@@ -477,8 +508,9 @@ export function AIChatBox({
               ) : null}
             </div>
           </div>
-        ) : (
-          <ScrollArea className="h-full">
+        )}
+        {!vazio && (
+          <ScrollArea className={cn("h-full", saindoDoVazio && ENTRADA)}>
             {/* aria-live: o leitor de tela anuncia cada resposta nova da Luma sem a
                 pessoa precisar procurar (auditoria de 07/12/2026, P3). */}
             <div className="flex flex-col space-y-4 p-4" aria-live="polite" aria-relevant="additions">
@@ -495,19 +527,35 @@ export function AIChatBox({
                     ref={index === indiceDoAlvo ? ultimaMensagemRef : undefined}
                     role="article"
                     aria-label={message.role === "assistant" ? `Resposta de ${agentName}` : "Sua mensagem"}
+                    // Cada mensagem entra esmaecendo (a resposta substitui o balão dos
+                    // três pontos sem corte seco).
                     className={cn(
                       "flex gap-3",
+                      ENTRADA,
                       message.role === "user"
                         ? "justify-end items-start"
                         : "justify-start items-start"
                     )}
                   >
                     {message.role === "assistant" && (
-                      <div className="size-8 shrink-0 mt-1 rounded-full bg-primary/10 flex items-center justify-center">
-                        {/* Só a da última resposta se mexe (e não enquanto o balão
-                            "pensando" está na tela). */}
-                        {index === ultimaDaLuma && !isLoading ? (
-                          <LumaAnimada className="size-7" estado={estadoDaLuma} onFimDoLance={() => setLance(null)} />
+                      <div className="relative size-8 shrink-0 mt-1 rounded-full bg-primary/10 flex items-center justify-center">
+                        {/* A Luma pequena fica parada para não competir com a conversa.
+                            Só a da última resposta faz o lance curto de comemorar ou de
+                            "ops", com um selo que diz o que houve sem depender da
+                            expressão da coruja (QA de 10/12/2026). */}
+                        {index === ultimaDaLuma && !isLoading && lanceCurto ? (
+                          <>
+                            <LumaAnimada className="size-7" estado={lanceCurto} onFimDoLance={() => setLance(null)} />
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "absolute -bottom-1 -right-1 flex size-4 items-center justify-center rounded-full text-white ring-2 ring-card animate-in zoom-in-50 fade-in-0 duration-200 motion-reduce:animate-none",
+                                lanceCurto === "comemorando" ? "bg-emerald-600" : "bg-amber-600",
+                              )}
+                            >
+                              {lanceCurto === "comemorando" ? <Check className="size-2.5" strokeWidth={3} /> : <span className="text-[10px] font-bold leading-none">!</span>}
+                            </span>
+                          </>
                         ) : (
                           <LumaOwlIcon className={"size-7"} />
                         )}
@@ -524,8 +572,13 @@ export function AIChatBox({
                     >
                       {message.role === "assistant" ? (
                         <>
-                          <div className="prose prose-sm dark:prose-invert max-w-none overflow-x-auto">
-                            <Streamdown rehypePlugins={PLUGINS_REHYPE_SEGUROS}>{message.content}</Streamdown>
+                          <div className={cn(message.erro && "flex items-start gap-2")}>
+                            {message.erro && (
+                              <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                            )}
+                            <div className="prose prose-sm dark:prose-invert min-w-0 max-w-none overflow-x-auto">
+                              <Streamdown rehypePlugins={PLUGINS_REHYPE_SEGUROS}>{message.content}</Streamdown>
+                            </div>
                           </div>
                           {message.sources && message.sources.length > 0 && (
                             <details className="mt-3 border-t border-border/60 pt-2 text-xs">
@@ -551,7 +604,7 @@ export function AIChatBox({
                           e não podem receber feedback — mostrar o botão nelas só
                           fazia o clique não pegar. */}
                       {message.role === "assistant" && message.id !== undefined && onMessageFeedback && (
-                        <div className="mt-2 flex items-center gap-1 border-t border-border/60 pt-2" aria-label="Avaliar resposta da Luma">
+                        <div className="mt-2 flex items-center gap-1 border-t border-border/60 pt-2 animate-in fade-in-0 duration-300 delay-150 fill-mode-backwards motion-reduce:animate-none" aria-label="Avaliar resposta da Luma">
                           <span className="mr-1 text-[11px] text-muted-foreground">Foi útil?</span>
                           {(["helpful", "not_helpful"] as const).map((rating) => {
                             const selected = message.id !== undefined && feedbackByMessageId?.[message.id] === rating;
@@ -583,19 +636,32 @@ export function AIChatBox({
 
               {isLoading && (
                 <div
-                  className="flex items-start gap-3"
+                  className={cn("flex items-start gap-3", ENTRADA)}
                   style={
                     minHeightForLastMessage > 0
                       ? { minHeight: `${minHeightForLastMessage}px` }
                       : undefined
                   }
                 >
-                  <div className="size-8 shrink-0 mt-1 rounded-full bg-primary/10 flex items-center justify-center">
-                    <LumaAnimada className="size-7" estado="pensando" />
+                  {/* Um indicador só: os três pontos no balão (antes eram "Pensando…"
+                      no cabeçalho, giratório no balão e outro no botão). A 28 px a
+                      expressão da coruja não se lia, então ela fica parada e um anel
+                      discreto pulsa em volta (QA de 10/12/2026). */}
+                  <div className="relative size-8 shrink-0 mt-1 rounded-full bg-primary/10 flex items-center justify-center">
+                    <span aria-hidden="true" className="absolute -inset-0.5 rounded-full ring-2 ring-primary/35 motion-safe:animate-pulse" />
+                    <LumaOwlIcon className="size-7" />
                   </div>
                   <div className="min-w-0 max-w-[88%] rounded-lg bg-muted px-3 py-2.5 sm:max-w-[80%] sm:px-4">
-                    <div className="flex items-start gap-2 text-sm text-muted-foreground">
-                      <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin" />
+                    <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
+                      <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
+                        {[0, 150, 300].map((atraso) => (
+                          <span
+                            key={atraso}
+                            className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60 motion-reduce:animate-none"
+                            style={{ animationDelay: `${atraso}ms` }}
+                          />
+                        ))}
+                      </span>
                       <span className="break-words">{processingLabel}</span>
                     </div>
                   </div>
@@ -606,7 +672,8 @@ export function AIChatBox({
                   em "pronto, agendei" e a pessoa ficava sem saber o próximo passo;
                   e "Voltar ao início" ficava solto no topo da página, longe daqui. */}
               {((followUpMenu && followUpMenu.length > 0) || (followUpPrompts && followUpPrompts.length > 0) || (onRestart && displayMessages.length > 0)) && !isLoading && (
-                <div className="ml-11 space-y-2.5">
+                // Entra logo depois da resposta, não junto: a resposta aparece primeiro.
+                <div className="ml-11 space-y-2.5 animate-in fade-in-0 duration-300 delay-150 fill-mode-backwards motion-reduce:animate-none">
                   {((followUpMenu && followUpMenu.length > 0) || (followUpPrompts && followUpPrompts.length > 0)) && (
                     // Rótulo com um fio ao lado: separa o menu da resposta sem
                     // precisar de espaço vazio, que era o que afastava os dois.
@@ -752,11 +819,9 @@ export function AIChatBox({
           className="shrink-0 h-[38px] w-[38px]"
         >
           <span className="sr-only">{isLoading ? "Processando mensagem" : "Enviar mensagem"}</span>
-          {isLoading ? (
-            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
-          ) : (
-            <Send aria-hidden="true" className="size-4" />
-          )}
+          {/* Durante a resposta o botão só fica desabilitado: o giratório aqui era
+              o segundo indicador ao mesmo tempo (o do balão basta). */}
+          <Send aria-hidden="true" className="size-4" />
         </Button>
       </form>
     </div>

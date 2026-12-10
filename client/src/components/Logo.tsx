@@ -21,7 +21,8 @@ export const BRAND_TEAL = "#215756";
  * nos planos. Desde 2026-10-27 é a Luma 3D (render de frente da folha de
  * personagem, /luma-3d.webp) — o Guilherme preferiu ao desenho plano antigo,
  * que saiu do projeto. O render tem fundo verde-escuro, então vai num quadrado de
- * cantos arredondados, como ícone de app.
+ * cantos arredondados, como ícone de app. O quadrado já tem a cor desse fundo:
+ * antes de a imagem carregar não aparece um buraco claro (QA de 10/12/2026).
  */
 export function LumaOwlIcon({ className = "w-8 h-8" }: { className?: string }) {
   return (
@@ -29,7 +30,7 @@ export function LumaOwlIcon({ className = "w-8 h-8" }: { className?: string }) {
       src="/luma-3d.webp"
       alt=""
       aria-hidden="true"
-      className={`${className} rounded-[28%] object-cover shrink-0`}
+      className={`${className} rounded-[28%] bg-[#153f42] object-cover shrink-0`}
     />
   );
 }
