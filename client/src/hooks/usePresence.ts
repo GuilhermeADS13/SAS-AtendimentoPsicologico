@@ -2,15 +2,16 @@ import { useEffect, useRef } from "react";
 import { getAccessToken } from "@/lib/supabase";
 
 export type PresenceMessage = {
-  type: "patient-joined" | "patient-left";
+  type: "patient-joined" | "patient-left" | "therapist-joined" | "therapist-left";
   name: string;
-  /** O paciente já estava na sala quando a psicóloga entrou (ou recarregou). */
+  /** O outro lado já estava na sala quando esta pessoa entrou (ou recarregou). */
   jaNaSala?: boolean;
 };
 
 /**
  * Conecta ao WebSocket de presença da sala (/api/ws/presence).
- * A psicóloga (role "therapist") recebe avisos quando o paciente entra/sai.
+ * A psicóloga (role "therapist") recebe avisos quando o paciente entra/sai, e o
+ * paciente, quando a psicóloga entra/sai.
  *
  * O papel e o nome exibido vêm do SERVIDOR (a partir de quem está logado); os
  * parâmetros `role`/`name` ficam só para compatibilidade dos chamadores. A

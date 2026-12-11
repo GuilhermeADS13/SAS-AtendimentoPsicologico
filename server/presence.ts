@@ -7,9 +7,10 @@ import { resolverAcessoSala } from "./roomAccess";
 /**
  * Presença em tempo real das salas de videochamada.
  *
- * A psicóloga (role "therapist") abre a sala e fica ouvindo; quando o paciente
- * (role "patient") abre o mesmo link, o servidor avisa a psicóloga via WebSocket.
- * É independente do backend de vídeo — só sinaliza presença.
+ * Cada lado fica sabendo do outro: a psicóloga (role "therapist") recebe
+ * patient-joined/patient-left e o paciente (role "patient") recebe
+ * therapist-joined/therapist-left. O cronômetro da sessão só anda com os dois
+ * na sala. É independente do backend de vídeo — só sinaliza presença.
  *
  * Autenticação igual à da sinalização (ver signaling.ts): a primeira mensagem
  * precisa ser `{ type: "auth", token }`, o servidor confere no banco que a pessoa
@@ -76,20 +77,18 @@ export function createPresenceWss(): WebSocketServer {
       }
       existing.add(c);
 
-      // Avisa a psicóloga assim que um paciente entra na sala.
-      if (role === "patient") {
-        broadcastToRole(room, "therapist", { type: "patient-joined", name });
-      }
-      // Psicóloga que entra (ou recarrega a página) com o paciente já na sala:
-      // sem isto, a tela dela dizia "Aguardando o paciente entrar…" e ficava sem
-      // cronômetro, com a chamada rolando (teste de 10/12/2026).
-      if (role === "therapist") {
-        existing.forEach((outro) => {
-          if (outro.role === "patient" && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "patient-joined", name: outro.name, jaNaSala: true }));
-          }
-        });
-      }
+      // Avisa o outro lado que alguém entrou.
+      const outroPapel: Role = role === "patient" ? "therapist" : "patient";
+      broadcastToRole(room, outroPapel, { type: role === "patient" ? "patient-joined" : "therapist-joined", name });
+      // Quem entra (ou recarrega a página) com o outro lado já na sala: sem isto,
+      // a tela dizia "Aguardando… entrar" e ficava sem cronômetro, com a chamada
+      // rolando (teste de 10/12/2026).
+      existing.forEach((outro) => {
+        if (outro.role === outroPapel && ws.readyState === WebSocket.OPEN) {
+          const type = outroPapel === "patient" ? "patient-joined" : "therapist-joined";
+          ws.send(JSON.stringify({ type, name: outro.name, jaNaSala: true }));
+        }
+      });
     };
 
     ws.on("message", async (raw) => {
@@ -137,12 +136,12 @@ export function createPresenceWss(): WebSocketServer {
       if (!clients) return;
       clients.delete(client);
       if (clients.size === 0) rooms.delete(room);
-      // Com outro paciente ainda na sala (chamada em grupo, ou a mesma pessoa em
-      // duas abas), a sala não esvaziou: o aviso tiraria o cronômetro da psicóloga.
-      const aindaHaPaciente = Array.from(clients).some((c) => c.role === "patient");
-      if (client.role === "patient" && !aindaHaPaciente) {
-        broadcastToRole(room, "therapist", { type: "patient-left", name: client.name });
-      }
+      // Com alguém do mesmo papel ainda na sala (chamada em grupo, ou a mesma
+      // pessoa em duas abas), aquele lado não saiu: o aviso pararia o cronômetro.
+      const papel = client.role;
+      if (Array.from(clients).some((c) => c.role === papel)) return;
+      const outroPapel: Role = papel === "patient" ? "therapist" : "patient";
+      broadcastToRole(room, outroPapel, { type: papel === "patient" ? "patient-left" : "therapist-left", name: client.name });
     });
 
     // Ignora erros de socket individuais; o "close" cuida da limpeza.

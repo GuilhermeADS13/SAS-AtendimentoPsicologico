@@ -25,6 +25,8 @@ export type PalavrasDoGenero = {
   dadosDeQuemAtende: string;
   /** Videochamada do paciente, enquanto a conexão não fecha. */
   conectandoCom: string;
+  /** Videochamada do paciente, antes de quem atende entrar na sala. */
+  aguardandoEntrar: string;
 };
 
 export function palavrasDoGenero(genero: string | null | undefined): PalavrasDoGenero {
@@ -38,6 +40,7 @@ export function palavrasDoGenero(genero: string | null | undefined): PalavrasDoG
       avisoDaRecusa: "Ela será avisada e o convite some.",
       dadosDeQuemAtende: "Aqui estão os dados da sua psicóloga, inclusive o contato para falar com ela fora do sistema.",
       conectandoCom: "Conectando com a psicóloga…",
+      aguardandoEntrar: "Aguardando a psicóloga entrar…",
     };
   }
   if (genero === "masculino") {
@@ -50,6 +53,7 @@ export function palavrasDoGenero(genero: string | null | undefined): PalavrasDoG
       avisoDaRecusa: "Ele será avisado e o convite some.",
       dadosDeQuemAtende: "Aqui estão os dados do seu psicólogo, inclusive o contato para falar com ele fora do sistema.",
       conectandoCom: "Conectando com o psicólogo…",
+      aguardandoEntrar: "Aguardando o psicólogo entrar…",
     };
   }
   return {
@@ -61,5 +65,6 @@ export function palavrasDoGenero(genero: string | null | undefined): PalavrasDoG
     avisoDaRecusa: "Quem te cadastrou recebe o aviso e o convite some.",
     dadosDeQuemAtende: "Aqui estão os dados de quem te atende, inclusive o contato fora do sistema.",
     conectandoCom: "Conectando com quem te atende…",
+    aguardandoEntrar: "Aguardando quem te atende entrar…",
   };
 }

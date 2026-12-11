@@ -83,4 +83,38 @@ describe("presença na sala", () => {
     expect(psi.recebidas.filter((m) => m.type === "patient-left")).toEqual([{ type: "patient-left", name: "Pessoa 3" }]);
     psi.ws.close();
   });
+
+  // O relógio do paciente começava quando ELE entrava, com a sala vazia: o
+  // servidor nunca contava ao paciente se quem atende estava lá (10/12/2026).
+  it("paciente sozinho não recebe nada; quando a psicóloga entra, fica sabendo", async () => {
+    const pac = conectar("p4", 2);
+    await pausa(150);
+    expect(pac.recebidas).toEqual([]);
+    const psi = conectar("p4", 1);
+    await pausa(150);
+    expect(pac.recebidas).toEqual([{ type: "therapist-joined", name: "Pessoa 1" }]);
+    psi.ws.close();
+    pac.ws.close();
+  });
+
+  it("paciente que entra depois da psicóloga sabe que ela já está na sala", async () => {
+    const psi = conectar("p5", 1);
+    await pausa(100);
+    const pac = conectar("p5", 2);
+    await pausa(150);
+    expect(pac.recebidas).toEqual([{ type: "therapist-joined", name: "Pessoa 1", jaNaSala: true }]);
+    psi.ws.close();
+    pac.ws.close();
+  });
+
+  it("paciente fica sabendo quando a psicóloga sai", async () => {
+    const psi = conectar("p6", 1);
+    await pausa(100);
+    const pac = conectar("p6", 2);
+    await pausa(150);
+    psi.ws.close();
+    await pausa(150);
+    expect(pac.recebidas.filter((m) => m.type === "therapist-left")).toEqual([{ type: "therapist-left", name: "Pessoa 1" }]);
+    pac.ws.close();
+  });
 });

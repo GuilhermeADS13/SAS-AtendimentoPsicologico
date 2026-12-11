@@ -77,6 +77,7 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
   const [perguntarRealizada, setPerguntarRealizada] = useState(false);
   const [salvarNoProntuario, setSalvarNoProntuario] = useState(true);
   const [patientPresent, setPatientPresent] = useState(false);
+  const [psicologaPresente, setPsicologaPresente] = useState(false);
   const [sessionNotes, setSessionNotes] = useState("");
 
   // Edição de markdown no textarea controlado: aplica a transformação e restaura
@@ -85,7 +86,7 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
   const [joined, setJoined] = useState(false);
   const [nowTs, setNowTs] = useState(() => Date.now());
   const joinedAtRef = useRef(0);
-  // O cronômetro da SESSÃO conta a partir de quando o paciente entra na sala.
+  // O cronômetro da SESSÃO conta a partir de quando os dois estão na sala.
   const sessionStartRef = useRef(0);
 
   // Controle de acesso da sala. O servidor confere, pelo token embutido no nome
@@ -223,10 +224,15 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
     return () => clearInterval(t);
   }, [joined]);
 
-  // O relógio só COMEÇA quando o paciente entra na sala, e guarda esse momento:
+  // A sessão está em andamento quando o OUTRO lado está na sala. Antes, para o
+  // paciente, bastava ele mesmo entrar: o relógio dele corria com a sala vazia,
+  // esperando a psicóloga (10/12/2026).
+  const sessaoEmAndamento = isTherapist ? patientPresent : psicologaPresente;
+
+  // O relógio só COMEÇA quando os dois estão na sala, e guarda esse momento:
   // sem isso, recarregar a página no meio da sessão devolveria a hora inteira.
   useEffect(() => {
-    if (!patientPresent || sessionStartRef.current !== 0) return;
+    if (!sessaoEmAndamento || sessionStartRef.current !== 0) return;
     const chave = `sas-sessao-${appointmentId}`;
     let inicio = Date.now();
     try {
@@ -237,15 +243,10 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
       /* armazenamento bloqueado: conta a partir de agora */
     }
     sessionStartRef.current = inicio;
-  }, [patientPresent, appointmentId]);
-
-  // Para o paciente, "presente" é ele mesmo — marca ao entrar.
-  useEffect(() => {
-    if (joined && !isTherapist) setPatientPresent(true);
-  }, [joined, isTherapist]);
+  }, [sessaoEmAndamento, appointmentId]);
 
   // Presença em tempo real: o papel vem do usuário (paciente também loga).
-  // A psicóloga recebe o aviso quando o paciente entra na sala.
+  // A psicóloga é avisada quando o paciente entra; o paciente, quando ela entra.
   const presenceRole: "therapist" | "patient" = isTherapist ? "therapist" : "patient";
   const presenceName = user?.name || "Paciente";
   // Só conecta a presença quando o acesso foi liberado (sala vazia = não conecta).
@@ -263,6 +264,8 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
       }
     }
     if (msg.type === "patient-left") setPatientPresent(false);
+    if (msg.type === "therapist-joined") setPsicologaPresente(true);
+    if (msg.type === "therapist-left") setPsicologaPresente(false);
   });
 
   // A confirmação de presença saiu da sala (era redundante — quem está na sala
@@ -444,8 +447,8 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
     toast.success("Link da sala copiado! Envie para o paciente.");
   };
 
-  // Relógio: desce da duração até zero, a partir de quando o paciente entrou.
-  const elapsedSec = patientPresent && sessionStartRef.current > 0
+  // Relógio: desce da duração até zero, a partir de quando os dois estão na sala.
+  const elapsedSec = sessaoEmAndamento && sessionStartRef.current > 0
     ? Math.max(0, Math.floor((nowTs - sessionStartRef.current) / 1000))
     : 0;
   const relogio = tempoDaSessao(elapsedSec, durationMin);
@@ -561,7 +564,7 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
           {/* Deitado, 55vh = ~215px e ainda sobrava página para rolar; aí o vídeo
               usa a altura que restou na tela, sem empurrar nada para baixo. */}
           <div className="relative flex-1 min-h-[55vh] bg-black rounded-lg overflow-hidden flex flex-col lg:min-h-0 [@media(max-height:560px)]:min-h-0 group-data-[tela-cheia=sim]/area:min-h-0 group-data-[tela-cheia=sim]/area:rounded-none lg:group-data-[tela-cheia=sim]/area:rounded-lg">
-            {patientPresent && (
+            {sessaoEmAndamento && (
               // No zero, pisca só para a psicóloga: é ela quem conduz o fim da sessão,
               // e um alerta piscando na tela do paciente interromperia a fala dele.
               <div
@@ -585,7 +588,9 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
                     ? patientPresent
                       ? "Conectando com o paciente…"
                       : "Aguardando o paciente entrar…"
-                    : palavrasDoGenero(psicologa.data?.genero).conectandoCom
+                    : psicologaPresente
+                      ? palavrasDoGenero(psicologa.data?.genero).conectandoCom
+                      : palavrasDoGenero(psicologa.data?.genero).aguardandoEntrar
                 }
                 onError={(err) => setError(err)}
                 onEndCall={handleEndCall}
