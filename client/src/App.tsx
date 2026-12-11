@@ -44,6 +44,7 @@ import {
   Privacidade,
   Profile,
   Records,
+  RecibosReceitaSaudeGratis,
   Rede,
   Termos,
   TherapistRequests,
@@ -98,6 +99,8 @@ function Router() {
       <Route path={"/termos"} component={Termos} />
       {/* Pública: é a vitrine para quem ainda não tem conta. */}
       <Route path={"/precos"} component={Precos} />
+      {/* Ferramenta grátis, sem conta: porta de entrada pelo Google (11/12/2026). */}
+      <Route path={"/recibos-receita-saude"} component={RecibosReceitaSaudeGratis} />
       {/* Busca de psicólogas: aberta a visitantes; pedir horário exige conta. */}
       <Route path={"/encontrar-psicologa"} component={EncontrarPsicologa} />
       <Route path={"/psicologas/:id"} component={PerfilDaPsicologa} />

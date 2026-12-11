@@ -6,6 +6,7 @@ import { RESPONSAVEL_PELO_SERVICO } from "@/lib/suporte";
 const LINKS = [
   { href: "/encontrar-psicologa", rotulo: "Encontrar psicóloga" },
   { href: "/precos", rotulo: "Preços" },
+  { href: "/recibos-receita-saude", rotulo: "Recibos do Receita Saúde (grátis)" },
   { href: "/ajuda", rotulo: "Ajuda" },
   { href: "/termos", rotulo: "Termos de Uso" },
   { href: "/privacidade", rotulo: "Privacidade" },

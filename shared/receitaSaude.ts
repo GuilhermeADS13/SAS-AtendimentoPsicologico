@@ -12,6 +12,7 @@
  * de linha, e assim o arquivo sai igual em qualquer uma.
  */
 import { FUSO_BR, partesEmBrasilia } from "./datas";
+import { reaisParaCentavos } from "./dinheiro";
 import { cpfValido, soDigitosDoCpf } from "./recibo";
 
 /** Rendimento do trabalho não assalariado. */
@@ -124,11 +125,18 @@ export function nomeDoArquivo(ano: number, mes: number): string {
   return `receita-saude-${ano}-${String(mes).padStart(2, "0")}.csv`;
 }
 
-/** O que impede o Carnê-Leão de aceitar o arquivo (vazio = pode baixar). */
-export function problemasDoLote(recibos: ReciboDoLote[], cpfDaPsicologa: string | null | undefined): string[] {
+/**
+ * O que impede o Carnê-Leão de aceitar o arquivo (vazio = pode baixar). `semRecibos`:
+ * o aviso de lista vazia (null = não avisar, quem chama já avisou do seu jeito).
+ */
+export function problemasDoLote(
+  recibos: ReciboDoLote[],
+  cpfDaPsicologa: string | null | undefined,
+  semRecibos: string | null = "Marque pelo menos uma consulta.",
+): string[] {
   const problemas: string[] = [];
   if (!cpfDaPsicologa || !cpfValido(cpfDaPsicologa)) problemas.push("Falta o seu CPF, o mesmo que você usa no Carnê-Leão.");
-  if (!recibos.length) problemas.push("Marque pelo menos uma consulta.");
+  if (!recibos.length && semRecibos) problemas.push(semRecibos);
   if (recibos.length > MAX_RECIBOS_POR_ARQUIVO) {
     problemas.push(`O Carnê-Leão aceita até ${MAX_RECIBOS_POR_ARQUIVO} recibos por arquivo. Desmarque algumas consultas.`);
   }
@@ -139,4 +147,56 @@ export function problemasDoLote(recibos: ReciboDoLote[], cpfDaPsicologa: string 
     problemas.push("Todos os recibos de um arquivo precisam ser do mesmo ano.");
   }
   return problemas;
+}
+
+/**
+ * Ferramenta grátis /recibos-receita-saude (11/12/2026): a psicóloga digita as sessões
+ * numa página pública, sem conta, e baixa o mesmo arquivo do Financeiro. Tudo roda no
+ * navegador dela: nenhum CPF vai para o servidor.
+ */
+export type LinhaDigitada = {
+  /** Campos de data do navegador: "2026-11-05". */
+  pagoEm: string;
+  consultaEm: string;
+  /** "150,00", "R$ 1.200,50"... */
+  valor: string;
+  cpfPagador: string;
+  /** Vazio quando o próprio paciente paga. */
+  cpfPaciente: string;
+};
+
+/** "2026-11-05" → meio-dia em Brasília, para não virar o dia anterior em nenhum fuso. */
+export function dataDoCampo(valor: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+  if (!m) return null;
+  const d = new Date(`${valor}T12:00:00-03:00`);
+  // "2026-02-31" o Date aceita e empurra para março: confere se o dia continua o mesmo.
+  return Number.isNaN(d.getTime()) || dataDoCarneLeao(d) !== `${m[3]}/${m[2]}/${m[1]}` ? null : d;
+}
+
+const linhas = (n: number) => (n === 1 ? "1 linha" : `${n} linhas`);
+
+export function recibosDigitados(
+  digitadas: LinhaDigitada[],
+  cpfDaPsicologa: string,
+): { recibos: ReciboDoLote[]; problemas: string[] } {
+  const usadas = digitadas.filter((l) => [l.pagoEm, l.consultaEm, l.valor, l.cpfPagador, l.cpfPaciente].some((v) => v.trim()));
+  const semPagamento = usadas.filter((l) => !dataDoCampo(l.pagoEm)).length;
+  const semSessao = usadas.filter((l) => !dataDoCampo(l.consultaEm)).length;
+  const recibos = usadas.flatMap((l) => {
+    const pagoEm = dataDoCampo(l.pagoEm);
+    if (!pagoEm) return [];
+    return [{
+      pagoEm,
+      consultaEm: dataDoCampo(l.consultaEm) ?? pagoEm,
+      valorCentavos: reaisParaCentavos(l.valor) ?? 0,
+      cpfPagador: l.cpfPagador,
+      cpfBeneficiario: l.cpfPaciente.trim() ? l.cpfPaciente : l.cpfPagador,
+    }];
+  });
+  const problemas: string[] = [];
+  if (semPagamento) problemas.push(`Falta a data do pagamento em ${linhas(semPagamento)}.`);
+  if (semSessao) problemas.push(`Falta a data da sessão em ${linhas(semSessao)}.`);
+  problemas.push(...problemasDoLote(recibos, cpfDaPsicologa, usadas.length ? null : "Preencha pelo menos uma sessão."));
+  return { recibos, problemas };
 }

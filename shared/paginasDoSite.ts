@@ -34,6 +34,13 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
     noSitemap: true,
   },
   {
+    caminho: "/recibos-receita-saude",
+    titulo: "Recibos do Receita Saúde em lote, grátis — VozInterior",
+    descricao:
+      "Para psicólogas: preencha as sessões do mês e baixe o arquivo que o Carnê-Leão importa. Todos os recibos de uma vez. Grátis e sem cadastro.",
+    noSitemap: true,
+  },
+  {
     caminho: "/encontrar-psicologa",
     titulo: `Encontrar psicóloga — ${MARCA}`,
     descricao:
@@ -71,7 +78,7 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
  * que não casar com nenhuma é 404 de verdade, com o status certo para o Google.
  */
 export const ROTAS_DO_APP: readonly string[] = [
-  "/", "/login", "/redefinir-senha", "/ajuda", "/privacidade", "/termos", "/precos",
+  "/", "/login", "/redefinir-senha", "/ajuda", "/privacidade", "/termos", "/precos", "/recibos-receita-saude",
   "/encontrar-psicologa", "/psicologas/:id", "/demonstracao", "/demostracao", "/__e2e__/agent-chat",
   "/luma", "/dashboard", "/videocall/:roomId", "/records", "/records/:id", "/appointments", "/financeiro",
   "/assinatura", "/indique", "/solicitacoes", "/mensagens", "/consultas", "/psicologa", "/documentos", "/profile",

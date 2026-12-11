@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   arquivoDoCarneLeao,
   consultasPagasNoMes,
+  dataDoCampo,
   dataDoPagamento,
   linhaDoCarneLeao,
   mesDoArquivoDeRecibos,
@@ -13,7 +14,9 @@ import {
   mesFuturo,
   nomeDoArquivo,
   problemasDoLote,
+  recibosDigitados,
   valorDoCarneLeao,
+  type LinhaDigitada,
   type ReciboDoLote,
 } from "../shared/receitaSaude";
 
@@ -137,5 +140,67 @@ describe("mês do arquivo a partir do período do Financeiro", () => {
     expect(consultasPagasNoMes(consultas, { ano: 2026, mes: 12 })).toBe(2);
     expect(consultasPagasNoMes(consultas, { ano: 2026, mes: 11 })).toBe(1);
     expect(consultasPagasNoMes(consultas, { ano: 2026, mes: 9 })).toBe(0);
+  });
+});
+
+// Ferramenta grátis /recibos-receita-saude (11/12/2026): a psicóloga digita as sessões
+// numa página pública, sem conta, e baixa o mesmo arquivo do Financeiro.
+describe("recibos digitados na ferramenta grátis", () => {
+  const linha = (extra: Partial<LinhaDigitada> = {}): LinhaDigitada => ({
+    pagoEm: "2026-11-05",
+    consultaEm: "2026-11-04",
+    valor: "150,00",
+    cpfPagador: "111.444.777-35",
+    cpfPaciente: "",
+    ...extra,
+  });
+
+  it("campo de data vira meio-dia em Brasília, para não cair no dia anterior", () => {
+    expect(dataDoCampo("2026-11-05")?.toISOString()).toBe("2026-11-05T15:00:00.000Z");
+    expect(dataDoCampo("")).toBeNull();
+    expect(dataDoCampo("05/11/2026")).toBeNull();
+    expect(dataDoCampo("2026-13-40")).toBeNull();
+  });
+
+  it("monta a mesma linha do Financeiro; sem o 2º CPF, o paciente é quem pagou", () => {
+    const { recibos, problemas } = recibosDigitados([linha()], CPF_PSICOLOGA);
+    expect(problemas).toEqual([]);
+    expect(arquivoDoCarneLeao(recibos, CPF_PSICOLOGA)).toBe(
+      "05/11/2026;R01.001.001;255;150,00;;Psicoterapia realizada em 04/11/2026;PF;11144477735;11144477735;;;;;S;52998224725;",
+    );
+  });
+
+  it("paciente diferente de quem pagou (ex.: a mãe paga)", () => {
+    const { recibos } = recibosDigitados([linha({ cpfPagador: CPF_MAE, cpfPaciente: CPF_PACIENTE, valor: "R$ 1.200,50" })], CPF_PSICOLOGA);
+    expect(recibos[0]).toMatchObject({ cpfPagador: CPF_MAE, cpfBeneficiario: CPF_PACIENTE, valorCentavos: 120050 });
+  });
+
+  it("linha toda em branco não conta; nenhuma preenchida pede uma sessão", () => {
+    const vazia = { pagoEm: "", consultaEm: "", valor: "", cpfPagador: "", cpfPaciente: "" };
+    expect(recibosDigitados([linha(), vazia], CPF_PSICOLOGA).recibos).toHaveLength(1);
+    expect(recibosDigitados([vazia], CPF_PSICOLOGA).problemas).toEqual(["Preencha pelo menos uma sessão."]);
+  });
+
+  // A tela passa as linhas com um id numérico a mais: o .trim() em todos os campos
+  // derrubava a página inteira ("i.trim is not a function", teste no navegador).
+  it("ignora campos a mais da tela (ex.: o id da linha)", () => {
+    // A página abre com uma linha vazia: é nela que o .trim() chegava ao id.
+    const vaziaDaTela = { pagoEm: "", consultaEm: "", valor: "", cpfPagador: "", cpfPaciente: "", id: 7 };
+    expect(recibosDigitados([vaziaDaTela], CPF_PSICOLOGA).problemas).toEqual(["Preencha pelo menos uma sessão."]);
+    expect(recibosDigitados([{ ...linha(), id: 8 }, vaziaDaTela], CPF_PSICOLOGA).recibos).toHaveLength(1);
+  });
+
+  it("diz o que falta, contando as linhas", () => {
+    const { problemas } = recibosDigitados(
+      [linha({ pagoEm: "" }), linha({ consultaEm: "" }), linha({ consultaEm: "" }), linha({ valor: "" }), linha({ cpfPagador: "123" })],
+      "",
+    );
+    expect(problemas).toEqual([
+      "Falta a data do pagamento em 1 linha.",
+      "Falta a data da sessão em 2 linhas.",
+      "Falta o seu CPF, o mesmo que você usa no Carnê-Leão.",
+      "Falta o CPF em 1 recibo.",
+      "Há consulta sem valor.",
+    ]);
   });
 });
