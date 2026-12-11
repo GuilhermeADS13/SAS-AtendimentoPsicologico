@@ -14,6 +14,7 @@ import { DollarSign, Clock, TrendingUp, CheckCircle2, Users, CalendarDays, Chevr
 import { AvatarDaPessoa } from "@/components/AvatarDaPessoa";
 import { CobrarPorPix } from "@/components/CobrarPorPix";
 import { useMeuPix } from "@/hooks/useMeuPix";
+import { useConviteDeIndicacao } from "@/hooks/useConviteDeIndicacao";
 import { pixComValor } from "@shared/pix";
 import { pixPagavel } from "@/lib/demonstracao";
 import { RelatorioDaClinica } from "@/components/RelatorioDaClinica";
@@ -131,6 +132,7 @@ export default function Financeiro() {
   // cadastrada, a mensagem já leva o Pix copia e cola COM o valor: o paciente paga
   // direto por ela (antes era só um lembrete, e ele ainda tinha que pedir a chave).
   const meuPix = useMeuPix();
+  const convidarParaIndicar = useConviteDeIndicacao();
   const lembrarGrupoHref = (g: Grupo): string | null => {
     const numero = numeroDoWhatsApp(pacienteDe(g.patientId)?.phone);
     if (!numero) return null;
@@ -171,6 +173,7 @@ export default function Financeiro() {
       await setPayment.mutateAsync({ id, paid: true });
       atualizarPagamentos();
       toast.success(`${nome}: pagamento confirmado.`);
+      convidarParaIndicar("pix");
     } catch {
       /* o onError da mutation já avisa */
     }

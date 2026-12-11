@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { usePresence } from "@/hooks/usePresence";
+import { useConviteDeIndicacao } from "@/hooks/useConviteDeIndicacao";
+import { SESSAO_MINIMA_PARA_CONVITE_S } from "@shared/conviteDeIndicacao";
 import { playPresenceChime } from "@/lib/sound";
 import { toast } from "sonner";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -200,6 +202,9 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
   const finishCall = trpc.videoCalls.finish.useMutation();
   const markStatus = trpc.appointments.updateStatus.useMutation();
   const criarSessao = trpc.sessions.create.useMutation();
+  const convidarParaIndicar = useConviteDeIndicacao();
+  // Sessão de verdade (o paciente entrou e a sessão durou 15 min ou mais): ao sair, convida a indicar.
+  const sessaoLongaRef = useRef(false);
   const recordings = trpc.videoCalls.getByPatient.useQuery(
     { patientId },
     { enabled: notesEnabled },
@@ -392,7 +397,10 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
     );
   }
 
-  const sairDaChamada = () => setLocation(isTherapist ? "/dashboard" : "/consultas");
+  const sairDaChamada = () => {
+    setLocation(isTherapist ? "/dashboard" : "/consultas");
+    if (sessaoLongaRef.current) convidarParaIndicar("videochamada");
+  };
 
   // Botão "Encerrar": abre o modal de confirmação.
   const handleEndCall = () => setConfirmarEncerrar(true);
@@ -403,6 +411,10 @@ export default function VideoCallDynamic({ roomId }: VideoCallDynamicProps) {
     setConfirmarEncerrar(false);
     if (notesEnabled) {
       const durationSeconds = Math.round((Date.now() - startedAtRef.current) / 1000);
+      // Conta da entrada do paciente (o início do relógio), não da sala aberta.
+      sessaoLongaRef.current =
+        sessionStartRef.current > 0 &&
+        Date.now() - sessionStartRef.current >= SESSAO_MINIMA_PARA_CONVITE_S * 1000;
       try {
         await finishCall.mutateAsync({ roomId: room, durationSeconds });
       } catch (err) {

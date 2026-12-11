@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { AlertTriangle, ChevronLeft, ChevronRight, FileDown, Receipt } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { baixar } from "@/lib/prontuario-export";
+import { useConviteDeIndicacao } from "@/hooks/useConviteDeIndicacao";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,7 @@ type ConsultaDaAgenda = Parameters<typeof consultasPagasNoMes>[0][number];
  */
 export function RecibosReceitaSaude({ fimDoPeriodo, consultas: agenda }: { fimDoPeriodo: Date; consultas: ConsultaDaAgenda[] }) {
   const utils = trpc.useUtils();
+  const convidarParaIndicar = useConviteDeIndicacao();
   const [aberto, setAberto] = useState(false);
   const alvo = mesDoArquivoDeRecibos(fimDoPeriodo);
   const pagasNoAlvo = consultasPagasNoMes(agenda, alvo);
@@ -159,6 +161,7 @@ export function RecibosReceitaSaude({ fimDoPeriodo, consultas: agenda }: { fimDo
     const texto = arquivoDoCarneLeao(recibos, cpfSalvoDela);
     baixar(new Blob([texto], { type: "text/csv" }), nomeDoArquivo(ano, mes));
     toast.success(`Arquivo com ${recibos.length} recibo${recibos.length === 1 ? "" : "s"} baixado. Agora é importar no Carnê-Leão.`);
+    convidarParaIndicar("receita-saude");
   };
 
   return (
