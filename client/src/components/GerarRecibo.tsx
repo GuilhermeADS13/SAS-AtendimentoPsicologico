@@ -52,8 +52,9 @@ type Consulta = { id: number; scheduledAt: Date | string; price: number | null; 
 
 /**
  * Recibo de pagamento das sessões pagas de um paciente (shared/recibo.ts). Os dados
- * que faltam para o Imposto de Renda (CPF e endereço dela, CPF do paciente) são
- * preenchidos aqui mesmo e ficam salvos para os próximos recibos.
+ * que deixam o recibo completo (CPF e endereço dela, CPF do paciente) são preenchidos
+ * aqui mesmo e ficam salvos para os próximos recibos. É o comprovante de pagamento:
+ * desde 2025, para o Imposto de Renda, quem atende sem CNPJ emite no Receita Saúde.
  */
 export function GerarRecibo({
   aberto,
@@ -228,7 +229,10 @@ export function GerarRecibo({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Recibo de {nomePaciente}</DialogTitle>
-          <DialogDescription>Das sessões pagas. O PDF sai pronto para mandar ao paciente.</DialogDescription>
+          <DialogDescription>
+            Comprovante das sessões pagas, pronto para mandar ao paciente. Para o Imposto de Renda, quem atende sem CNPJ
+            emite no Receita Saúde: em Financeiro, os recibos do mês saem de uma vez.
+          </DialogDescription>
         </DialogHeader>
 
         {pagas.length === 0 ? (
@@ -388,7 +392,7 @@ export function GerarRecibo({
               <p className="flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                 <span>
-                  O recibo sai assim mesmo, mas para valer no Imposto de Renda falta {falta.join(", ").replace(/, ([^,]*)$/, " e $1")}.
+                  O recibo sai assim mesmo, mas fica completo com {falta.join(", ").replace(/, ([^,]*)$/, " e $1")}.
                 </span>
               </p>
             )}

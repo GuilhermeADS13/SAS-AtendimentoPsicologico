@@ -1,7 +1,9 @@
 /**
  * Recibo de pagamento de sessões (2026-11-09).
  *
- * Para valer no Imposto de Renda do paciente, o recibo de serviço de saúde traz:
+ * Comprovante de pagamento para o paciente. Desde 01/01/2025 não vale para deduzir no
+ * Imposto de Renda quando a psicóloga atende como pessoa física: aí o recibo é o do
+ * Receita Saúde (shared/receitaSaude.ts); com CNPJ, a nota fiscal. Completo, ele traz:
  * nome, CPF, endereço e registro profissional de quem atendeu; nome e CPF de quem
  * pagou; o valor (em número e por extenso); o serviço e as datas; local e data de
  * emissão e a assinatura. Sem CPF ou endereço o recibo sai mesmo assim, e a tela
@@ -162,7 +164,7 @@ export function textoDoRecibo(dados: DadosDoRecibo): TextoDoRecibo {
   return { titulo: "RECIBO", corpo, local, assinatura };
 }
 
-/** O que falta para o recibo valer no Imposto de Renda (vazio = completo). */
+/** O que falta para o recibo sair completo (vazio = completo). */
 export function oQueFaltaNoRecibo(dados: DadosDoRecibo): string[] {
   const falta: string[] = [];
   if (!dados.psicologa.cpf || !cpfValido(dados.psicologa.cpf)) falta.push("o seu CPF");

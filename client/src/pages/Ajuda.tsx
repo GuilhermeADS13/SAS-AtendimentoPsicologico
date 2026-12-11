@@ -149,12 +149,14 @@ const DUVIDAS_PACIENTE: Duvida[] = [
     resposta: (
       <ul className="list-disc pl-5 space-y-1">
         <li>
-          Quem emite o recibo é a sua psicóloga. Peça a ela por <strong>Mensagens</strong>.
+          Quem emite o recibo é a sua psicóloga. Desde 2025, quando ela atende como pessoa física, o recibo que vale
+          no Imposto de Renda é o do <strong>Receita Saúde</strong>, emitido no seu CPF: ele aparece no app Receita
+          Saúde. Se ela atende com CNPJ, o documento é a nota fiscal.
         </li>
         <li>
-          Ela gera no sistema, das sessões que você pagou, com o CPF dela, o seu e o valor por extenso,
-          pronto para declarar. Se outra pessoa pagou (o responsável, por exemplo), o recibo pode sair no
-          nome dela.
+          Quer também um comprovante de pagamento das sessões? Peça a ela por <strong>Mensagens</strong>: ela gera no
+          sistema, com o CPF dela, o seu e o valor por extenso. Se outra pessoa pagou (o responsável, por exemplo), o
+          recibo pode sair no nome dela.
         </li>
       </ul>
     ),
@@ -654,15 +656,20 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
     ),
   },
   {
-    pergunta: "Como gero o recibo do paciente (Imposto de Renda)",
+    pergunta: "Como gero o recibo do paciente (comprovante de pagamento)",
     resposta: (
       <ul className="list-disc pl-5 space-y-1">
+        <li>
+          É o comprovante de pagamento para o paciente. Para o Imposto de Renda, desde 2025 quem atende como pessoa
+          física emite no <strong>Receita Saúde</strong> (veja a próxima dúvida, que faz os do mês de uma vez); com CNPJ,
+          vale a nota fiscal.
+        </li>
         <li>
           No prontuário do paciente, aba <strong>Pagamentos</strong>, clique em <strong>“Gerar recibo”</strong>.
           Escolha o mês e marque as sessões pagas que entram.
         </li>
         <li>
-          Para valer no Imposto de Renda, preencha o seu CPF, o seu endereço de atendimento e o CPF do paciente.
+          Para o recibo sair completo, preencha o seu CPF, o seu endereço de atendimento e o CPF do paciente.
           Eles ficam salvos para os próximos recibos. Se quem pagou foi outra pessoa, marque a opção e o recibo
           sai no nome dela.
         </li>

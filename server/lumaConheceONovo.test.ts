@@ -14,6 +14,7 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
 
   it.each([
     ["recibo", /Gerar recibo/],
+    ["recibo em PDF não é o do Imposto de Renda", /NÃO é o recibo do Imposto de Renda/],
     ["editar o recibo", /Ver e editar/],
     ["importar planilha", /Importar planilha/],
     ["lista de espera", /Lista de espera/],
@@ -127,6 +128,10 @@ describe("Luma do paciente", () => {
       const r = answerSiteHelp(pergunta);
       expect(r.topic, pergunta).toBe("receipt");
       expect(r.content).toContain("Mensagens");
+      // Desde 2025 o recibo do IR de quem atende sem CNPJ é o do Receita Saúde: o
+      // comprovante em PDF não pode ser vendido como "pronto para o Imposto de Renda".
+      expect(r.content).toContain("Receita Saúde");
+      expect(r.content).not.toMatch(/pronto para o Imposto de Renda/i);
     }
   });
 

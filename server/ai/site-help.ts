@@ -129,7 +129,7 @@ function rotearPorPalavraChave(normalized: string, p: PalavrasDoGenero): SiteHel
       model: "site-help-local",
       topic: "receipt",
       content:
-        "Quem emite o recibo é a sua psicóloga: peça a ela em “Mensagens”. Ela gera no sistema, das sessões que você pagou, com o CPF dela, o seu e o valor, pronto para o Imposto de Renda. Se outra pessoa pagou (o responsável, por exemplo), o recibo pode sair no nome dela.",
+        "Quem emite o recibo é a sua psicóloga. Para o Imposto de Renda, desde 2025 vale o recibo do Receita Saúde que ela emite no seu CPF quando atende como pessoa física (ele aparece no app Receita Saúde); se ela atende com CNPJ, é a nota fiscal. Para ter também um comprovante de pagamento das sessões, peça a ela em “Mensagens”: ela gera no sistema, com o CPF dela, o seu e o valor. Se outra pessoa pagou (o responsável, por exemplo), o recibo pode sair no nome dela.",
     };
   }
 

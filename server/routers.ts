@@ -2574,7 +2574,7 @@ export const appRouter = router({
       }),
 
     /**
-     * CPF e endereço de atendimento, para o recibo valer no Imposto de Renda
+     * CPF e endereço de atendimento, para o recibo de pagamento sair completo
      * (shared/recibo.ts). Separado do `upsert`, como o Pix: salvar o perfil não pode
      * apagar estes dados. Vazio apaga.
      */

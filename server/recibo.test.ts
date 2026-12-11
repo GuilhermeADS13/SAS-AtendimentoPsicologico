@@ -77,7 +77,7 @@ describe("texto do recibo", () => {
     expect(t.corpo[0]).toContain("referente à sessão de psicoterapia realizada em 22/10/2026, prestada a Ana Souza (CPF 111.444.777-35).");
   });
 
-  it("aponta o que falta para valer no Imposto de Renda", () => {
+  it("aponta o que falta para o recibo sair completo", () => {
     expect(oQueFaltaNoRecibo(base)).toEqual([]);
     const semDados = { ...base, psicologa: { nome: "Bia", crp: "02/1" }, paciente: { nome: "Ana", cpf: "123" } };
     expect(oQueFaltaNoRecibo(semDados)).toEqual(["o seu CPF", "o seu endereço de atendimento", "o CPF do paciente"]);
