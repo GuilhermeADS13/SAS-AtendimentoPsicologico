@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/encontrar-psicologa", rotulo: "Encontrar psicóloga" },
   { href: "/precos", rotulo: "Preços" },
   { href: "/recibos-receita-saude", rotulo: "Recibos do Receita Saúde (grátis)" },
+  { href: "/quanto-cobrar-por-sessao", rotulo: "Quanto cobrar por sessão (grátis)" },
   { href: "/ajuda", rotulo: "Ajuda" },
   { href: "/termos", rotulo: "Termos de Uso" },
   { href: "/privacidade", rotulo: "Privacidade" },

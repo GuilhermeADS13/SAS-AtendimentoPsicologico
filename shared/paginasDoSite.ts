@@ -41,6 +41,13 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
     noSitemap: true,
   },
   {
+    caminho: "/quanto-cobrar-por-sessao",
+    titulo: "Quanto cobrar por sessão: calculadora para psicólogas — VozInterior",
+    descricao:
+      "Calculadora grátis para psicólogas: diga quanto quer ganhar, seus custos, imposto, férias e faltas e veja o menor valor de sessão que fecha o mês.",
+    noSitemap: true,
+  },
+  {
     caminho: "/encontrar-psicologa",
     titulo: `Encontrar psicóloga — ${MARCA}`,
     descricao:
@@ -79,6 +86,7 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
  */
 export const ROTAS_DO_APP: readonly string[] = [
   "/", "/login", "/redefinir-senha", "/ajuda", "/privacidade", "/termos", "/precos", "/recibos-receita-saude",
+  "/quanto-cobrar-por-sessao",
   "/encontrar-psicologa", "/psicologas/:id", "/demonstracao", "/demostracao", "/__e2e__/agent-chat",
   "/luma", "/dashboard", "/videocall/:roomId", "/records", "/records/:id", "/appointments", "/financeiro",
   "/assinatura", "/indique", "/solicitacoes", "/mensagens", "/consultas", "/psicologa", "/documentos", "/profile",
