@@ -55,6 +55,13 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
     noSitemap: true,
   },
   {
+    caminho: "/declaracao-de-comparecimento",
+    titulo: "Declaração de comparecimento do psicólogo, modelo CFP — VozInterior",
+    descricao:
+      "Gere grátis a declaração de comparecimento ou de acompanhamento psicológico no formato da Resolução CFP nº 06/2019, com termo de entrega. PDF ou Word.",
+    noSitemap: true,
+  },
+  {
     caminho: "/encontrar-psicologa",
     titulo: `Encontrar psicóloga — ${MARCA}`,
     descricao:
@@ -93,7 +100,7 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
  */
 export const ROTAS_DO_APP: readonly string[] = [
   "/", "/login", "/redefinir-senha", "/ajuda", "/privacidade", "/termos", "/precos", "/recibos-receita-saude",
-  "/quanto-cobrar-por-sessao", "/prontuario-em-dia",
+  "/quanto-cobrar-por-sessao", "/prontuario-em-dia", "/declaracao-de-comparecimento",
   "/encontrar-psicologa", "/psicologas/:id", "/demonstracao", "/demostracao", "/__e2e__/agent-chat",
   "/luma", "/dashboard", "/videocall/:roomId", "/records", "/records/:id", "/appointments", "/financeiro",
   "/assinatura", "/indique", "/solicitacoes", "/mensagens", "/consultas", "/psicologa", "/documentos", "/profile",

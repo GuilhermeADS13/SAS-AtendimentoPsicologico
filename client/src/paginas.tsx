@@ -54,6 +54,7 @@ export const Precos = paginaSobDemanda(() => import("@/pages/Precos"));
 export const RecibosReceitaSaudeGratis = paginaSobDemanda(() => import("@/pages/RecibosReceitaSaudeGratis"));
 export const QuantoCobrarPorSessao = paginaSobDemanda(() => import("@/pages/QuantoCobrarPorSessao"));
 export const ProntuarioEmDia = paginaSobDemanda(() => import("@/pages/ProntuarioEmDia"));
+export const DeclaracaoDeComparecimento = paginaSobDemanda(() => import("@/pages/DeclaracaoDeComparecimento"));
 export const Termos = paginaSobDemanda(() => import("@/pages/Termos"));
 export const E2EAgentChat = paginaSobDemanda(() => import("@/pages/E2EAgentChat"));
 export const Luma = paginaSobDemanda(() => import("@/pages/Luma"));

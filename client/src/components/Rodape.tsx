@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/recibos-receita-saude", rotulo: "Recibos do Receita Saúde (grátis)" },
   { href: "/quanto-cobrar-por-sessao", rotulo: "Quanto cobrar por sessão (grátis)" },
   { href: "/prontuario-em-dia", rotulo: "Prontuário em dia (grátis)" },
+  { href: "/declaracao-de-comparecimento", rotulo: "Declaração de comparecimento (grátis)" },
   { href: "/ajuda", rotulo: "Ajuda" },
   { href: "/termos", rotulo: "Termos de Uso" },
   { href: "/privacidade", rotulo: "Privacidade" },
@@ -23,7 +24,10 @@ export function Rodape() {
     <footer className="border-t border-border">
       <div className="container mx-auto flex flex-col gap-6 px-6 py-10">
         <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <LogoLockup markClassName="w-6 h-6" />
+          {/* Sem encolher: com muitos links, o nome virava "VozInt…" (os links quebram linha). */}
+          <div className="shrink-0">
+            <LogoLockup markClassName="w-6 h-6" />
+          </div>
           <nav aria-label="Links do rodapé" className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
             {LINKS.map((l) => (
               <Link

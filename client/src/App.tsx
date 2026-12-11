@@ -29,6 +29,7 @@ import {
   Assinatura,
   Configuracoes,
   Dashboard,
+  DeclaracaoDeComparecimento,
   E2EAgentChat,
   EncontrarPsicologa,
   Financeiro,
@@ -105,6 +106,7 @@ function Router() {
       <Route path={"/recibos-receita-saude"} component={RecibosReceitaSaudeGratis} />
       <Route path={"/quanto-cobrar-por-sessao"} component={QuantoCobrarPorSessao} />
       <Route path={"/prontuario-em-dia"} component={ProntuarioEmDia} />
+      <Route path={"/declaracao-de-comparecimento"} component={DeclaracaoDeComparecimento} />
       {/* Busca de psicólogas: aberta a visitantes; pedir horário exige conta. */}
       <Route path={"/encontrar-psicologa"} component={EncontrarPsicologa} />
       <Route path={"/psicologas/:id"} component={PerfilDaPsicologa} />
