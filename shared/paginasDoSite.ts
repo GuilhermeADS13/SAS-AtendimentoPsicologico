@@ -48,6 +48,13 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
     noSitemap: true,
   },
   {
+    caminho: "/prontuario-em-dia",
+    titulo: "Prontuário psicológico em dia? Checklist do CFP — VozInterior",
+    descricao:
+      "Checklist grátis para psicólogas: 12 perguntas sobre a Resolução CFP nº 001/2009 mostram o que falta no seu prontuário e onde a regra está escrita.",
+    noSitemap: true,
+  },
+  {
     caminho: "/encontrar-psicologa",
     titulo: `Encontrar psicóloga — ${MARCA}`,
     descricao:
@@ -86,7 +93,7 @@ export const PAGINAS_PUBLICAS: readonly PaginaPublica[] = [
  */
 export const ROTAS_DO_APP: readonly string[] = [
   "/", "/login", "/redefinir-senha", "/ajuda", "/privacidade", "/termos", "/precos", "/recibos-receita-saude",
-  "/quanto-cobrar-por-sessao",
+  "/quanto-cobrar-por-sessao", "/prontuario-em-dia",
   "/encontrar-psicologa", "/psicologas/:id", "/demonstracao", "/demostracao", "/__e2e__/agent-chat",
   "/luma", "/dashboard", "/videocall/:roomId", "/records", "/records/:id", "/appointments", "/financeiro",
   "/assinatura", "/indique", "/solicitacoes", "/mensagens", "/consultas", "/psicologa", "/documentos", "/profile",

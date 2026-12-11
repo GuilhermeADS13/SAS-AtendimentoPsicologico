@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/precos", rotulo: "Preços" },
   { href: "/recibos-receita-saude", rotulo: "Recibos do Receita Saúde (grátis)" },
   { href: "/quanto-cobrar-por-sessao", rotulo: "Quanto cobrar por sessão (grátis)" },
+  { href: "/prontuario-em-dia", rotulo: "Prontuário em dia (grátis)" },
   { href: "/ajuda", rotulo: "Ajuda" },
   { href: "/termos", rotulo: "Termos de Uso" },
   { href: "/privacidade", rotulo: "Privacidade" },

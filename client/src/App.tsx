@@ -43,6 +43,7 @@ import {
   Precos,
   Privacidade,
   Profile,
+  ProntuarioEmDia,
   QuantoCobrarPorSessao,
   Records,
   RecibosReceitaSaudeGratis,
@@ -103,6 +104,7 @@ function Router() {
       {/* Ferramenta grátis, sem conta: porta de entrada pelo Google (11/12/2026). */}
       <Route path={"/recibos-receita-saude"} component={RecibosReceitaSaudeGratis} />
       <Route path={"/quanto-cobrar-por-sessao"} component={QuantoCobrarPorSessao} />
+      <Route path={"/prontuario-em-dia"} component={ProntuarioEmDia} />
       {/* Busca de psicólogas: aberta a visitantes; pedir horário exige conta. */}
       <Route path={"/encontrar-psicologa"} component={EncontrarPsicologa} />
       <Route path={"/psicologas/:id"} component={PerfilDaPsicologa} />
