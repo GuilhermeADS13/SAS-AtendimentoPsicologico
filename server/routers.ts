@@ -77,7 +77,9 @@ import { comAgendaTravada, executarAcaoAgenda, horarioEmConflito, mudancaDeSitua
 import { confirmPendingActionByHuman, revokePendingAction } from "./ai/action-confirmation";
 import { recordAiAuditEvent } from "./ai/audit";
 import {
+  appUrl,
   avisarPsicologaDoPagamentoInformado,
+  emailDeConviteAoPaciente,
   notifyAdminOfTherapistRequest,
   notifyTherapistRequestReviewed,
   rodarCicloDeNotificacoes,
@@ -122,6 +124,8 @@ import { registrarEventoDeSeguranca } from "./alertaDeSeguranca";
 const ultimoEnvioPorEmail = new Map<string, number>();
 /** Último pedido de código de troca de e-mail, por conta (ver requestEmailChange). */
 const ultimoPedidoDeTrocaDeEmail = new Map<number, number>();
+/** Último convite por e-mail, por "paciente:e-mail" (ver patients.enviarConvite). */
+const convitesAoPaciente = new Map<string, number>();
 
 /**
  * Contador por janela, em memória: true enquanto `chave` não passou de `maximo`
@@ -3074,6 +3078,53 @@ export const appRouter = router({
           await db.update(patients).set(set).where(eq(patients.id, input.id));
         }
 
+        return { success: true } as const;
+      }),
+
+    /**
+     * "Enviar convite por e-mail", na ficha de quem está "Aguardando cadastro". Uma
+     * vez por hora para cada paciente e e-mail: cada clique gasta a cota da Brevo e
+     * cai na caixa de outra pessoa.
+     */
+    enviarConvite: therapistProcedure
+      .input(z.object({ patientId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        const [ficha] = await db
+          .select({
+            firstName: patients.firstName,
+            email: patients.email,
+            userId: patients.userId,
+            status: patients.status,
+            recusouEm: patients.vinculoRecusadoEm,
+            psicologa: users.name,
+          })
+          .from(patients)
+          .innerJoin(therapists, eq(therapists.id, patients.therapistId))
+          .innerJoin(users, eq(users.id, therapists.userId))
+          .where(and(eq(patients.id, input.patientId), eq(therapists.userId, ctx.user.id)))
+          .limit(1);
+        if (!ficha) throw new TRPCError({ code: "NOT_FOUND", message: "Paciente não encontrado." });
+        if (ficha.userId) throw new Error("Este paciente já tem conta no VozInterior.");
+        if (ficha.recusouEm) throw new Error("Este paciente recusou o vínculo: o convite não é enviado de novo.");
+        if (ficha.status !== "pending" && ficha.status !== "active") throw new Error("Reative o paciente antes de enviar o convite.");
+        const email = normalizarEmail(ficha.email);
+        if (!email) throw new Error("Cadastre o e-mail do paciente antes de enviar o convite.");
+
+        const chave = `${input.patientId}:${email}`;
+        const anterior = convitesAoPaciente.get(chave);
+        if (anterior && Date.now() - anterior < 60 * 60 * 1000) {
+          throw new Error("O convite foi enviado há pouco. Para mandar de novo, espere uma hora.");
+        }
+        // Marca antes de enviar: dois cliques ao mesmo tempo não mandam dois e-mails.
+        convitesAoPaciente.set(chave, Date.now());
+        const { subject, html } = emailDeConviteAoPaciente({ nomePaciente: ficha.firstName, nomePsicologa: ficha.psicologa ?? "", base: appUrl() });
+        const ok = await sendEmail(email, subject, html).catch(() => false);
+        if (!ok) {
+          convitesAoPaciente.delete(chave);
+          throw new Error("Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.");
+        }
         return { success: true } as const;
       }),
 

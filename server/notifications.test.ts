@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composeEmail, emailDoResumoDeAmanha } from "./notifications";
+import { composeEmail, emailDeConviteAoPaciente, emailDoResumoDeAmanha } from "./notifications";
 
 /**
  * A consulta de referência: 24/07/2026 às 15:00 no horário de Brasília
@@ -185,5 +185,22 @@ describe("e-mail do paciente que ainda não criou a conta", () => {
     const comConta = composeEmail({ ...notificacao("new_appointment", "patient"), patientUserId: 42 }).html;
     expect(comConta).not.toContain("Criar minha conta");
     expect(comConta).toContain("Confirmar presença");
+  });
+});
+
+describe("convite ao paciente que ainda não tem conta", () => {
+  it("leva o nome da psicóloga e o link de criar conta como paciente", () => {
+    const { subject, html } = emailDeConviteAoPaciente({ nomePaciente: "Ana", nomePsicologa: "Psicóloga Exemplo", base: "https://exemplo.app" });
+    expect(subject).toBe("Psicóloga Exemplo convidou você para o VozInterior");
+    expect(html).toContain("https://exemplo.app/login?criar=paciente");
+    expect(html).toContain("este mesmo e-mail");
+    expect(html).toContain("Olá, Ana!");
+  });
+
+  it("escapa o nome e não fica sem texto quando falta o nome", () => {
+    expect(emailDeConviteAoPaciente({ nomePaciente: "Ana", nomePsicologa: "<b>X</b>", base: "" }).html).not.toContain("<b>X</b>");
+    const semNome = emailDeConviteAoPaciente({ nomePaciente: "Ana", nomePsicologa: "  ", base: "" });
+    expect(semNome.subject).toBe("Convite para o VozInterior");
+    expect(semNome.html).toContain("Você tem um cadastro no VozInterior");
   });
 });

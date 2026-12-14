@@ -38,6 +38,25 @@ export function appUrl(): string {
 
 const FUSO = "America/Sao_Paulo";
 
+/**
+ * Convite que a psicóloga manda ao paciente "Aguardando cadastro" pelo botão da
+ * ficha (14/12/2026). Sem consulta marcada nenhum outro e-mail sai, e ela tinha de
+ * avisar por fora. Leva só o nome dela e o pedido para criar a conta: nada clínico.
+ */
+export function emailDeConviteAoPaciente(p: { nomePaciente: string; nomePsicologa: string; base: string }) {
+  const psicologa = p.nomePsicologa.trim();
+  return {
+    subject: psicologa ? `${psicologa} convidou você para o VozInterior` : "Convite para o VozInterior",
+    html: emailComMarca({
+      nome: p.nomePaciente,
+      titulo: "Crie sua conta no VozInterior",
+      corpo: `<p style="margin:0 0 12px">${psicologa ? `<strong>${esc(psicologa)}</strong> cadastrou você no VozInterior` : "Você tem um cadastro no VozInterior"}, onde ficam as suas consultas, as mensagens e a videochamada.</p><p style="margin:0 0 12px">Para ver, crie a sua conta com <strong>este mesmo e-mail</strong>. Ao entrar, aceite o convite no topo da página.</p>`,
+      botao: { texto: "Criar minha conta", url: `${p.base}/login?criar=paciente` },
+      base: p.base,
+    }),
+  };
+}
+
 /** "quinta-feira, 24 de julho de 2026 às 15:00" — sempre no horário de Brasília. */
 function formatarQuando(d: Date | null): string | null {
   if (!d) return null;

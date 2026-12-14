@@ -209,6 +209,12 @@ export default function PatientDetail() {
     onError: (e) => toast.error(e.message || "Erro ao salvar alterações"),
   });
 
+  // Sem consulta marcada nenhum e-mail sai: o convite pede ao paciente que crie a conta.
+  const enviarConvite = trpc.patients.enviarConvite.useMutation({
+    onSuccess: () => toast.success("Convite enviado. Peça para ele olhar também a caixa de spam."),
+    onError: (e) => toast.error(e.message || "Não foi possível enviar o convite."),
+  });
+
   // Encerrou o acompanhamento? Inativo sai da conta do limite do plano.
   const mudarStatus = trpc.patients.update.useMutation({
     onSuccess: (_r, vars) => {
@@ -628,6 +634,19 @@ export default function PatientDetail() {
                   title={patient.status === "inactive" ? undefined : "Paciente inativo não conta no limite do seu plano"}
                 >
                   {patient.status === "inactive" ? "Reativar paciente" : "Marcar como inativo"}
+                </button>
+              )}
+              {!vinculado && !recusou && patient.email && (patient.status === "pending" || patient.status === "active") && (
+                <button
+                  type="button"
+                  disabled={enviarConvite.isPending}
+                  onClick={() => {
+                    if (avisoExemplo()) return;
+                    enviarConvite.mutate({ patientId });
+                  }}
+                  className="mt-1 block text-xs text-primary underline underline-offset-4 disabled:opacity-50"
+                >
+                  {enviarConvite.isPending ? "Enviando convite..." : "Enviar convite por e-mail"}
                 </button>
               )}
             </CardContent>

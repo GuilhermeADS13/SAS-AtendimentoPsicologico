@@ -412,6 +412,11 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
           <strong>“Aceitar”</strong>; se clicar em “Não sou paciente”, você recebe o aviso no sino.
         </li>
         <li>
+          Para avisar o paciente, abra a ficha dele e clique em{" "}
+          <strong>“Enviar convite por e-mail”</strong>, no quadro Status: ele recebe o link
+          para criar a conta.
+        </li>
+        <li>
           O telefone vale a pena preencher — sem ele o botão de avisar por WhatsApp fica
           desligado.
         </li>

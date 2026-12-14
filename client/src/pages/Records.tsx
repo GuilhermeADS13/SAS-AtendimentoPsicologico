@@ -357,7 +357,7 @@ export default function Records() {
                     <ul className="list-disc space-y-1 pl-4">
                       <li>
                         Depois de salvar, peça para ele criar a conta em vozinterior.app.br, em “Criar conta”, com{" "}
-                        <strong>este mesmo e-mail</strong>. Ao entrar, ele vê o seu convite e clica em “Aceitar”: só então a ficha se liga à conta.
+                        <strong>este mesmo e-mail</strong>, ou mande pelo “Enviar convite por e-mail”, na ficha dele. Ao entrar, ele vê o seu convite e clica em “Aceitar”: só então a ficha se liga à conta.
                       </li>
                       <li>
                         Até lá ele aparece como “Aguardando cadastro”: não vê as consultas, não confirma presença, não
