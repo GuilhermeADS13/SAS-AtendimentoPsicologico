@@ -81,9 +81,9 @@ describe("patients router", () => {
  * e aceita o convite. Não existe auto-cadastro nem escolha de psicóloga por aqui.
  */
 describe("vínculo paciente ↔ psicóloga", () => {
-  it("me.invitation é acessível ao paciente", async () => {
+  it("me.convites é acessível ao paciente", async () => {
     const caller = appRouter.createCaller(createAuthContext(2, "user"));
-    expect(await caller.me.invitation()).toBeNull(); // sem banco nos testes
+    expect(await caller.me.convites()).toEqual([]); // sem banco nos testes
   });
 
   it("o paciente não escolhe psicóloga: a rota da lista não existe", () => {
@@ -92,7 +92,7 @@ describe("vínculo paciente ↔ psicóloga", () => {
     // Nem por chamada direta à API: o input não aceita therapistId.
     expect(fonte.slice(
       fonte.indexOf("saveProfile: protectedProcedure"),
-      fonte.indexOf("invitation: protectedProcedure"),
+      fonte.indexOf("convites: protectedProcedure"),
     )).not.toContain("therapistId: z.number()");
   });
 

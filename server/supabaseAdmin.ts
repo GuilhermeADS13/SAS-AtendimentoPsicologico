@@ -71,6 +71,28 @@ export async function celularDaConta(authUid: string): Promise<string | null> {
   return typeof telefone === "string" ? telefone : null;
 }
 
+/** Contas que já mostraram o e-mail confirmado: a confirmação não volta atrás. */
+const comEmailConfirmado = new Set<string>();
+
+/**
+ * O e-mail da conta foi confirmado? O convite do paciente é casado pelo e-mail, e o
+ * token não diz isso (o user_metadata a própria pessoa edita). "Confirm email" está
+ * ligado no painel, mas o convite não depende só dele (auditoria de 14/12/2026). Sem
+ * o serviço de conta responde não: melhor o convite esperar do que ligar a ficha
+ * de outra pessoa.
+ */
+export async function emailConfirmado(openId: string): Promise<boolean> {
+  if (!openId.startsWith("sb:")) return false;
+  const uid = openId.slice(3);
+  if (comEmailConfirmado.has(uid)) return true;
+  const client = adminClient();
+  if (!client) return false;
+  const { data, error } = await client.auth.admin.getUserById(uid);
+  if (error || !data.user?.email_confirmed_at) return false;
+  comEmailConfirmado.add(uid);
+  return true;
+}
+
 /** Troca o e-mail de um usuário do Supabase (pelo uid), já marcado como confirmado. */
 export async function trocarEmailSupabase(authUid: string, novoEmail: string): Promise<void> {
   const client = adminClient();

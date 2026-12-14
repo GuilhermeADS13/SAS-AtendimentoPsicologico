@@ -39,10 +39,12 @@ export default function PatientProfile({ embedded = false }: { embedded?: boolea
 
   // Quem inicia o vínculo é a psicóloga: ela cadastra o paciente pelo e-mail, e
   // este `convite` é aquele registro esperando o paciente aceitar.
-  const { data: convite, isLoading: carregandoConvite } = trpc.me.invitation.useQuery(
+  // Com mais de um convite, os dados vêm do primeiro; o paciente escolhe qual aceitar no topo.
+  const { data: convites = [], isLoading: carregandoConvite } = trpc.me.convites.useQuery(
     undefined,
     { enabled: !isLoading && !profile },
   );
+  const convite = convites[0];
 
   // Sem cadastro e sem convite: não há o que salvar — o servidor recusaria.
   const semConvite = !isLoading && !profile && !carregandoConvite && !convite;
@@ -179,7 +181,9 @@ export default function PatientProfile({ embedded = false }: { embedded?: boolea
             // O convite com "Aceitar" fica no topo da página (ConviteDaPsicologa, no layout).
             <p className="flex items-start gap-2 text-sm text-muted-foreground">
               <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-              Aceite o convite de {convite?.therapistName ?? "sua psicóloga"}, no topo da página, para preencher seu cadastro.
+              {convites.length > 1
+                ? "Aceite um dos convites, no topo da página, para preencher seu cadastro."
+                : `Aceite o convite de ${convite?.therapistName ?? "sua psicóloga"}, no topo da página, para preencher seu cadastro.`}
             </p>
           ) : semConvite ? (
             <p className="text-sm text-muted-foreground">

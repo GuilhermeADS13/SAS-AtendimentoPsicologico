@@ -8,7 +8,19 @@
  *
  * Só roda com RUN_INTEGRATION=true e DATABASE_URL.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// O e-mail confirmado vem do Supabase (admin) e o convite sai pela Brevo: aqui os dois
+// são de mentira, para o teste não depender de conta nem mandar e-mail de verdade.
+const conta = vi.hoisted(() => ({ confirmado: true }));
+vi.mock("./supabaseAdmin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./supabaseAdmin")>()),
+  emailConfirmado: async () => conta.confirmado,
+}));
+vi.mock("./mailer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./mailer")>()),
+  sendEmail: async () => true,
+}));
 import postgres from "postgres";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
@@ -81,8 +93,9 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
   });
 
   it("entrar não liga a ficha: o paciente vê o convite e nada da agenda dela", async () => {
-    const convite = await p.me.invitation();
-    expect(convite).toMatchObject({ patientId: fichaDaA, therapistCrp: "VINCULO01", firstName: "Paula" });
+    const convites = await p.me.convites();
+    expect(convites).toHaveLength(1);
+    expect(convites[0]).toMatchObject({ patientId: fichaDaA, therapistCrp: "VINCULO01", firstName: "Paula" });
     expect(await p.me.profile()).toBeNull();
     expect(await p.me.appointments()).toEqual([]);
     const [ficha] = await sql`select "userId", status from patients where id = ${fichaDaA}`;
@@ -97,14 +110,52 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     expect(ficha).toEqual({ userId: null, vinculoRecusadoEm: null });
   });
 
+  it("e-mail não confirmado não vê, não aceita nem recusa o convite (auditoria de 14/12/2026)", async () => {
+    conta.confirmado = false;
+    try {
+      expect(await p.me.convites()).toEqual([]);
+      await expect(p.me.aceitarConvite({ patientId: fichaDaA })).rejects.toThrow(/não está mais disponível/);
+      await expect(p.me.recusarConvite({ patientId: fichaDaA })).rejects.toThrow(/não está mais disponível/);
+    } finally {
+      conta.confirmado = true;
+    }
+    const [ficha] = await sql`select "userId", "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
+    expect(ficha).toEqual({ userId: null, vinculoRecusadoEm: null });
+  });
+
+  it("convite vencido some e não é aceito; enviar de novo renova por 30 dias", async () => {
+    await sql`update patients set "createdAt" = now() - interval '31 days' where id = ${fichaDaA}`;
+    expect(await p.me.convites()).toEqual([]);
+    await expect(p.me.aceitarConvite({ patientId: fichaDaA })).rejects.toThrow(/não está mais disponível/);
+    const { conviteVenceEm } = await a.patients.enviarConvite({ patientId: fichaDaA });
+    expect(conviteVenceEm.getTime() - Date.now()).toBeGreaterThan(29 * 86_400_000);
+    expect((await p.me.convites()).map((c) => c.patientId)).toEqual([fichaDaA]);
+    // Renovado há 31 dias também vence.
+    await sql`update patients set "conviteRenovadoEm" = now() - interval '31 days' where id = ${fichaDaA}`;
+    expect(await p.me.convites()).toEqual([]);
+    await sql`update patients set "createdAt" = now(), "conviteRenovadoEm" = null where id = ${fichaDaA}`;
+  });
+
+  it("com dois convites, os dois aparecem e ele escolhe qual aceitar", async () => {
+    await b.patients.create({ firstName: "Paula", lastName: "Dupla", email: email(ID.P) });
+    const [fichaDaB] = await sql`select id from patients where "therapistId" = ${t.B}`;
+    expect((await p.me.convites()).map((c) => c.patientId)).toEqual([fichaDaA, fichaDaB.id]);
+    // Aceitar o da B (o mais novo) agora funciona: antes só o de menor id podia.
+    await p.me.aceitarConvite({ patientId: fichaDaB.id });
+    expect(await p.me.convites()).toEqual([]);
+    // Volta ao começo: a ficha da B sai e a da A segue esperando.
+    await sql`delete from patients where id = ${fichaDaB.id}`;
+    expect((await p.me.convites()).map((c) => c.patientId)).toEqual([fichaDaA]);
+  });
+
   it("o gênero escolhido no Perfil chega ao convite e à Luma do paciente (QA de 09/12/2026)", async () => {
     const db = (await getDb())!;
     const usuarioP = ctx(ID.P).user!;
     // Sem escolha: texto neutro.
-    expect((await p.me.invitation())?.therapistGenero).toBeNull();
+    expect((await p.me.convites())[0]?.therapistGenero).toBeNull();
     expect(await generoDeQuemAtende(db, usuarioP)).toBeNull();
     await a.therapists.upsert({ crp: "VINCULO01", genero: "masculino" });
-    expect((await p.me.invitation())?.therapistGenero).toBe("masculino");
+    expect((await p.me.convites())[0]?.therapistGenero).toBe("masculino");
     expect(await generoDeQuemAtende(db, usuarioP)).toBe("masculino");
     // Salvar sem o campo (cliente antigo) não apaga a escolha; null volta ao neutro.
     await a.therapists.upsert({ crp: "VINCULO01", bio: "Atendo adultos." });
@@ -121,7 +172,7 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     expect(ficha.status).toBe("active");
     expect(ficha.vinculoAceitoEm).not.toBeNull();
     expect(await p.me.appointments()).toHaveLength(1);
-    expect(await p.me.invitation()).toBeNull();
+    expect(await p.me.convites()).toEqual([]);
   });
 
   it("depois do aceite, a tela de quem atende traz o gênero escolhido", async () => {
@@ -136,7 +187,7 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     expect(ficha.userId).toBeNull();
     expect(ficha.vinculoRecusadoEm).not.toBeNull();
     expect(await p.me.appointments()).toEqual([]);
-    expect(await p.me.invitation()).toBeNull();
+    expect(await p.me.convites()).toEqual([]);
     // A psicóloga vê no sino.
     expect((await a.patients.vinculosRecusados()).map((v) => v.id)).toEqual([fichaDaA]);
     expect(await b.patients.vinculosRecusados()).toEqual([]);
@@ -151,9 +202,9 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
   it("'Não sou paciente dela' some com o convite e avisa a psicóloga", async () => {
     await b.patients.create({ firstName: "Paula", lastName: "B", email: email(ID.P) });
     const [fichaDaB] = await sql`select id from patients where "therapistId" = ${t.B}`;
-    expect((await p.me.invitation())?.patientId).toBe(fichaDaB.id);
+    expect((await p.me.convites()).map((c) => c.patientId)).toEqual([fichaDaB.id]);
     await p.me.recusarConvite({ patientId: fichaDaB.id });
-    expect(await p.me.invitation()).toBeNull();
+    expect(await p.me.convites()).toEqual([]);
     await expect(p.me.aceitarConvite({ patientId: fichaDaB.id })).rejects.toThrow(/não está mais disponível/);
     expect((await b.patients.vinculosRecusados()).map((v) => v.id)).toEqual([fichaDaB.id]);
     await sql`delete from patients where id = ${fichaDaB.id}`;
@@ -164,7 +215,7 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     await sql`update patients set "userId" = ${ID.P}, email = ${email(ID.P)}, status = 'inactive', "vinculoRecusadoEm" = null where id = ${fichaDaA}`;
     await b.patients.create({ firstName: "Paula", lastName: "Nova", email: email(ID.P) });
     const [fichaDaB] = await sql`select id from patients where "therapistId" = ${t.B}`;
-    expect((await p.me.invitation())?.patientId).toBe(fichaDaB.id);
+    expect((await p.me.convites()).map((c) => c.patientId)).toEqual([fichaDaB.id]);
     await p.me.aceitarConvite({ patientId: fichaDaB.id });
     const fichas = await sql`select id, "userId" from patients where id in (${fichaDaA}, ${fichaDaB.id}) order by id`;
     expect(fichas).toEqual([
@@ -175,7 +226,7 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
 
   it("com psicóloga ativa, o convite de outra espera", async () => {
     await a.patients.update({ id: fichaDaA, email: email(ID.P), status: "active" });
-    expect(await p.me.invitation()).toBeNull();
+    expect(await p.me.convites()).toEqual([]);
     await expect(p.me.aceitarConvite({ patientId: fichaDaA })).rejects.toThrow(/não está mais disponível/);
   });
 });

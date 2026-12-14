@@ -414,7 +414,8 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
         <li>
           Para avisar o paciente, abra a ficha dele e clique em{" "}
           <strong>“Enviar convite por e-mail”</strong>, no quadro Status: ele recebe o link
-          para criar a conta.
+          para criar a conta. O convite vale por 30 dias; vencido, envie de novo e ele
+          vale mais 30.
         </li>
         <li>
           O telefone vale a pena preencher — sem ele o botão de avisar por WhatsApp fica

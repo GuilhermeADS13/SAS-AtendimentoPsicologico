@@ -194,6 +194,7 @@ describe("convite ao paciente que ainda não tem conta", () => {
     expect(subject).toBe("Psicóloga Exemplo convidou você para o VozInterior");
     expect(html).toContain("https://exemplo.app/login?criar=paciente");
     expect(html).toContain("este mesmo e-mail");
+    expect(html).toContain("vale por 30 dias");
     expect(html).toContain("Olá, Ana!");
   });
 

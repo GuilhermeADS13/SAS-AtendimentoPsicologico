@@ -5,6 +5,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { uploadDocumentFile } from "@/lib/supabase";
 import { exportProntuarioPDF, exportProntuarioDOCX, exportTclePDF } from "@/lib/prontuario-export";
 import { formatarData, formatarDataHora, formatarNascimento } from "@shared/datas";
+import { conviteVenceEm, PRAZO_DO_CONVITE_DIAS } from "@shared/convite";
 import { AcoesDoDocumento } from "@/components/AcoesDoDocumento";
 import { CompartilharDocumento } from "@/components/CompartilharDocumento";
 import { rotuloDoTipo } from "@shared/documentosDoPaciente";
@@ -211,7 +212,11 @@ export default function PatientDetail() {
 
   // Sem consulta marcada nenhum e-mail sai: o convite pede ao paciente que crie a conta.
   const enviarConvite = trpc.patients.enviarConvite.useMutation({
-    onSuccess: () => toast.success("Convite enviado. Peça para ele olhar também a caixa de spam."),
+    onSuccess: () => {
+      toast.success("Convite enviado. Peça para ele olhar também a caixa de spam.");
+      // O envio renova o prazo: a data embaixo do status muda.
+      utils.patients.get.invalidate({ id: patientId });
+    },
     onError: (e) => toast.error(e.message || "Não foi possível enviar o convite."),
   });
 
@@ -521,6 +526,15 @@ export default function PatientDetail() {
   // chegam aqui sozinhos — editar por fora só criaria divergência (foi o que
   // aconteceu com o endereço). Sem conta, ninguém mais mantém: a psicóloga edita.
   const vinculado = !!patient.userId;
+  // Ficha esperando o paciente criar a conta: o convite vence em 30 dias e o
+  // "Enviar convite por e-mail" renova (auditoria de 14/12/2026).
+  const convite =
+    !vinculado && !recusou && patient.email && (patient.status === "pending" || patient.status === "active")
+      ? (() => {
+          const venceEm = conviteVenceEm(patient);
+          return { venceEm, vencido: venceEm.getTime() <= Date.now() };
+        })()
+      : null;
 
   // Baixa o prontuário no formato escolhido. Gera no navegador (ver
   // prontuario-export.ts): a cópia sai direto para o PC do profissional.
@@ -636,7 +650,15 @@ export default function PatientDetail() {
                   {patient.status === "inactive" ? "Reativar paciente" : "Marcar como inativo"}
                 </button>
               )}
-              {!vinculado && !recusou && patient.email && (patient.status === "pending" || patient.status === "active") && (
+              {/* O prontuário de exemplo é antigo: apareceria sempre "vencido". */}
+              {convite && !dadosExemplo && (
+                <p className={`mt-1 text-xs ${convite.vencido ? "text-red-700 dark:text-red-400" : "text-muted-foreground"}`}>
+                  {convite.vencido
+                    ? `Convite vencido em ${formatarData(convite.venceEm)}: envie de novo para valer mais ${PRAZO_DO_CONVITE_DIAS} dias.`
+                    : `Convite vale até ${formatarData(convite.venceEm)}.`}
+                </p>
+              )}
+              {convite && (
                 <button
                   type="button"
                   disabled={enviarConvite.isPending}

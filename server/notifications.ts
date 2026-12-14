@@ -15,6 +15,7 @@ import { contarPacientesCobrados, planoDaPsicologa } from "./assinaturas";
 import { prazoDoAviso, precisaAvisarVencimento, situacaoDaAssinatura } from "../shared/assinatura";
 import { DIAS_DE_TESTE_GRATIS, DIAS_PARA_O_PRIMEIRO_PACIENTE, formatarReais, valorDoPlano } from "../shared/precos";
 import { googleCalendarUrl } from "../shared/calendario";
+import { PRAZO_DO_CONVITE_DIAS } from "../shared/convite";
 import { detalhesDoEmail, emailComMarca, esc, primeiroNome } from "./emailLayout";
 import { avisoLigado, type TipoDeAviso } from "../shared/avisosPorEmail";
 import { formatarHora, instanteEmBrasilia, partesEmBrasilia } from "../shared/datas";
@@ -50,7 +51,7 @@ export function emailDeConviteAoPaciente(p: { nomePaciente: string; nomePsicolog
     html: emailComMarca({
       nome: p.nomePaciente,
       titulo: "Crie sua conta no VozInterior",
-      corpo: `<p style="margin:0 0 12px">${psicologa ? `<strong>${esc(psicologa)}</strong> cadastrou você no VozInterior` : "Você tem um cadastro no VozInterior"}, onde ficam as suas consultas, as mensagens e a videochamada.</p><p style="margin:0 0 12px">Para ver, crie a sua conta com <strong>este mesmo e-mail</strong>. Ao entrar, aceite o convite no topo da página.</p>`,
+      corpo: `<p style="margin:0 0 12px">${psicologa ? `<strong>${esc(psicologa)}</strong> cadastrou você no VozInterior` : "Você tem um cadastro no VozInterior"}, onde ficam as suas consultas, as mensagens e a videochamada.</p><p style="margin:0 0 12px">Para ver, crie a sua conta com <strong>este mesmo e-mail</strong>. Ao entrar, aceite o convite no topo da página. O convite vale por ${PRAZO_DO_CONVITE_DIAS} dias.</p>`,
       botao: { texto: "Criar minha conta", url: `${p.base}/login?criar=paciente` },
       base: p.base,
     }),

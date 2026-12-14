@@ -61,6 +61,7 @@ import { VALOR_MAXIMO_DA_CONSULTA } from "../shared/dinheiro";
 import { FASES_VALORES } from "../shared/evolucao";
 import { FREQUENCIA_REGEX } from "../shared/frequencia";
 import { GENEROS } from "../shared/genero";
+import { conviteVenceEm } from "../shared/convite";
 import { MAX_PARTICIPANTES_EXTRAS, motivoParaRecusarParticipante } from "../shared/chamadaEmGrupo";
 import { faixaDoHibp, MENSAGEM_SENHA_VAZADA, PREFIXO_HIBP, senhaVazada } from "../shared/senhaVazada";
 import { emailComMarca } from "./emailLayout";
@@ -88,7 +89,7 @@ import {
 // A regra de acesso à sala e o vínculo paciente↔usuário moram em ./roomAccess,
 // compartilhados com a sinalização e a presença do vídeo (mesma barreira nos dois
 // lugares). `normalizarEmail`/`pacienteDoUsuario` seguem usados aqui como antes.
-import { aceitarConvite, conviteParaAceitar, encerrarVinculo, generoDeQuemAtende, normalizarEmail, pacienteDoUsuario, recusarConvite, resolverAcessoSala } from "./roomAccess";
+import { aceitarConvite, convitesParaAceitar, encerrarVinculo, generoDeQuemAtende, normalizarEmail, pacienteDoUsuario, recusarConvite, resolverAcessoSala } from "./roomAccess";
 import { conhecerRouter, dadosDaBuscaParaExportar } from "./conhecer";
 import { feriasRouter } from "./ferias";
 import { darMesDaIndicacao, indicacaoRouter, listarIndicacoes } from "./indicacao";
@@ -1578,7 +1579,7 @@ export const appRouter = router({
         const paciente = await pacienteDoUsuario(db, ctx.user);
 
         if (!paciente) {
-          if (await conviteParaAceitar(db, ctx.user)) {
+          if ((await convitesParaAceitar(db, ctx.user)).length) {
             throw new Error("Aceite o convite da sua psicóloga, no topo da página, para completar o cadastro.");
           }
           throw new Error(
@@ -1690,14 +1691,15 @@ export const appRouter = router({
       }),
 
     /**
-     * O convite que o paciente pode aceitar: a psicóloga cadastrou o e-mail dele e a
+     * Os convites que o paciente pode aceitar: a psicóloga cadastrou o e-mail dele e a
      * ficha espera o aceite (auditoria de 07/12/2026, item 5). Ele NÃO escolhe
-     * psicóloga por aqui: aceita ou diz "Não sou paciente dela".
+     * psicóloga por aqui: aceita ou diz "Não sou paciente dela". Lista desde
+     * 14/12/2026 (era `invitation`, um só): com mais de um, ele escolhe.
      */
-    invitation: protectedProcedure.query(async ({ ctx }) => {
+    convites: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
-      if (!db) return null;
-      return conviteParaAceitar(db, ctx.user);
+      if (!db) return [];
+      return convitesParaAceitar(db, ctx.user);
     }),
 
     /** "Aceitar": só agora a ficha se liga à conta, com a data do aceite. */
@@ -3044,8 +3046,12 @@ export const appRouter = router({
         if (input.lastName !== undefined) set.lastName = input.lastName;
         // Normalizado igual ao create: é a chave do vínculo com a conta.
         if (input.email !== undefined) set.email = normalizarEmail(input.email);
-        // E-mail novo é convite novo: a recusa era do endereço antigo.
-        if (input.email !== undefined && normalizarEmail(input.email) !== owned[0].email) set.vinculoRecusadoEm = null;
+        // E-mail novo é convite novo: a recusa era do endereço antigo, e o prazo de
+        // 30 dias recomeça (shared/convite.ts).
+        if (input.email !== undefined && normalizarEmail(input.email) !== owned[0].email) {
+          set.vinculoRecusadoEm = null;
+          set.conviteRenovadoEm = new Date();
+        }
         if (input.phone !== undefined) set.phone = input.phone;
         if (input.address !== undefined) set.address = input.address;
         if (input.medicalHistory !== undefined) set.medicalHistory = input.medicalHistory;
@@ -3084,7 +3090,7 @@ export const appRouter = router({
     /**
      * "Enviar convite por e-mail", na ficha de quem está "Aguardando cadastro". Uma
      * vez por hora para cada paciente e e-mail: cada clique gasta a cota da Brevo e
-     * cai na caixa de outra pessoa.
+     * cai na caixa de outra pessoa. Enviar renova o prazo do convite (30 dias).
      */
     enviarConvite: therapistProcedure
       .input(z.object({ patientId: z.number().int().positive() }))
@@ -3125,7 +3131,10 @@ export const appRouter = router({
           convitesAoPaciente.delete(chave);
           throw new Error("Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.");
         }
-        return { success: true } as const;
+        // O convite enviado vale mais 30 dias, inclusive o que já tinha vencido.
+        const conviteRenovadoEm = new Date();
+        await db.update(patients).set({ conviteRenovadoEm }).where(eq(patients.id, input.patientId));
+        return { success: true, conviteVenceEm: conviteVenceEm({ conviteRenovadoEm, createdAt: conviteRenovadoEm }) } as const;
       }),
 
     // "Excluir" da grade: apaga de vez, mas só quem não tem prontuário (cadastro

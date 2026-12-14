@@ -49,7 +49,7 @@ const ESPERADO: Record<Nivel, string[]> = {
     "chat.messages", "chat.send", "chat.setTyping", "chat.typingStatus", "chat.unreadCount",
     "me.aceitarConvite", "me.appointments", "me.completeOnboarding", "me.confirmAppointment", "me.confirmEmailChange",
     "me.contato", "me.dismissAllNotifications", "me.dismissNotification", "me.documentos",
-    "me.encerrarVinculo", "me.informarPagamento", "me.invitation", "me.notifications", "me.onboarding",
+    "me.convites", "me.encerrarVinculo", "me.informarPagamento", "me.notifications", "me.onboarding",
     "me.pixDaPsicologa", "me.profile", "me.recusarConvite", "me.requestEmailChange", "me.requestTherapist",
     "me.saveProfile", "me.therapist", "me.therapistRequest", "me.updatePhone", "me.urlDoDocumento",
     "videoCalls.iceServers", "conhecer.cancelarMeuPedido", "conhecer.minhaSituacao",

@@ -1,26 +1,45 @@
 import { useState } from "react";
 import { BadgeCheck } from "lucide-react";
 import { toast } from "sonner";
-import { trpc } from "@/lib/trpc";
+import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { palavrasDoGenero } from "@shared/genero";
 
+type Convite = RouterOutputs["me"]["convites"][number];
+
 /**
- * Convite da psicóloga que cadastrou o e-mail deste paciente (auditoria de
- * 07/12/2026, item 5). A ficha só se liga à conta quando ele clica em "Aceitar";
- * "Não sou paciente dela" tira o convite e avisa a psicóloga no sino. Aparece no
- * topo de todas as páginas do paciente até ele responder.
+ * Convites de quem cadastrou o e-mail deste paciente (auditoria de 07/12/2026,
+ * item 5). A ficha só se liga à conta quando ele clica em "Aceitar"; "Não sou
+ * paciente dela" tira o convite e avisa a psicóloga no sino. Aparece no topo de
+ * todas as páginas do paciente até ele responder. Com mais de um convite, todos
+ * aparecem e ele escolhe (auditoria de 14/12/2026): antes só o mais antigo vinha.
  */
 export function ConviteDaPsicologa() {
+  const { data: convites = [] } = trpc.me.convites.useQuery(undefined, { retry: false });
+  if (!convites.length) return null;
+  return (
+    <div className="mb-4 space-y-3">
+      {convites.length > 1 && (
+        <p className="text-sm text-muted-foreground">
+          Você tem {convites.length} convites. Aceite só o de quem atende você de verdade; os outros, recuse.
+        </p>
+      )}
+      {convites.map((c) => (
+        <CartaoDoConvite key={c.patientId} convite={c} />
+      ))}
+    </div>
+  );
+}
+
+function CartaoDoConvite({ convite }: { convite: Convite }) {
   const utils = trpc.useUtils();
-  const { data: convite } = trpc.me.invitation.useQuery(undefined, { retry: false });
   const [confirmarRecusa, setConfirmarRecusa] = useState(false);
 
   const aceitar = trpc.me.aceitarConvite.useMutation({
     onSuccess: () => {
       // A área inteira muda (consultas, psicóloga, mensagens, Rede): recarrega tudo.
       void utils.invalidate();
-      toast.success(`Pronto! Agora você é paciente de ${convite?.therapistName ?? "quem te cadastrou"}.`);
+      toast.success(`Pronto! Agora você é paciente de ${convite.therapistName ?? "quem te cadastrou"}.`);
     },
     onError: (e) => toast.error(e.message || "Não foi possível aceitar o convite."),
   });
@@ -32,21 +51,18 @@ export function ConviteDaPsicologa() {
     onError: (e) => toast.error(e.message || "Não foi possível recusar o convite."),
   });
 
-  if (!convite) return null;
   const nome = convite.therapistName ?? "Quem te atende";
   // Ela/ele/neutro conforme o que quem cadastrou escolheu no Perfil (QA de 09/12/2026).
   const palavras = palavrasDoGenero(convite.therapistGenero);
   const ocupado = aceitar.isPending || recusar.isPending;
+  const idDoTexto = `convite-da-psicologa-${convite.patientId}`;
 
   return (
-    <section
-      aria-labelledby="convite-da-psicologa"
-      className="mb-4 rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm"
-    >
+    <section aria-labelledby={idDoTexto} className="rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm">
       <div className="flex items-start gap-3">
         <BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
         <div className="space-y-3">
-          <p id="convite-da-psicologa" className="text-foreground">
+          <p id={idDoTexto} className="text-foreground">
             <strong>{nome}</strong>
             {convite.therapistCrp ? ` (CRP ${convite.therapistCrp})` : ""} cadastrou você como paciente.
             Ao aceitar, você vê suas consultas, {palavras.conversaCom} e entra nas videochamadas por aqui.

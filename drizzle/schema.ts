@@ -351,6 +351,10 @@ export const patients = pgTable("patients", {
   /** O paciente disse que não é paciente dela, ou encerrou o vínculo. A ficha fica
    *  com a psicóloga (guarda do prontuário) e não é oferecida de novo. */
   vinculoRecusadoEm: timestamp("vinculoRecusadoEm", { withTimezone: true, mode: "date" }),
+  /** O convite vale 30 dias (shared/convite.ts) contados daqui, ou da criação da
+   *  ficha quando nulo. "Enviar convite por e-mail" e a troca do e-mail renovam
+   *  (auditoria de 14/12/2026). */
+  conviteRenovadoEm: timestamp("conviteRenovadoEm", { withTimezone: true, mode: "date" }),
   firstName: varchar("firstName", { length: 128 }).notNull(),
   lastName: varchar("lastName", { length: 128 }).notNull(),
   email: varchar("email", { length: 320 }).notNull(),
