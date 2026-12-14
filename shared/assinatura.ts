@@ -193,11 +193,23 @@ export function novoPagoAte(
 }
 
 /**
- * Manda o e-mail "seu plano vence em breve"? Sim quando está liberada, faltam
- * até 3 dias e ESTE vencimento ainda não foi avisado (o ciclo roda a cada 15 min).
+ * Data que o e-mail de aviso anuncia: o fim do teste ou do Pix e, com o teste
+ * aguardando, o último dia para cadastrar o primeiro paciente. Sem este, a
+ * psicóloga sem paciente pausava sem aviso nenhum (aconteceu em 13/12/2026).
+ */
+export function prazoDoAviso(s: Situacao): Date | null {
+  return s.ate ?? s.primeiroPacienteAte ?? null;
+}
+
+/**
+ * Manda o e-mail de aviso? Sim quando está liberada, o prazo chega perto e ESTE
+ * prazo ainda não foi avisado (o ciclo roda a cada 15 min). Fim do teste ou do
+ * Pix: 3 dias antes. Primeiro paciente: 5 dias, que cadastrar leva mais tempo.
  */
 export function precisaAvisarVencimento(s: Situacao, avisoEnviadoPara: Date | null, agora: Date = new Date()): boolean {
-  if (!s.liberado || !s.ate) return false;
-  if (s.ate.getTime() - agora.getTime() > 3 * DIA_MS) return false;
-  return !avisoEnviadoPara || avisoEnviadoPara.getTime() !== s.ate.getTime();
+  const prazo = prazoDoAviso(s);
+  if (!s.liberado || !prazo) return false;
+  const antecedencia = s.ate ? 3 : 5;
+  if (prazo.getTime() - agora.getTime() > antecedencia * DIA_MS) return false;
+  return !avisoEnviadoPara || avisoEnviadoPara.getTime() !== prazo.getTime();
 }

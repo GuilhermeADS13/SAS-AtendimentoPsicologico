@@ -12,7 +12,7 @@ import { eq, and, or, lt, gte, gt, isNull, inArray, asc } from "drizzle-orm";
 import { sendEmail } from "./mailer";
 import { enviarTelegram } from "./telegram";
 import { contarPacientesCobrados, planoDaPsicologa } from "./assinaturas";
-import { precisaAvisarVencimento, situacaoDaAssinatura } from "../shared/assinatura";
+import { prazoDoAviso, precisaAvisarVencimento, situacaoDaAssinatura } from "../shared/assinatura";
 import { DIAS_DE_TESTE_GRATIS, DIAS_PARA_O_PRIMEIRO_PACIENTE, formatarReais, valorDoPlano } from "../shared/precos";
 import { googleCalendarUrl } from "../shared/calendario";
 import { detalhesDoEmail, emailComMarca, esc, primeiroNome } from "./emailLayout";
@@ -941,30 +941,54 @@ export async function avisarVencimentosDePlano(agora: Date = new Date()): Promis
   for (const l of linhas) {
     if (l.role === "admin" || !l.email || !l.therapistId) continue;
     const s = situacaoDaAssinatura(l, agora);
-    if (!precisaAvisarVencimento(s, l.avisoEnviadoPara, agora) || !s.ate) continue;
+    const prazo = prazoDoAviso(s);
+    if (!precisaAvisarVencimento(s, l.avisoEnviadoPara, agora) || !prazo) continue;
 
-    const pacientes = await contarPacientesCobrados(db, l.therapistId);
-    const valor = valorDoPlano(pacientes, l.plano, { fundador: l.fundador, ciclo: l.ciclo, combinado: l.valorCombinado });
-    // Nada a pagar (Sussurro sem paciente): um e-mail pedindo Pix não faz sentido.
-    if (valor === 0) continue;
-    const quando = s.diasRestantes === 0 ? "hoje" : `em ${s.diasRestantes} dia${s.diasRestantes === 1 ? "" : "s"}`;
-    const oQue = s.motivo === "teste" ? "Seu teste grátis" : "Seu plano";
-    const data = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "2-digit", month: "long" }).format(s.ate);
+    const faltam = Math.max(0, Math.floor((prazo.getTime() - agora.getTime()) / (24 * 60 * 60 * 1000)));
+    const quando = faltam === 0 ? "hoje" : `em ${faltam} dia${faltam === 1 ? "" : "s"}`;
+    const data = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "2-digit", month: "long" }).format(prazo);
     const base = appUrl();
-    const html = emailComMarca({
-      nome: l.nome,
-      titulo: `${oQue} vence ${quando}`,
-      corpo: `<p>${esc(oQue)} no VozInterior vai até <strong>${esc(data)}</strong>. Para continuar agendando, atendendo por vídeo e usando a Luma, renove pelo Pix.</p>${detalhesDoEmail([
-        ["Pacientes", String(pacientes)],
-        ["Valor", valor === null ? "combinado" : `${esc(formatarReais(valor))} (${l.ciclo})`],
-      ])}<p>Se não renovar, seus prontuários continuam abertos para leitura — só o uso novo pausa.</p>`,
-      botao: { texto: "Ver meu plano e pagar", url: `${base}/assinatura` },
-      observacao: "Na aba Assinatura você também escolhe o dia do mês em que o Pix vence.",
-      base,
-    });
-    const ok = await sendEmail(l.email, `${oQue} vence ${quando} — VozInterior`, html).catch(() => false);
+    let assunto: string;
+    let html: string;
+    if (!s.ate) {
+      // Teste aguardando o primeiro paciente: passado o prazo, ele não começa mais.
+      assunto = `Cadastre seu primeiro paciente até ${data} — VozInterior`;
+      html = emailComMarca({
+        nome: l.nome,
+        titulo: `Cadastre seu primeiro paciente até ${data}`,
+        corpo: `<p>Seus ${DIAS_DE_TESTE_GRATIS} dias grátis no VozInterior começam quando você cadastra o primeiro paciente. O prazo para cadastrar vai até <strong>${esc(data)}</strong>.</p><p>Depois dessa data o teste grátis não começa mais, e agendar, atender por vídeo e usar a Luma ficam pausados até o primeiro Pix.</p>`,
+        botao: { texto: "Cadastrar paciente", url: `${base}/records` },
+        base,
+      });
+    } else {
+      const pacientes = await contarPacientesCobrados(db, l.therapistId);
+      const valor = valorDoPlano(pacientes, l.plano, { fundador: l.fundador, ciclo: l.ciclo, combinado: l.valorCombinado });
+      const oQue = s.motivo === "teste" ? "Seu teste grátis" : "Seu plano";
+      assunto = `${oQue} vence ${quando} — VozInterior`;
+      html = valor === 0
+        // Sem paciente não há valor (Sussurro): o aviso é do prazo, não um pedido de Pix.
+        ? emailComMarca({
+            nome: l.nome,
+            titulo: `${oQue} vence ${quando}`,
+            corpo: `<p>${esc(oQue)} no VozInterior vai até <strong>${esc(data)}</strong>. Você ainda não tem pacientes cadastrados, então não há nada a pagar agora.</p><p>Depois dessa data, agendar, atender por vídeo e usar a Luma ficam pausados até o primeiro Pix, que você faz na aba Assinatura quando cadastrar seus pacientes.</p>`,
+            botao: { texto: "Ver meu plano", url: `${base}/assinatura` },
+            base,
+          })
+        : emailComMarca({
+            nome: l.nome,
+            titulo: `${oQue} vence ${quando}`,
+            corpo: `<p>${esc(oQue)} no VozInterior vai até <strong>${esc(data)}</strong>. Para continuar agendando, atendendo por vídeo e usando a Luma, renove pelo Pix.</p>${detalhesDoEmail([
+              ["Pacientes", String(pacientes)],
+              ["Valor", valor === null ? "combinado" : `${esc(formatarReais(valor))} (${l.ciclo})`],
+            ])}<p>Se não renovar, seus prontuários continuam abertos para leitura — só o uso novo pausa.</p>`,
+            botao: { texto: "Ver meu plano e pagar", url: `${base}/assinatura` },
+            observacao: "Na aba Assinatura você também escolhe o dia do mês em que o Pix vence.",
+            base,
+          });
+    }
+    const ok = await sendEmail(l.email, assunto, html).catch(() => false);
     if (!ok) continue;
-    await db.update(assinaturas).set({ avisoEnviadoPara: s.ate }).where(eq(assinaturas.id, l.id));
+    await db.update(assinaturas).set({ avisoEnviadoPara: prazo }).where(eq(assinaturas.id, l.id));
     enviados++;
   }
   return enviados;

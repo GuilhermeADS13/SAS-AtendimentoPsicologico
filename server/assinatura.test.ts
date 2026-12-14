@@ -8,6 +8,7 @@ import {
   fimDoTeste,
   novoPagoAte,
   normalizarDocumento,
+  prazoDoAviso,
   precisaAvisarVencimento,
   secoesDaAssinatura,
   situacaoDaAssinatura,
@@ -227,6 +228,25 @@ describe("e-mail de vencimento", () => {
 
   it("não avisa quem já venceu (o aviso vermelho do topo cuida disso)", () => {
     expect(precisaAvisarVencimento(s(dias(-1)), null, agora)).toBe(false);
+  });
+
+  it("sem paciente ainda, avisa 5 dias antes do prazo do primeiro paciente", () => {
+    // Aprovada há 27 dias: o prazo de 30 cai daqui a 3.
+    const aguardando = (aprovadaHa: number) =>
+      situacaoDaAssinatura({ testeAte: null, pagoAte: null, testeAguardando: true, createdAt: dias(-aprovadaHa) }, agora);
+    const perto = aguardando(27);
+    expect(prazoDoAviso(perto)).toEqual(dias(3));
+    expect(precisaAvisarVencimento(perto, null, agora)).toBe(true);
+    expect(precisaAvisarVencimento(perto, dias(3), agora)).toBe(false);
+    expect(precisaAvisarVencimento(aguardando(20), null, agora)).toBe(false);
+    // Passou do prazo: pausada, nada a avisar por e-mail.
+    expect(precisaAvisarVencimento(aguardando(31), null, agora)).toBe(false);
+  });
+
+  it("o Pix em dia de quem ainda não tem paciente também é avisado", () => {
+    const pagaSemPaciente = situacaoDaAssinatura({ testeAte: null, pagoAte: dias(2), testeAguardando: true, createdAt: dias(-60) }, agora);
+    expect(prazoDoAviso(pagaSemPaciente)).toEqual(dias(2));
+    expect(precisaAvisarVencimento(pagaSemPaciente, null, agora)).toBe(true);
   });
 });
 
