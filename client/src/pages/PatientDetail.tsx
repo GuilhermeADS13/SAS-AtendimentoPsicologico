@@ -631,7 +631,8 @@ export default function PatientDetail() {
               </p>
             </CardContent>
           </Card>
-          <Card>
+          {/* O tour destaca este quadro no passo "A conta do paciente" (convite). */}
+          <Card data-tour="status-do-paciente">
             <CardContent>
               <p className="text-sm text-muted-foreground">Status</p>
               <p className={`text-lg font-semibold ${(recusou ?? statusInfo).cor}`}>{(recusou ?? statusInfo).label}</p>

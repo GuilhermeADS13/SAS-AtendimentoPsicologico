@@ -4,9 +4,10 @@ import { trpc } from "@/lib/trpc";
 import { usePalavrasDaConta } from "@/hooks/usePalavrasDaConta";
 import { palavrasDoGenero } from "@shared/genero";
 import { Button } from "@/components/ui/button";
-import { LumaOwlIcon } from "./Logo";
+import { LumaAnimada } from "./LumaAnimada";
 import {
   Calendar,
+  CalendarClock,
   CircleHelp,
   ClipboardList,
   CreditCard,
@@ -15,6 +16,8 @@ import {
   FolderOpen,
   Gift,
   Handshake,
+  IdCard,
+  Mail,
   MessageSquare,
   QrCode,
   Search,
@@ -71,8 +74,8 @@ const therapistSteps: Step[] = [
   {
     path: "/dashboard",
     icon: null,
-    title: "Oi, eu sou a Luma 🦉",
-    body: "Vou te mostrar cada tela do sistema e o que dá para fazer nela. Leva um minuto. Se preferir, toque em “Pular”.",
+    title: "Oi, eu sou a Luma",
+    body: "Vou te mostrar cada tela do sistema e o que dá para fazer nela. São alguns minutos; se preferir, toque em “Pular” e reveja depois na Ajuda.",
   },
   {
     path: "/dashboard",
@@ -85,14 +88,14 @@ const therapistSteps: Step[] = [
     path: "/records",
     icon: Users,
     title: "Cadastrar pacientes",
-    body: "Comece por aqui: toque em “Novo Paciente” para cadastrar. Já tem a lista no Excel? “Importar planilha” cadastra todos de uma vez, mostrando antes o que vai entrar. Depois, o ícone de olho abre o prontuário, com histórico, sessões, a evolução em linha do tempo, documentos e TCLE. Cada plano tem um limite de pacientes; se passar, eu te mostro como trocar de plano. Quem encerrou o acompanhamento você marca como inativo no prontuário, e deixa de contar.",
+    body: "Comece por aqui: “Novo paciente” cadastra um por vez, e “Importar planilha” traz a sua lista do Excel de uma vez, mostrando antes o que vai entrar. O ícone de olho abre o prontuário. Cada plano tem um limite de pacientes; quem encerrou o acompanhamento você marca como inativo no prontuário, e ele deixa de contar.",
     target: '[data-tour="novo-paciente"]',
   },
   {
     path: "/records",
     icon: FileText,
     title: "Modelos de prontuário",
-    body: "Tem um modelo de prontuário seu? Envie aqui (PDF ou Word) e, no plano Voz, eu monto modelos em branco nesse formato. Aqui também você cria textos prontos para inserir nas anotações com um clique.",
+    body: "Tem um modelo de prontuário seu? Envie aqui (PDF ou Word) e, do plano Voz para cima, eu monto modelos em branco nesse formato. Aqui também você cria textos prontos para inserir nas anotações com um clique.",
     target: '[data-tour="modelos-prontuario"]',
   },
   // Dentro do prontuário: o de EXEMPLO (dados fictícios), para quem ainda não
@@ -104,6 +107,15 @@ const therapistSteps: Step[] = [
     title: "O prontuário do paciente",
     body: "Este é o prontuário: tudo do paciente num lugar só. Em “Editar dados” você corrige o cadastro, e “Baixar prontuário” gera o PDF ou Word para guardar.",
     target: '[data-tour="prontuario-topo"]',
+  },
+  // A dúvida que mais aparece (a Luma já errou nela, 23/11/2026): cadastrar a ficha
+  // não cria a conta do paciente. Convite com prazo desde 14/12/2026.
+  {
+    path: PRONTUARIO,
+    icon: Mail,
+    title: "A conta do paciente",
+    body: "Cadastrar não cria a conta do paciente: ele cria a dele no VozInterior com o mesmo e-mail da ficha e aceita o seu convite. Até lá, fica “Aguardando cadastro” e não vê as consultas. Para avisar, toque em “Enviar convite por e-mail”, aqui no Status. O convite vale 30 dias; enviar de novo renova.",
+    target: '[data-tour="status-do-paciente"]',
   },
   // Uma aba por passo: o tour ABRE a aba (aba: ...) e destaca o conteúdo dela.
   {
@@ -159,7 +171,7 @@ const therapistSteps: Step[] = [
     aba: "pagamentos",
     icon: Wallet,
     title: "Pagamentos",
-    body: "O valor de cada consulta deste paciente, o que já foi pago e o que falta. Dá para marcar como pago ali mesmo. Em “Gerar recibo” você faz o comprovante das sessões pagas do mês, em PDF ou Word, com o seu CPF e endereço. Para o Imposto de Renda, quem atende sem CNPJ emite no Receita Saúde: o Financeiro gera os recibos do mês de uma vez. Se ele te mandou o print do Pix, anexe que vai junto. Quer mudar alguma palavra? Em “Ver e editar” você ajusta o texto antes de baixar. No celular, “Enviar para…” manda o arquivo direto pelo WhatsApp ou outro app.",
+    body: "O valor de cada consulta deste paciente, o que já foi pago e o que falta; dá para marcar como pago ali mesmo. “Gerar recibo” faz o comprovante das sessões pagas do mês, em PDF ou Word, e em “Ver e editar” você ajusta o texto antes de baixar. No celular, “Enviar para…” manda o arquivo pelo WhatsApp. Para o Imposto de Renda, quem atende sem CNPJ emite no Receita Saúde: o Financeiro gera os recibos do mês de uma vez.",
     target: '[data-tour="aba-pagamentos"]',
   },
   {
@@ -173,7 +185,15 @@ const therapistSteps: Step[] = [
     path: "/appointments",
     icon: Calendar,
     title: "Agendamentos e videochamada",
-    body: "Toque em “Nova Consulta” para marcar. Terapia de casal ou com os responsáveis da criança? Use “Convidar participantes”: até 4 pessoas na chamada. Na hora, toque em “Entrar na videochamada” na consulta. Na chamada, o relógio no alto conta o tempo que falta desde a entrada do paciente e, no zero, pisca em vermelho só para você. Em “Lista de espera” você anota quem quer horário e quando: se uma consulta for cancelada, eu mostro quem quer aquele horário, com a mensagem pronta no WhatsApp. Em “Lembretes de amanhã”, você manda o lembrete de cada paciente pelo WhatsApp com um toque. Em “Férias”, você marca as folgas: seus horários de primeira conversa saem da busca nesses dias, e eu mostro as consultas marcadas para desmarcar e avisar.",
+    body: "Toque em “Nova Consulta” para marcar. Mudou o horário? “Remarcar ou corrigir”, na consulta, já avisa o paciente. Terapia de casal ou com os responsáveis da criança? “Convidar participantes” leva até 4 pessoas à chamada. Na hora, toque em “Entrar na videochamada”: o relógio no alto começa quando vocês dois estão na sala e, no zero, pisca em vermelho para você.",
+    target: '[data-tour="nova-consulta"]',
+  },
+  // Era um passo só com a agenda inteira (o texto mais longo do tour): dividido.
+  {
+    path: "/appointments",
+    icon: CalendarClock,
+    title: "Lista de espera, lembretes e férias",
+    body: "“Lista de espera” guarda quem quer horário e quando: se uma consulta for cancelada, eu mostro quem quer aquele horário, com a mensagem pronta no WhatsApp. “Lembretes de amanhã” manda o lembrete de cada paciente pelo WhatsApp com um toque. Em “Férias”, você marca as folgas: seus horários de primeira conversa saem da busca, e eu mostro as consultas daqueles dias para desmarcar e avisar.",
     target: '[data-tour="nova-consulta"]',
   },
   {
@@ -187,8 +207,15 @@ const therapistSteps: Step[] = [
     path: "/financeiro",
     icon: Wallet,
     title: "Financeiro",
-    body: "Veja quanto já recebeu e quanto falta receber. As setas trocam a semana, o mês ou o ano. Quando um paciente avisa que pagou pelo Pix, aparece em “Pagamentos para confirmar”: confira no banco e toque em “Confirmar recebimento”. Embaixo, quem ainda não pagou: “Cobrar no WhatsApp” manda para o paciente o Pix já com o valor, e “Mostrar QR” é para ele pagar lendo com o celular. Em “Recibos do Receita Saúde”, você baixa os recibos do mês num arquivo só e importa no Carnê-Leão. Nos planos Canto e Coro, aqui também fica o relatório da clínica.",
+    body: "Veja quanto já recebeu e quanto falta receber. As setas trocam a semana, o mês ou o ano. Quando um paciente avisa que pagou pelo Pix, aparece em “Pagamentos para confirmar”: confira no banco e toque em “Confirmar recebimento”. Embaixo, quem ainda não pagou: “Cobrar no WhatsApp” manda para o paciente o Pix já com o valor, e “Mostrar QR” é para ele pagar lendo com o celular. Em “Recibos do Receita Saúde”, você baixa os recibos do mês num arquivo só e importa no Carnê-Leão. Do plano Canto para cima, aqui também fica o relatório da clínica.",
     target: '[data-tour="financeiro"]',
+  },
+  {
+    path: "/profile",
+    icon: IdCard,
+    title: "Seu perfil",
+    body: "O que você preenche aqui aparece para os seus pacientes: foto, CRP, como você atende e um pouco sobre você. Escolha também como o sistema se refere a você: psicóloga, psicólogo ou neutro. Em “Valores”, o preço da sessão já entra em cada consulta nova.",
+    target: "#secao-identificacao",
   },
   {
     path: "/profile",
@@ -215,7 +242,7 @@ const therapistSteps: Step[] = [
     path: "/assinatura",
     icon: CreditCard,
     title: "Sua assinatura",
-    body: "Seu plano, o valor e até quando está liberada. Os 14 dias grátis começam no primeiro paciente, e você tem 30 dias depois da aprovação para cadastrá-lo. São quatro planos com preço fixo: Sussurro até 11 pacientes, Voz até 22, Canto até 33 e Coro até 44. Do Voz para cima eu também te ajudo a montar o prontuário, e do Canto para cima você ganha o relatório da clínica. Troque quando quiser. Para pagar, copie o Pix ou leia o QR, que já vem com o valor. Escolha também o dia do vencimento no calendário. Três dias antes, eu te aviso.",
+    body: "Seu plano, o valor e até quando está liberada. Os 14 dias grátis começam no primeiro paciente, e você tem 30 dias depois da aprovação para cadastrá-lo. Os planos têm preço fixo: Sussurro até 11 pacientes, Voz até 22, Canto até 33 e Coro até 44; acima disso, o Sob medida é combinado pelo WhatsApp. Do Voz para cima eu também te ajudo a montar o prontuário, e do Canto para cima vem o relatório da clínica. Troque quando quiser. Para pagar, copie o Pix ou leia o QR, que já vem com o valor, e escolha o dia do vencimento. Três dias antes, eu te aviso.",
     target: '[data-tour="assinatura"]',
   },
   {
@@ -229,7 +256,7 @@ const therapistSteps: Step[] = [
     path: "/luma",
     icon: null,
     title: "Falar comigo",
-    body: "Escolha o paciente e me peça do seu jeito, por exemplo: “marque a Ana quinta às 14h”. Eu preparo tudo, mas nada acontece até você tocar em “Confirmar”. No plano Voz, também monto modelos de prontuário em branco. Para proteger os pacientes, não leio o que está escrito nos prontuários: não cole anotações de sessão aqui. Para mudar de assunto, use “Nova conversa”.",
+    body: "Escolha o paciente e me peça do seu jeito, por exemplo: “marque a Ana quinta às 14h”. Eu preparo tudo, mas nada acontece até você tocar em “Confirmar”. Do plano Voz para cima, também monto modelos de prontuário em branco. Para proteger os pacientes, não leio o que está escrito nos prontuários: não cole anotações de sessão aqui. Para mudar de assunto, use “Nova conversa”.",
     target: '[data-tour="luma-chat"]',
     alinharPeloFim: true,
   },
@@ -237,7 +264,7 @@ const therapistSteps: Step[] = [
     path: "/configuracoes",
     icon: Settings,
     title: "Configurações da conta",
-    body: "Aqui você troca seu e-mail, senha e telefone. Para mudar o e-mail, mando um código para o endereço atual e outro para o novo. Para mudar a senha, peço a senha atual. Em aparelho novo, peço também um código enviado ao seu e-mail; marque “Lembrar deste dispositivo” para ficar liberado por 30 dias. É pela segurança dos seus pacientes.",
+    body: "Aqui você troca seu e-mail, senha e telefone. Para mudar o e-mail, mando um código para o endereço atual e outro para o novo. Para mudar a senha, peço a senha atual e desconecto os outros aparelhos. Em aparelho novo, peço também um código enviado ao seu e-mail; marque “Lembrar deste dispositivo” para ficar liberado por 30 dias. É pela segurança dos seus pacientes.",
     target: '[data-tour="config-acesso"]',
   },
   {
@@ -258,7 +285,7 @@ const therapistSteps: Step[] = [
     path: "/configuracoes",
     icon: Bell,
     title: "Avisos e seus dados",
-    body: "Escolha quais avisos da agenda chegam no seu e-mail: lembrete, consulta marcada e cancelamento. O código de acesso e os avisos do plano sempre chegam. Mais abaixo, em “Meus dados”, você baixa os dados da sua conta.",
+    body: "Escolha se quer a “Agenda de amanhã” no e-mail: um por dia, a partir das 18h, com as consultas do dia seguinte. O código de acesso e os avisos do plano sempre chegam. Mais abaixo, em “Meus dados”, você baixa os dados da sua conta.",
     target: '[data-tour="config-avisos"]',
   },
   {
@@ -274,28 +301,29 @@ const patientSteps: Step[] = [
   {
     path: "/consultas",
     icon: null,
-    title: "Oi, eu sou a Luma 🦉",
-    body: "Vou te mostrar como usar o sistema, uma tela de cada vez. Leva um minuto. Se preferir, toque em “Pular”.",
+    title: "Oi, eu sou a Luma",
+    body: "Vou te mostrar como usar o sistema, uma tela de cada vez. Leva um minuto; se preferir, toque em “Pular”. Se quem te atende já te cadastrou, o convite aparece no topo da página: toque em “Aceitar” para ver as suas consultas.",
   },
   {
     path: "/consultas",
     icon: Calendar,
     title: "Minhas Consultas",
-    body: "Suas consultas aparecem aqui. Toque em “Confirmar presença” para avisar que vai. Na hora marcada, toque em “Entrar na sala” para a videochamada. Depois da consulta aparece o valor: toque em “Copiar Pix” (ou leia o QR code), pague no app do banco e toque em “Já paguei”. O sininho lá em cima avisa quando uma consulta é marcada, lembrada ou cancelada.",
+    body: "Suas consultas aparecem aqui. Toque em “Confirmar presença” para avisar que vai. Na hora marcada, toque em “Entrar na sala”; se chegar antes, a sala espera quem te atende entrar. Depois da consulta aparece o valor: toque em “Copiar Pix” (ou leia o QR code), pague no app do banco e toque em “Já paguei”. O sininho lá em cima avisa quando uma consulta é marcada, remarcada ou cancelada.",
     target: '[data-tour="minhas-consultas"]',
   },
   {
     path: "/mensagens",
     icon: MessageSquare,
     title: "Mensagens",
-    body: "Converse com a sua psicóloga quando quiser e envie arquivos, emojis e GIFs. Dois tiques (✓✓) quer dizer que ela já leu. Para achar uma mensagem antiga, use a lupa. Mandou errado? Toque na setinha da sua mensagem para editar (até 15 min) ou apagar para todos (até 2 dias).",
+    // Neutro: o gênero de quem atende é escolha do Perfil (QA de 09/12/2026, item 17).
+    body: "Converse com quem te atende quando quiser e envie arquivos, emojis e GIFs. Dois tiques (✓✓) quer dizer que a mensagem foi lida. Para achar uma mensagem antiga, use a lupa. Mandou errado? Toque na setinha da sua mensagem para editar (até 15 min) ou apagar para todos (até 2 dias).",
     target: '[data-tour="chat-composer"]',
   },
   {
     path: "/documentos",
     icon: FileText,
     title: "Meus documentos",
-    body: "Aqui ficam os laudos, pareceres e atestados que a sua psicóloga compartilhar com você. Dá para ver na tela ou salvar no aparelho.",
+    body: "Aqui ficam os laudos, pareceres e atestados que quem te atende compartilhar com você. Dá para ver na tela ou salvar no aparelho.",
     target: '[data-tour="meus-documentos"]',
   },
   {
@@ -317,7 +345,7 @@ const patientSteps: Step[] = [
     path: "/configuracoes",
     icon: Settings,
     title: "Configurações da conta",
-    body: "Aqui ficam seus dados de cadastro, como o telefone, e o acesso à conta. Para mudar o e-mail, mando um código para o atual e outro para o novo. Para mudar a senha, peço a senha atual.",
+    body: "Aqui ficam seus dados de cadastro, como o telefone, e o acesso à conta. Para mudar o e-mail, mando um código para o atual e outro para o novo. Para mudar a senha, peço a senha atual e desconecto os outros aparelhos.",
     target: '[data-tour="config-dados"]',
   },
   {
@@ -587,6 +615,20 @@ export default function LumaOnboarding({ role, userId }: { role: Role; userId?: 
     };
   }, [open, index, steps]);
 
+  // A Luma narra o tour com os vídeos do chat (LumaAnimada): chega no primeiro
+  // passo, comemora no último e, entre eles, fica parada piscando. O prazo cobre o
+  // vídeo que não toca ("chegando" tem 8,2 s; "comemorando", até 4,4 s).
+  const [lance, setLance] = useState<"chegando" | "comemorando" | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setLance(index === 0 ? "chegando" : index === steps.length - 1 ? "comemorando" : null);
+  }, [open, index, steps.length]);
+  useEffect(() => {
+    if (!lance) return;
+    const prazo = setTimeout(() => setLance(null), lance === "chegando" ? 10_000 : 6_000);
+    return () => clearTimeout(prazo);
+  }, [lance]);
+
   const encerrar = () => {
     marcarVisto();
     limparPasso();
@@ -659,14 +701,13 @@ export default function LumaOnboarding({ role, userId }: { role: Role; userId?: 
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3 sm:p-4">
       <div ref={cardRef} tabIndex={-1} className="pointer-events-auto mx-auto w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl outline-none">
-        {/* Cabeçalho: ícone + rótulo do passo + título (cada um em sua linha, para
-            o texto não ficar apertado) + fechar. */}
+        {/* Cabeçalho: a Luma (quem fala) + rótulo do passo com o ícone da tela +
+            título (cada um em sua linha, para o texto não ficar apertado) + fechar. */}
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            {Icone ? <Icone className="h-5 w-5" /> : <LumaOwlIcon className="h-7 w-7" />}
-          </div>
+          <LumaAnimada className="size-14" estado={lance ?? "parada"} onFimDoLance={() => setLance(null)} />
           <div className="min-w-0 flex-1 pt-0.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-primary">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
+              {Icone && <Icone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
               Passo {index + 1} de {steps.length}
             </p>
             <h2 className="mt-0.5 text-lg font-semibold leading-snug text-foreground">{step.title}</h2>
@@ -688,13 +729,13 @@ export default function LumaOnboarding({ role, userId }: { role: Role; userId?: 
         {/* flex-wrap: em telas estreitas as bolinhas + "Pular/Anterior/Próximo"
             passam da largura do card; sem isso, os botões saíam para fora. */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4">
-          <div className="flex items-center gap-1.5" aria-hidden="true">
-            {steps.map((_, i) => (
-              <span
-                key={i}
-                className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-primary" : "w-1.5 bg-muted-foreground/30"}`}
-              />
-            ))}
+          {/* Barra, e não uma bolinha por passo: 30 bolinhas (~368 px) passariam
+              dos ~326 px do cartão num celular de 390 px. "Passo X de Y" já diz o número. */}
+          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted-foreground/20" aria-hidden="true">
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${((index + 1) / steps.length) * 100}%` }}
+            />
           </div>
           <div className="flex items-center gap-2">
             {!ultimo && (
