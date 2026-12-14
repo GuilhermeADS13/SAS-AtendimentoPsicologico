@@ -3,12 +3,19 @@ import fs from "fs";
 import { type Server } from "http";
 import { nanoid } from "nanoid";
 import path from "path";
-import { createServer as createViteServer } from "vite";
-import viteConfig from "../../vite.config";
+import { pathToFileURL } from "url";
+import type { UserConfig } from "vite";
 import { htmlComMetadados, urlBase } from "../paginaHtml";
 import { rotaExiste } from "../../shared/paginasDoSite";
 
 export async function setupVite(app: Express, server: Server) {
+  // O vite, os plugins e o vite.config são devDependencies: carregados só aqui, no
+  // dev. Importados no topo, o bundle de produção os exigiria ao subir, e a imagem
+  // do Docker leva só as dependências de produção.
+  const { createServer: createViteServer } = await import("vite");
+  const arquivoDeConfig = path.resolve(import.meta.dirname, "../..", "vite.config.ts");
+  const viteConfig: UserConfig = (await import(pathToFileURL(arquivoDeConfig).href)).default;
+
   const serverOptions = {
     middlewareMode: true,
     hmr: { server },
