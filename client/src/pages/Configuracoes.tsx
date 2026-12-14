@@ -255,7 +255,11 @@ export default function Configuracoes() {
       if (!(await conferirSenhaAtual(senhaAtual))) return;
       const { error } = await supabase.auth.updateUser({ password: novaSenha });
       if (error) throw error;
-      toast.success("Senha alterada.");
+      // Quem estivesse com a conta aberta em outro aparelho continuaria dentro com a
+      // senha nova: encerra as outras sessões (esta segue). Se falhar, a senha já
+      // mudou; só não dá o aviso dos aparelhos.
+      const { error: erroSessoes } = await supabase.auth.signOut({ scope: "others" });
+      toast.success(erroSessoes ? "Senha alterada." : "Senha alterada. Os outros aparelhos foram desconectados.");
       setSenhaAtual("");
       setNovaSenha("");
       setDialogoSenha(false);
