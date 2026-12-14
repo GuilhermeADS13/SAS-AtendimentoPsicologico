@@ -18,6 +18,7 @@
     "db:migrate:supabase": "bash scripts/apply-supabase-migration.sh",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "test:docker": "bash scripts/testar-imagem-docker.sh",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
