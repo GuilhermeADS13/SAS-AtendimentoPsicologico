@@ -3115,7 +3115,7 @@ export const appRouter = router({
         const chave = `${input.patientId}:${email}`;
         const anterior = convitesAoPaciente.get(chave);
         if (anterior && Date.now() - anterior < 60 * 60 * 1000) {
-          throw new Error("O convite foi enviado há pouco. Para mandar de novo, espere uma hora.");
+          throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "O convite foi enviado há pouco. Para mandar de novo, espere uma hora." });
         }
         // Marca antes de enviar: dois cliques ao mesmo tempo não mandam dois e-mails.
         convitesAoPaciente.set(chave, Date.now());
