@@ -4,7 +4,7 @@ import { Bell, Download, LogOut, ShieldCheck, Smartphone, UserMinus, UserX } fro
 import { abertoComoApp, ehAparelhoApple, ehSafariNoMacQueInstala, instalarApp, usePodeInstalar } from "@/lib/instalarApp";
 import { LogoDoNavegador } from "@/components/LogoDoNavegador";
 import { trpc } from "@/lib/trpc";
-import { supabase } from "@/lib/supabase";
+import { authDaConta } from "@/lib/supabase";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -93,7 +93,7 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
       const eraEsta = sessaoParaEncerrar?.estaSessao;
       setSessaoParaEncerrar(null);
       if (eraEsta) {
-        await supabase?.auth.signOut({ scope: "local" });
+        await authDaConta()?.signOut({ scope: "local" });
         window.location.href = "/login";
         return;
       }
@@ -115,7 +115,7 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
     try {
       await removerTodos.mutateAsync();
       // Encerra as sessões do Supabase em todos os aparelhos, inclusive este.
-      await supabase?.auth.signOut({ scope: "global" });
+      await authDaConta()?.signOut({ scope: "global" });
       window.location.href = "/login";
     } catch {
       toast.error("Não foi possível sair de todos os aparelhos. Tente de novo.");

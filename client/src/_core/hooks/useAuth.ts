@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { authDaConta } from "@/lib/supabase";
 import { trpc } from "@/lib/trpc";
 import { TRPCClientError } from "@trpc/client";
 import { useCallback, useEffect, useMemo } from "react";
@@ -30,9 +30,11 @@ export function useAuth(options?: UseAuthOptions) {
   // Supabase continuava e o portão voltava (auditoria de 07/12/2026, item 16).
   const logout = useCallback(async () => {
     try {
-      await supabase?.auth.signOut();
+      // Na demonstração a barreira recusa: a sessão aberta pode ser de uma conta
+      // real; o logout abaixo vira "sair da demonstração".
+      await authDaConta()?.signOut();
     } catch {
-      /* sem rede: o backend ainda encerra a dele abaixo */
+      /* sem rede, ou demonstração: o backend ainda encerra a dele abaixo */
     }
     try {
       await logoutMutation.mutateAsync();

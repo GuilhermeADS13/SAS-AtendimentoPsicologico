@@ -1,7 +1,8 @@
 import { ReactNode, useEffect, useState } from "react";
 import { formatarMesAno } from "@shared/datas";
 import { mascaraTelefone, telefoneParaExibir } from "@shared/telefone";
-import { supabase } from "@/lib/supabase";
+import { authDaConta, supabase } from "@/lib/supabase";
+import { AVISO_DA_DEMONSTRACAO, emDemonstracao } from "@/lib/demonstracao";
 import { trpc } from "@/lib/trpc";
 import { useRole } from "@/hooks/useRole";
 import { iniciais } from "@/lib/iniciais";
@@ -141,7 +142,7 @@ export default function Configuracoes() {
       toast.success("Telefone atualizado.");
       setEditandoTelefone(false);
       // Sem ficha, o celular foi para a conta: renova a sessão para a tela já ler o novo.
-      if (celularNaConta) await supabase?.auth.refreshSession();
+      if (celularNaConta) await authDaConta()?.refreshSession();
       utils.me.contato.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -153,8 +154,9 @@ export default function Configuracoes() {
    * conta. Devolve `true` se a senha confere.
    */
   const conferirSenhaAtual = async (senha: string) => {
-    if (!supabase || !contato?.email) return false;
-    const { error } = await supabase.auth.signInWithPassword({
+    const auth = authDaConta();
+    if (!auth || !contato?.email) return false;
+    const { error } = await auth.signInWithPassword({
       email: contato.email,
       password: senha,
     });
@@ -163,6 +165,13 @@ export default function Configuracoes() {
       return false;
     }
     return true;
+  };
+
+  // Na demonstração a sessão aberta neste navegador pode ser de uma conta real:
+  // a troca de e-mail ou senha nem abre (auditoria de 14/12/2026).
+  const abrirTroca = (abrir: () => void) => () => {
+    if (emDemonstracao()) toast.info(AVISO_DA_DEMONSTRACAO);
+    else abrir();
   };
 
   const fecharDialogoEmail = () => {
@@ -219,7 +228,7 @@ export default function Configuracoes() {
       await confirmarTrocaEmail.mutateAsync({ codigoAtual: precisaDoAtual ? codigoAtual.trim() : "", codigoNovo: codigoNovo.trim() });
       // O token da sessão ainda tem o e-mail antigo; atualiza para o novo.
       try {
-        await supabase?.auth.refreshSession();
+        await authDaConta()?.refreshSession();
       } catch {
         /* segue: na próxima entrada já usa o e-mail novo */
       }
@@ -253,12 +262,14 @@ export default function Configuracoes() {
         return;
       }
       if (!(await conferirSenhaAtual(senhaAtual))) return;
-      const { error } = await supabase.auth.updateUser({ password: novaSenha });
+      const auth = authDaConta();
+      if (!auth) return;
+      const { error } = await auth.updateUser({ password: novaSenha });
       if (error) throw error;
       // Quem estivesse com a conta aberta em outro aparelho continuaria dentro com a
       // senha nova: encerra as outras sessões (esta segue). Se falhar, a senha já
       // mudou; só não dá o aviso dos aparelhos.
-      const { error: erroSessoes } = await supabase.auth.signOut({ scope: "others" });
+      const { error: erroSessoes } = await auth.signOut({ scope: "others" });
       toast.success(erroSessoes ? "Senha alterada." : "Senha alterada. Os outros aparelhos foram desconectados.");
       setSenhaAtual("");
       setNovaSenha("");
@@ -340,7 +351,7 @@ export default function Configuracoes() {
               {soGoogle ? (
                 <p className="text-xs text-muted-foreground">É o e-mail da sua conta Google.</p>
               ) : (
-                <Button variant="outline" size="sm" className="h-10 sm:h-8" onClick={() => setDialogoEmail(true)}>
+                <Button variant="outline" size="sm" className="h-10 sm:h-8" onClick={abrirTroca(() => setDialogoEmail(true))}>
                   Alterar e-mail
                 </Button>
               )}
@@ -369,7 +380,7 @@ export default function Configuracoes() {
                     <KeyRound className="w-4 h-4 shrink-0 text-muted-foreground" />
                     <p className="text-sm font-medium tracking-widest text-foreground">••••••••</p>
                   </div>
-                  <Button variant="outline" size="sm" className="h-10 sm:h-8" onClick={() => setDialogoSenha(true)}>
+                  <Button variant="outline" size="sm" className="h-10 sm:h-8" onClick={abrirTroca(() => setDialogoSenha(true))}>
                     Alterar senha
                   </Button>
                 </>

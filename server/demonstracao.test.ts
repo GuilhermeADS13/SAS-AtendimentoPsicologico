@@ -3,12 +3,13 @@
  * psicóloga leem estas rotas; sem dado, a tela quebra ou aparece vazia.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { respostaDaDemonstracao } from "../client/src/lib/dadosDaDemonstracao";
 import { AVISO_DA_DEMONSTRACAO, entrarNaDemonstracao, linkDaDemonstracao, pixPagavel } from "../client/src/lib/demonstracao";
 import { PIX_COPIA_E_COLA } from "../client/src/lib/suporte";
 import { pixComValor } from "../shared/pix";
-import { removeAvatarFile, uploadAvatarFile, uploadChatFile, uploadDocumentFile, uploadModelFile } from "../client/src/lib/supabase";
+import { authDaConta, removeAvatarFile, uploadAvatarFile, uploadChatFile, uploadDocumentFile, uploadModelFile } from "../client/src/lib/supabase";
 
 /** sessionStorage de mentira; `bloqueado` imita a aba privada que recusa gravar. */
 function abaCom(marcas: Record<string, string>, bloqueado = false) {
@@ -39,6 +40,30 @@ describe("demonstração não grava na conta de verdade (auditoria de 07/12/2026
     ]) {
       await expect(tentativa()).rejects.toThrow(AVISO_DA_DEMONSTRACAO);
     }
+  });
+
+  it("sair, trocar senha ou e-mail não mexem na sessão real (auditoria de 14/12/2026)", () => {
+    abaCom({ "vozinterior-demonstracao": "1" });
+    expect(() => authDaConta()).toThrow(AVISO_DA_DEMONSTRACAO);
+    abaCom({});
+    expect(() => authDaConta()).not.toThrow();
+  });
+
+  it("todo Auth que muda a sessão passa pela barreira, fora do login e da troca de senha por link", () => {
+    const MUDA_A_SESSAO =
+      /\.auth\s*\.\s*(signOut|signInWithPassword|signInWithOAuth|signInWithOtp|signInWithIdToken|signUp|updateUser|refreshSession|setSession|resetPasswordForEmail|reauthenticate|verifyOtp|resend|exchangeCodeForSession|linkIdentity|unlinkIdentity)\b/;
+    // Antes de entrar não há conta real a proteger; ResetPassword abre pelo link do e-mail.
+    const PERMITIDOS = new Set(["pages/Login.tsx", "pages/ResetPassword.tsx"]);
+    const raiz = join(__dirname, "../client/src");
+    const fora: string[] = [];
+    for (const arquivo of readdirSync(raiz, { recursive: true }) as string[]) {
+      const rel = arquivo.replaceAll("\\", "/");
+      if (!/\.tsx?$/.test(rel) || /\.test\.tsx?$/.test(rel) || PERMITIDOS.has(rel)) continue;
+      const texto = readFileSync(join(raiz, arquivo), "utf8");
+      if (MUDA_A_SESSAO.test(texto.replace(/authDaConta\(\)\??\.\w+/g, ""))) fora.push(rel);
+      if (rel !== "lib/supabase.ts" && /\.storage\s*\./.test(texto)) fora.push(`${rel} (storage)`);
+    }
+    expect(fora).toEqual([]);
   });
 
   it("com o armazenamento bloqueado, o botão não abre o painel (seria a conta real)", () => {

@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { supabase } from "@/lib/supabase";
+import { authDaConta } from "@/lib/supabase";
 import { trpc } from "@/lib/trpc";
 import { origemGuardada } from "@/lib/origem";
 import { LogoFull } from "@/components/Logo";
@@ -62,7 +62,7 @@ function CompletarCadastro({ nome, aoSair }: { nome: string | null; aoSair: () =
         aceitouPolitica: true,
       });
       // Token novo, já com o aceite: é ele que libera a API.
-      await supabase?.auth.refreshSession();
+      await authDaConta()?.refreshSession();
       try {
         localStorage.removeItem(CHAVE_QUER_SER_PSICOLOGA);
       } catch {}

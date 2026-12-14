@@ -32,6 +32,17 @@ function exigirForaDaDemonstracao() {
 }
 
 /**
+ * O Auth da conta (sair, trocar senha/e-mail/telefone, renovar a sessão) também
+ * vai direto ao Supabase, por fora do tRPC: na demonstração, a sessão aberta
+ * neste navegador pode ser de uma conta REAL, e "Sair" a desconectava
+ * (auditoria de 14/12/2026). Tudo que muda a sessão passa por aqui.
+ */
+export function authDaConta(): SupabaseClient["auth"] | null {
+  exigirForaDaDemonstracao();
+  return supabase?.auth ?? null;
+}
+
+/**
  * Confere tipo e tamanho ANTES de subir (a mesma regra está gravada no bucket),
  * e traduz a recusa do Storage, que vem em inglês.
  */
