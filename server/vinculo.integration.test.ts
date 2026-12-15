@@ -12,14 +12,24 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // O e-mail confirmado vem do Supabase (admin) e o convite sai pela Brevo: aqui os dois
 // são de mentira, para o teste não depender de conta nem mandar e-mail de verdade.
-const conta = vi.hoisted(() => ({ confirmado: true }));
+// `emailDaConta` simula a conta com outro e-mail no Supabase; `antesDeResponder` roda
+// no meio do aceite (entre a lista e a gravação), para simular quem mexe ao mesmo tempo.
+const conta = vi.hoisted(() => ({
+  confirmado: true,
+  emailDaConta: undefined as string | undefined,
+  antesDeResponder: undefined as (() => Promise<unknown>) | undefined,
+  enviaEmail: true,
+}));
 vi.mock("./supabaseAdmin", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./supabaseAdmin")>()),
-  emailConfirmado: async () => conta.confirmado,
+  emailConfirmado: async (_openId: string, emailEsperado: string) => {
+    await conta.antesDeResponder?.();
+    return conta.confirmado && emailEsperado === (conta.emailDaConta ?? emailEsperado);
+  },
 }));
 vi.mock("./mailer", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./mailer")>()),
-  sendEmail: async () => true,
+  sendEmail: async () => conta.enviaEmail,
 }));
 import postgres from "postgres";
 import { appRouter } from "./routers";
@@ -123,6 +133,36 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     expect(ficha).toEqual({ userId: null, vinculoRecusadoEm: null });
   });
 
+  it("conta confirmada, mas com outro e-mail no Supabase, não vê nem aceita o convite (revisão de 15/12/2026)", async () => {
+    conta.emailDaConta = "outra-pessoa@teste.local";
+    try {
+      expect(await p.me.convites()).toEqual([]);
+      await expect(p.me.aceitarConvite({ patientId: fichaDaA })).rejects.toThrow(/não está mais disponível/);
+      await expect(p.me.recusarConvite({ patientId: fichaDaA })).rejects.toThrow(/não está mais disponível/);
+    } finally {
+      conta.emailDaConta = undefined;
+    }
+    const [ficha] = await sql`select "userId", "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
+    expect(ficha).toEqual({ userId: null, vinculoRecusadoEm: null });
+  });
+
+  it("ficha arquivada ou e-mail trocado entre a lista e o clique: aviso de mudança, nada ligado", async () => {
+    const mexidas = [
+      () => sql`update patients set status = 'archived' where id = ${fichaDaA}`,
+      () => sql`update patients set email = 'vinculo-trocado@teste.local' where id = ${fichaDaA}`,
+    ];
+    for (const mexer of mexidas) {
+      conta.antesDeResponder = async () => {
+        conta.antesDeResponder = undefined;
+        await mexer();
+      };
+      await expect(p.me.aceitarConvite({ patientId: fichaDaA })).rejects.toMatchObject({ code: "CONFLICT" });
+      const [ficha] = await sql`select "userId" from patients where id = ${fichaDaA}`;
+      expect(ficha.userId).toBeNull();
+      await sql`update patients set status = 'pending', email = ${email(ID.P)} where id = ${fichaDaA}`;
+    }
+  });
+
   it("convite vencido some e não é aceito; enviar de novo renova por 30 dias", async () => {
     await sql`update patients set "createdAt" = now() - interval '31 days' where id = ${fichaDaA}`;
     expect(await p.me.convites()).toEqual([]);
@@ -136,6 +176,50 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     await sql`update patients set "createdAt" = now(), "conviteRenovadoEm" = null where id = ${fichaDaA}`;
   });
 
+  it("os limites do convite por e-mail ficam no banco, e o envio que falha não conta nem renova", async () => {
+    const enviar = () => a.patients.enviarConvite({ patientId: fichaDaA });
+    // O teste anterior acabou de enviar: uma hora de espera (vale mesmo depois de um restart).
+    await expect(enviar()).rejects.toThrow(/espere uma hora/);
+    await sql`update "convitesEnviados" set "enviadoEm" = now() - interval '2 hours' where "patientId" = ${fichaDaA}`;
+    // 3 por dia para o mesmo e-mail, somando os de outras psicólogas.
+    await sql`insert into "convitesEnviados" ("therapistId", email, "enviadoEm")
+              select ${t.B}, ${email(ID.P)}, now() - interval '3 hours' from generate_series(1, 2)`;
+    await expect(enviar()).rejects.toThrow(/3 convites hoje/);
+    await sql`delete from "convitesEnviados" where "therapistId" = ${t.B}`;
+    // 50 por dia por psicóloga (já há 1 da A).
+    await sql`insert into "convitesEnviados" ("therapistId", email, "enviadoEm")
+              select ${t.A}, 'lote-' || g || '@teste.local', now() - interval '3 hours' from generate_series(1, 49) g`;
+    await expect(enviar()).rejects.toThrow(/50 convites hoje/);
+    await sql`delete from "convitesEnviados" where email like 'lote-%'`;
+    // 150 por dia no total.
+    await sql`insert into "convitesEnviados" ("therapistId", email, "enviadoEm")
+              select ${t.B}, 'lote-' || g || '@teste.local', now() - interval '3 hours' from generate_series(1, 149) g`;
+    await expect(enviar()).rejects.toThrow(/limite do dia/);
+    await sql`delete from "convitesEnviados" where email like 'lote-%'`;
+
+    // A Brevo falha: o envio sai do limite e o prazo volta ao de antes.
+    await sql`update patients set "conviteRenovadoEm" = now() - interval '5 days' where id = ${fichaDaA}`;
+    const [antes] = await sql`select "conviteRenovadoEm" from patients where id = ${fichaDaA}`;
+    conta.enviaEmail = false;
+    try {
+      await expect(enviar()).rejects.toThrow(/Não foi possível enviar/);
+    } finally {
+      conta.enviaEmail = true;
+    }
+    const [depois] = await sql`select "conviteRenovadoEm" from patients where id = ${fichaDaA}`;
+    expect(depois.conviteRenovadoEm).toEqual(antes.conviteRenovadoEm);
+    const [{ n }] = await sql`select count(*)::int as n from "convitesEnviados" where "patientId" = ${fichaDaA}`;
+    expect(n).toBe(1);
+
+    // Envio que sai limpa os registros com mais de 2 dias.
+    await sql`insert into "convitesEnviados" ("therapistId", email, "enviadoEm") values (${t.B}, 'antigo@teste.local', now() - interval '3 days')`;
+    await enviar();
+    const antigos = await sql`select id from "convitesEnviados" where email = 'antigo@teste.local'`;
+    expect(antigos).toEqual([]);
+    await sql`delete from "convitesEnviados" where "therapistId" in (${t.A}, ${t.B})`;
+    await sql`update patients set "conviteRenovadoEm" = null where id = ${fichaDaA}`;
+  });
+
   it("com dois convites, os dois aparecem e ele escolhe qual aceitar", async () => {
     await b.patients.create({ firstName: "Paula", lastName: "Dupla", email: email(ID.P) });
     const [fichaDaB] = await sql`select id from patients where "therapistId" = ${t.B}`;
@@ -144,6 +228,21 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     await p.me.aceitarConvite({ patientId: fichaDaB.id });
     expect(await p.me.convites()).toEqual([]);
     // Volta ao começo: a ficha da B sai e a da A segue esperando.
+    await sql`delete from patients where id = ${fichaDaB.id}`;
+    expect((await p.me.convites()).map((c) => c.patientId)).toEqual([fichaDaA]);
+  });
+
+  it("dois aceites ao mesmo tempo: um liga, o outro recebe o aviso (nunca erro 500)", async () => {
+    await b.patients.create({ firstName: "Paula", lastName: "Corrida", email: email(ID.P) });
+    const [fichaDaB] = await sql`select id from patients where "therapistId" = ${t.B}`;
+    // O segundo aceite (da B) termina enquanto o primeiro (da A) ainda está no meio.
+    conta.antesDeResponder = async () => {
+      conta.antesDeResponder = undefined;
+      await p.me.aceitarConvite({ patientId: fichaDaB.id });
+    };
+    await expect(p.me.aceitarConvite({ patientId: fichaDaA })).rejects.toMatchObject({ code: "CONFLICT" });
+    const ligadas = await sql`select id from patients where "userId" = ${ID.P}`;
+    expect(ligadas.map((f) => f.id)).toEqual([fichaDaB.id]);
     await sql`delete from patients where id = ${fichaDaB.id}`;
     expect((await p.me.convites()).map((c) => c.patientId)).toEqual([fichaDaA]);
   });
@@ -197,6 +296,12 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     await a.patients.update({ id: fichaDaA, email: "vinculo-outro@teste.local" });
     const [depois] = await sql`select "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
     expect(depois.vinculoRecusadoEm).toBeNull();
+    // Mas voltar ao e-mail que recusou não reabre o convite (a recusa é do e-mail).
+    await a.patients.update({ id: fichaDaA, email: email(ID.P) });
+    const [devolta] = await sql`select "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
+    expect(devolta.vinculoRecusadoEm).not.toBeNull();
+    expect(await p.me.convites()).toEqual([]);
+    await expect(a.patients.enviarConvite({ patientId: fichaDaA })).rejects.toThrow(/recusou/);
   });
 
   it("'Não sou paciente dela' some com o convite e avisa a psicóloga", async () => {
@@ -208,6 +313,19 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     await expect(p.me.aceitarConvite({ patientId: fichaDaB.id })).rejects.toThrow(/não está mais disponível/);
     expect((await b.patients.vinculosRecusados()).map((v) => v.id)).toEqual([fichaDaB.id]);
     await sql`delete from patients where id = ${fichaDaB.id}`;
+    // Apagar e cadastrar de novo, pela planilha ou à mão, não reabre o convite.
+    await b.patients.importar({ pacientes: [{ firstName: "Paula", lastName: "Planilha", email: email(ID.P).toUpperCase() }] });
+    const [importada] = await sql`select id, "vinculoRecusadoEm" from patients where "therapistId" = ${t.B}`;
+    expect(importada.vinculoRecusadoEm).not.toBeNull();
+    await sql`delete from patients where id = ${importada.id}`;
+    await b.patients.create({ firstName: "Paula", lastName: "B", email: email(ID.P) });
+    const [denovo] = await sql`select id, "vinculoRecusadoEm" from patients where "therapistId" = ${t.B}`;
+    expect(denovo.vinculoRecusadoEm).not.toBeNull();
+    expect(await p.me.convites()).toEqual([]);
+    await expect(b.patients.enviarConvite({ patientId: denovo.id })).rejects.toThrow(/recusou/);
+    // Para o próximo teste: só aqui, à mão, a recusa sai.
+    await sql`delete from patients where "therapistId" = ${t.B}`;
+    await sql`delete from "recusasDeConvite" where "therapistId" = ${t.B}`;
   });
 
   it("ficha antiga encerrada não bloqueia o convite de outra psicóloga", async () => {

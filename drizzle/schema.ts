@@ -1,4 +1,4 @@
-import { boolean, date, index, integer, jsonb, pgEnum, pgTable, serial, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, smallint, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
 import type { AvisosPorEmail } from "../shared/avisosPorEmail";
 import type { Modalidade, OrigemDoPedido, StatusDoPedido } from "../shared/conhecer";
 import { relations, sql } from "drizzle-orm";
@@ -442,6 +442,37 @@ export const ferias = pgTable(
     createdAt: timestamp("createdAt", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => [index("ferias_therapistId_idx").on(table.therapistId)],
+);
+
+/**
+ * E-mails que recusaram o convite de uma psicóloga ("Não sou paciente dela" ou encerrar
+ * o vínculo), migração 0062. A recusa é do e-mail, não só da ficha: trocar o e-mail da
+ * ficha e voltar, ou excluir e cadastrar de novo, não traz o convite de volta.
+ */
+export const recusasDeConvite = pgTable(
+  "recusasDeConvite",
+  {
+    therapistId: integer("therapistId").notNull().references(() => therapists.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 320 }).notNull(),
+    recusadoEm: timestamp("recusadoEm", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.therapistId, table.email] })],
+);
+
+/**
+ * Envios do "Enviar convite por e-mail" das últimas 48 h (migração 0062): os limites de
+ * reenvio contam aqui, então um deploy não os zera.
+ */
+export const convitesEnviados = pgTable(
+  "convitesEnviados",
+  {
+    id: serial("id").primaryKey(),
+    therapistId: integer("therapistId").notNull().references(() => therapists.id, { onDelete: "cascade" }),
+    patientId: integer("patientId").references(() => patients.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 320 }).notNull(),
+    enviadoEm: timestamp("enviadoEm", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [index("convitesEnviados_enviadoEm").on(table.enviadoEm)],
 );
 
 /**

@@ -8,7 +8,7 @@ import { publicProcedure, contaProcedure, protectedProcedure, therapistProcedure
 import { z } from "zod";
 import { STUN_PADRAO, iceServersParaChamada } from "./turn";
 import { getDb } from "./db";
-import { aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas } from "../drizzle/schema";
+import { aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas, convitesEnviados } from "../drizzle/schema";
 import { signDocumentUrl, downloadDocumentFile, apagarArquivoDoDocumento, removeDocumentFile as removeStorageFile, assinarFotos } from "./storage";
 import { conferirArquivoEnviado } from "./espacoDeArquivos";
 import { extractClinicalDocument, textoSemCortes } from "./ai/document-ingestion";
@@ -89,7 +89,7 @@ import {
 // A regra de acesso à sala e o vínculo paciente↔usuário moram em ./roomAccess,
 // compartilhados com a sinalização e a presença do vídeo (mesma barreira nos dois
 // lugares). `normalizarEmail`/`pacienteDoUsuario` seguem usados aqui como antes.
-import { aceitarConvite, convitesParaAceitar, encerrarVinculo, generoDeQuemAtende, normalizarEmail, pacienteDoUsuario, recusarConvite, resolverAcessoSala } from "./roomAccess";
+import { aceitarConvite, convitesParaAceitar, encerrarVinculo, generoDeQuemAtende, normalizarEmail, pacienteDoUsuario, recusarConvite, recusasDosEmails, resolverAcessoSala } from "./roomAccess";
 import { conhecerRouter, dadosDaBuscaParaExportar } from "./conhecer";
 import { feriasRouter } from "./ferias";
 import { darMesDaIndicacao, indicacaoRouter, listarIndicacoes } from "./indicacao";
@@ -125,8 +125,6 @@ import { registrarEventoDeSeguranca } from "./alertaDeSeguranca";
 const ultimoEnvioPorEmail = new Map<string, number>();
 /** Último pedido de código de troca de e-mail, por conta (ver requestEmailChange). */
 const ultimoPedidoDeTrocaDeEmail = new Map<number, number>();
-/** Último convite por e-mail, por "paciente:e-mail" (ver patients.enviarConvite). */
-const convitesAoPaciente = new Map<string, number>();
 
 /**
  * Contador por janela, em memória: true enquanto `chave` não passou de `maximo`
@@ -2810,6 +2808,8 @@ export const appRouter = router({
           // o paciente ainda não criou/vinculou a conta dele. Vira "active"
           // sozinho quando ele entra pela primeira vez (ver pacienteDoUsuario).
           status: "pending",
+          // E-mail que já recusou esta psicóloga: a ficha nasce recusada (migração 0062).
+          vinculoRecusadoEm: (await recusasDosEmails(db, therapist[0].id, [email])).get(email) ?? null,
         });
 
         await iniciarTesteNoPrimeiroPaciente(db, therapist[0].id);
@@ -2869,6 +2869,7 @@ export const appRouter = router({
           });
         }
 
+        const recusas = await recusasDosEmails(db, therapist.id, novos.map(([email]) => email));
         await db.insert(patients).values(
           novos.map(([email, p]) => ({
             therapistId: therapist.id,
@@ -2880,6 +2881,7 @@ export const appRouter = router({
             cpf: p.cpf ? soDigitosDoCpf(p.cpf) : null,
             address: p.address || null,
             status: "pending" as const,
+            vinculoRecusadoEm: recusas.get(email) ?? null,
           })),
         );
         await iniciarTesteNoPrimeiroPaciente(db, therapist.id);
@@ -3046,11 +3048,14 @@ export const appRouter = router({
         if (input.lastName !== undefined) set.lastName = input.lastName;
         // Normalizado igual ao create: é a chave do vínculo com a conta.
         if (input.email !== undefined) set.email = normalizarEmail(input.email);
-        // E-mail novo é convite novo: a recusa era do endereço antigo, e o prazo de
-        // 30 dias recomeça (shared/convite.ts).
+        // E-mail novo é convite novo e o prazo de 30 dias recomeça (shared/convite.ts).
+        // Mas a recusa fica presa ao e-mail (migração 0062): trocar para um endereço que
+        // já recusou esta psicóloga, ou trocar e voltar, não reabre o convite.
         if (input.email !== undefined && normalizarEmail(input.email) !== owned[0].email) {
-          set.vinculoRecusadoEm = null;
-          set.conviteRenovadoEm = new Date();
+          const emailNovo = normalizarEmail(input.email);
+          const recusa = (await recusasDosEmails(db, therapist[0].id, [emailNovo])).get(emailNovo);
+          set.vinculoRecusadoEm = recusa ?? null;
+          if (!recusa) set.conviteRenovadoEm = new Date();
         }
         if (input.phone !== undefined) set.phone = input.phone;
         if (input.address !== undefined) set.address = input.address;
@@ -3088,9 +3093,12 @@ export const appRouter = router({
       }),
 
     /**
-     * "Enviar convite por e-mail", na ficha de quem está "Aguardando cadastro". Uma
-     * vez por hora para cada paciente e e-mail: cada clique gasta a cota da Brevo e
-     * cai na caixa de outra pessoa. Enviar renova o prazo do convite (30 dias).
+     * "Enviar convite por e-mail", na ficha de quem está "Aguardando cadastro". Cada
+     * clique gasta a cota da Brevo (300/dia para tudo) e cai na caixa de outra pessoa,
+     * então os envios ficam no banco (convitesEnviados, migração 0062) e valem mesmo
+     * depois de um restart: 1 por hora por ficha, 3 por dia por e-mail, 50 por dia por
+     * psicóloga e 150 por dia no total. Enviar renova o prazo do convite (30 dias);
+     * se o e-mail não sai, o registro e o prazo voltam ao que eram.
      */
     enviarConvite: therapistProcedure
       .input(z.object({ patientId: z.number().int().positive() }))
@@ -3099,11 +3107,13 @@ export const appRouter = router({
         if (!db) throw new Error("Database not available");
         const [ficha] = await db
           .select({
+            therapistId: patients.therapistId,
             firstName: patients.firstName,
             email: patients.email,
             userId: patients.userId,
             status: patients.status,
             recusouEm: patients.vinculoRecusadoEm,
+            renovadoAntes: patients.conviteRenovadoEm,
             psicologa: users.name,
           })
           .from(patients)
@@ -3113,28 +3123,63 @@ export const appRouter = router({
           .limit(1);
         if (!ficha) throw new TRPCError({ code: "NOT_FOUND", message: "Paciente não encontrado." });
         if (ficha.userId) throw new Error("Este paciente já tem conta no VozInterior.");
-        if (ficha.recusouEm) throw new Error("Este paciente recusou o vínculo: o convite não é enviado de novo.");
         if (ficha.status !== "pending" && ficha.status !== "active") throw new Error("Reative o paciente antes de enviar o convite.");
         const email = normalizarEmail(ficha.email);
         if (!email) throw new Error("Cadastre o e-mail do paciente antes de enviar o convite.");
-
-        const chave = `${input.patientId}:${email}`;
-        const anterior = convitesAoPaciente.get(chave);
-        if (anterior && Date.now() - anterior < 60 * 60 * 1000) {
-          throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "O convite foi enviado há pouco. Para mandar de novo, espere uma hora." });
+        if (ficha.recusouEm || (await recusasDosEmails(db, ficha.therapistId, [email])).size) {
+          throw new Error("Este paciente recusou o vínculo: o convite não é enviado de novo.");
         }
-        // Marca antes de enviar: dois cliques ao mesmo tempo não mandam dois e-mails.
-        convitesAoPaciente.set(chave, Date.now());
+
+        const agora = new Date();
+        const envioId = await db.transaction(async (tx) => {
+          // Uma fila só para todos os envios: dois cliques (ou duas psicólogas) ao
+          // mesmo tempo não passam juntos pela conferência dos limites.
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext('convitesEnviados'))`);
+          const [uso] = await tx
+            .select({
+              ficha: sql<number>`count(*) filter (where ${convitesEnviados.patientId} = ${input.patientId} and ${convitesEnviados.enviadoEm} > now() - interval '1 hour')`.mapWith(Number),
+              email: sql<number>`count(*) filter (where ${convitesEnviados.email} = ${email})`.mapWith(Number),
+              psicologa: sql<number>`count(*) filter (where ${convitesEnviados.therapistId} = ${ficha.therapistId})`.mapWith(Number),
+              total: sql<number>`count(*)`.mapWith(Number),
+            })
+            .from(convitesEnviados)
+            .where(sql`${convitesEnviados.enviadoEm} > now() - interval '24 hours'`);
+          if (uso.ficha > 0) {
+            throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "O convite foi enviado há pouco. Para mandar de novo, espere uma hora." });
+          }
+          if (uso.email >= 3) {
+            throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Este e-mail já recebeu 3 convites hoje. Tente de novo amanhã." });
+          }
+          if (uso.psicologa >= 50) {
+            throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Você já enviou 50 convites hoje. Os próximos saem amanhã." });
+          }
+          if (uso.total >= 150) {
+            throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Os convites por e-mail estão no limite do dia. Tente de novo amanhã." });
+          }
+          const [envio] = await tx
+            .insert(convitesEnviados)
+            .values({ therapistId: ficha.therapistId, patientId: input.patientId, email, enviadoEm: agora })
+            .returning({ id: convitesEnviados.id });
+          // O convite enviado vale mais 30 dias, inclusive o que já tinha vencido.
+          await tx.update(patients).set({ conviteRenovadoEm: agora }).where(eq(patients.id, input.patientId));
+          // Só os limites leem a tabela: o que passou de 2 dias não serve mais.
+          await tx.delete(convitesEnviados).where(sql`${convitesEnviados.enviadoEm} < now() - interval '2 days'`);
+          return envio.id;
+        });
+
         const { subject, html } = emailDeConviteAoPaciente({ nomePaciente: ficha.firstName, nomePsicologa: ficha.psicologa ?? "", base: appUrl() });
         const ok = await sendEmail(email, subject, html).catch(() => false);
         if (!ok) {
-          convitesAoPaciente.delete(chave);
+          // Não saiu: o envio não conta no limite e o prazo volta ao de antes (se
+          // ninguém mexeu nele nesse meio-tempo).
+          await db.delete(convitesEnviados).where(eq(convitesEnviados.id, envioId));
+          await db
+            .update(patients)
+            .set({ conviteRenovadoEm: ficha.renovadoAntes })
+            .where(and(eq(patients.id, input.patientId), eq(patients.conviteRenovadoEm, agora)));
           throw new Error("Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.");
         }
-        // O convite enviado vale mais 30 dias, inclusive o que já tinha vencido.
-        const conviteRenovadoEm = new Date();
-        await db.update(patients).set({ conviteRenovadoEm }).where(eq(patients.id, input.patientId));
-        return { success: true, conviteVenceEm: conviteVenceEm({ conviteRenovadoEm, createdAt: conviteRenovadoEm }) } as const;
+        return { success: true, conviteVenceEm: conviteVenceEm({ conviteRenovadoEm: agora, createdAt: agora }) } as const;
       }),
 
     // "Excluir" da grade: apaga de vez, mas só quem não tem prontuário (cadastro

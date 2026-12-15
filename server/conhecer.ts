@@ -63,7 +63,7 @@ import { normalizarEmail } from "./roomAccess";
 import { assinarFotos } from "./storage";
 import { fotoPertenceAoUsuario, uidSupabase } from "./storageKeys";
 import { celularDaConta } from "./supabaseAdmin";
-import { protectedProcedure, publicProcedure, router, therapistProcedure } from "./_core/trpc";
+import { indiceViolado, protectedProcedure, publicProcedure, router, therapistProcedure } from "./_core/trpc";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -304,14 +304,6 @@ function lista(texto: string | null): string[] {
  */
 function fotoDaPsicologa(p: { photoKey: string | null; openId: string }): string | null {
   return p.photoKey && fotoPertenceAoUsuario(p.photoKey, p.openId) ? p.photoKey : null;
-}
-
-/** Erro de índice único do Postgres, com o nome do índice (para a mensagem certa). */
-function indiceViolado(e: unknown): string | null {
-  const erro = e as { code?: string; constraint?: string; constraint_name?: string; cause?: unknown };
-  if (erro?.code === "23505") return erro.constraint ?? erro.constraint_name ?? "";
-  if (erro?.cause) return indiceViolado(erro.cause);
-  return null;
 }
 
 const nascimentoSchema = z

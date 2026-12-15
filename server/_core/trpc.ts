@@ -21,6 +21,14 @@ export function ehErroDeBanco(erro: unknown): boolean {
   return false;
 }
 
+/** Erro de índice único do Postgres, com o nome do índice (para a mensagem certa). */
+export function indiceViolado(e: unknown): string | null {
+  const erro = e as { code?: string; constraint?: string; constraint_name?: string; cause?: unknown };
+  if (erro?.code === "23505") return erro.constraint ?? erro.constraint_name ?? "";
+  if (erro?.cause) return indiceViolado(erro.cause);
+  return null;
+}
+
 /**
  * Erro de validação do zod em português. Sem isto a tela mostrava o JSON cru dos
  * issues ("[{ \"code\": \"too_small\", ... }]") num toast. Mensagem que escrevemos

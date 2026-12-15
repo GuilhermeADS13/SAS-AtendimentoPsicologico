@@ -1,11 +1,12 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import { appointmentParticipants, appointments, patients, therapists, users } from "../drizzle/schema";
+import { appointmentParticipants, appointments, patients, recusasDeConvite, therapists, users } from "../drizzle/schema";
 import type { getDb } from "./db";
 import { psicologaLiberada } from "./assinaturas";
 import { salaEncerrada } from "../shared/situacaoDaConsulta";
 import { inicioDosConvitesValidos } from "../shared/convite";
 import { emailConfirmado } from "./supabaseAdmin";
+import { indiceViolado } from "./_core/trpc";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 type Usuario = { id: number; email?: string | null; openId?: string | null };
@@ -37,6 +38,35 @@ function conviteNoPrazo(agora = new Date()) {
     gt(patients.conviteRenovadoEm, limite),
     and(isNull(patients.conviteRenovadoEm), gt(patients.createdAt, limite)),
   );
+}
+
+/**
+ * O e-mail da ficha não recusou esta psicóloga (migração 0062): a recusa é do e-mail,
+ * então trocar o e-mail da ficha e voltar, ou cadastrar de novo, não reabre o convite.
+ * Nomes escritos por extenso: no UPDATE de uma tabela só o Drizzle não qualifica a
+ * coluna, e "therapistId" solto dentro do subselect seria o da própria recusa.
+ */
+const SEM_RECUSA_DO_EMAIL = sql`not exists (select 1 from "recusasDeConvite" r where r."therapistId" = "patients"."therapistId" and r."email" = "patients"."email")`;
+
+/**
+ * Quando cada e-mail recusou o convite desta psicóloga (só os que recusaram). A ficha
+ * criada ou trocada para um desses e-mails já nasce marcada como recusada: a tela
+ * mostra "Recusou o vínculo" e não oferece "Enviar convite".
+ */
+export async function recusasDosEmails(db: Db, therapistId: number, emails: string[]): Promise<Map<string, Date>> {
+  const lista = Array.from(new Set(emails.map(normalizarEmail).filter(Boolean)));
+  if (!lista.length) return new Map();
+  const linhas = await db
+    .select({ email: recusasDeConvite.email, recusadoEm: recusasDeConvite.recusadoEm })
+    .from(recusasDeConvite)
+    .where(and(eq(recusasDeConvite.therapistId, therapistId), inArray(recusasDeConvite.email, lista)));
+  return new Map(linhas.map((l) => [l.email, l.recusadoEm]));
+}
+
+/** Guarda a recusa do e-mail para a psicóloga (uma por par; a primeira data fica). */
+async function guardarRecusas(db: Pick<Db, "insert">, fichas: { therapistId: number; email: string }[]) {
+  const linhas = fichas.map((f) => ({ therapistId: f.therapistId, email: normalizarEmail(f.email) })).filter((f) => f.email);
+  if (linhas.length) await db.insert(recusasDeConvite).values(linhas).onConflictDoNothing();
 }
 
 /**
@@ -74,6 +104,7 @@ export async function convitesParaAceitar(db: Db, user: Usuario) {
         eq(patients.email, email),
         isNull(patients.userId),
         isNull(patients.vinculoRecusadoEm),
+        SEM_RECUSA_DO_EMAIL,
         inArray(patients.status, [...FICHA_EM_USO]),
         conviteNoPrazo(),
       ),
@@ -81,7 +112,7 @@ export async function convitesParaAceitar(db: Db, user: Usuario) {
     .orderBy(patients.id)
     .limit(10);
   // Só consulta o Supabase quando há convite: o comum é não haver.
-  if (!convites.length || !user.openId || !(await emailConfirmado(user.openId))) return [];
+  if (!convites.length || !user.openId || !(await emailConfirmado(user.openId, email))) return [];
   return convites;
 }
 
@@ -107,42 +138,68 @@ export async function generoDeQuemAtende(db: Db, user: Usuario): Promise<string 
  * "Aceitar": liga a ficha à conta. A ficha antiga encerrada (inativa ou arquivada)
  * solta a conta e fica com quem atendeu, como no aceite da primeira conversa
  * (server/conhecer.ts): `patients.userId` é único.
+ *
+ * O UPDATE confere de novo tudo o que a lista conferiu (e-mail, situação, recusa, prazo):
+ * a psicóloga pode trocar o e-mail ou arquivar a ficha entre a lista e o clique. Dois
+ * aceites ao mesmo tempo esbarram no índice único e viram o mesmo aviso, não erro 500.
  */
 export async function aceitarConvite(db: Db, user: Usuario, patientId: number) {
   const convites = await convitesParaAceitar(db, user);
   if (!convites.some((c) => c.patientId === patientId)) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Esse convite não está mais disponível. Recarregue a página." });
   }
+  const email = normalizarEmail(user.email);
   const agora = new Date();
-  return db.transaction(async (tx) => {
-    await tx
-      .update(patients)
-      .set({ userId: null })
-      .where(and(eq(patients.userId, user.id), inArray(patients.status, ["inactive", "archived"])));
-    const ligadas = await tx
-      .update(patients)
-      // Só "pending" vira "active": ficha que ela deixou ativa continua como está.
-      .set({ userId: user.id, vinculoAceitoEm: agora, status: sql`CASE WHEN ${patients.status} = 'pending' THEN 'active'::patient_status ELSE ${patients.status} END` })
-      .where(and(eq(patients.id, patientId), isNull(patients.userId), isNull(patients.vinculoRecusadoEm), conviteNoPrazo(agora)))
-      .returning({ id: patients.id });
-    if (!ligadas.length) {
-      throw new TRPCError({ code: "CONFLICT", message: "Esse convite acabou de mudar. Recarregue a página." });
-    }
-    return { patientId };
-  });
+  const mudou = () => new TRPCError({ code: "CONFLICT", message: "Esse convite acabou de mudar. Recarregue a página." });
+  try {
+    return await db.transaction(async (tx) => {
+      await tx
+        .update(patients)
+        .set({ userId: null })
+        .where(and(eq(patients.userId, user.id), inArray(patients.status, ["inactive", "archived"])));
+      const ligadas = await tx
+        .update(patients)
+        // Só "pending" vira "active": ficha que ela deixou ativa continua como está.
+        .set({ userId: user.id, vinculoAceitoEm: agora, status: sql`CASE WHEN ${patients.status} = 'pending' THEN 'active'::patient_status ELSE ${patients.status} END` })
+        .where(
+          and(
+            eq(patients.id, patientId),
+            eq(patients.email, email),
+            isNull(patients.userId),
+            isNull(patients.vinculoRecusadoEm),
+            SEM_RECUSA_DO_EMAIL,
+            inArray(patients.status, [...FICHA_EM_USO]),
+            conviteNoPrazo(agora),
+          ),
+        )
+        .returning({ id: patients.id });
+      if (!ligadas.length) throw mudou();
+      return { patientId };
+    });
+  } catch (e) {
+    if (indiceViolado(e) !== null) throw mudou();
+    throw e;
+  }
 }
 
-/** "Não sou paciente dela": a ficha fica com a psicóloga, marcada, e o convite some. */
+/**
+ * "Não sou paciente dela": a ficha fica com a psicóloga, marcada, e o convite some. A
+ * recusa fica guardada para o e-mail (migração 0062), não só para a ficha.
+ */
 export async function recusarConvite(db: Db, user: Usuario, patientId: number) {
   const email = normalizarEmail(user.email);
   // Conta com e-mail não confirmado não derruba o convite de quem é dona do e-mail.
-  const confirmado = Boolean(email && user.openId && (await emailConfirmado(user.openId)));
+  const confirmado = Boolean(email && user.openId && (await emailConfirmado(user.openId, email)));
   const recusadas = confirmado
-    ? await db
-        .update(patients)
-        .set({ vinculoRecusadoEm: new Date() })
-        .where(and(eq(patients.id, patientId), eq(patients.email, email), isNull(patients.userId), isNull(patients.vinculoRecusadoEm)))
-        .returning({ id: patients.id })
+    ? await db.transaction(async (tx) => {
+        const fichas = await tx
+          .update(patients)
+          .set({ vinculoRecusadoEm: new Date() })
+          .where(and(eq(patients.id, patientId), eq(patients.email, email), isNull(patients.userId), isNull(patients.vinculoRecusadoEm)))
+          .returning({ id: patients.id, therapistId: patients.therapistId, email: patients.email });
+        await guardarRecusas(tx, fichas);
+        return fichas;
+      })
     : [];
   if (!recusadas.length) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Esse convite não está mais disponível. Recarregue a página." });
@@ -155,11 +212,16 @@ export async function recusarConvite(db: Db, user: Usuario, patientId: number) {
  * a psicóloga (guarda do prontuário); ela é avisada e decide o que fazer com a agenda.
  */
 export async function encerrarVinculo(db: Db, user: Usuario) {
-  const encerradas = await db
-    .update(patients)
-    .set({ userId: null, vinculoRecusadoEm: new Date() })
-    .where(eq(patients.userId, user.id))
-    .returning({ id: patients.id });
+  const encerradas = await db.transaction(async (tx) => {
+    const fichas = await tx
+      .update(patients)
+      .set({ userId: null, vinculoRecusadoEm: new Date() })
+      .where(eq(patients.userId, user.id))
+      .returning({ id: patients.id, therapistId: patients.therapistId, email: patients.email });
+    // Como a recusa: o convite não volta para este e-mail (migração 0062).
+    await guardarRecusas(tx, fichas);
+    return fichas;
+  });
   if (!encerradas.length) throw new TRPCError({ code: "NOT_FOUND", message: "Você não está ligado a nenhuma psicóloga." });
   return { patientId: encerradas[0].id };
 }
