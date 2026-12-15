@@ -24,7 +24,7 @@ const STATUS_LABEL: Record<string, string> = {
 export function NotificationsBell() {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
-  const { data: notifications = [], isSuccess: carregado } = trpc.notifications.list.useQuery(undefined, {
+  const { data: notifications = [], isSuccess: notificacoesProntas } = trpc.notifications.list.useQuery(undefined, {
     refetchInterval: 60_000,
     retry: false,
   });
@@ -40,7 +40,7 @@ export function NotificationsBell() {
 
   // Pedidos de primeira conversa (Rede) esperando resposta: entram no sino junto das
   // consultas e somem sozinhos quando ela aceita ou recusa.
-  const { data: pedidos } = trpc.conhecer.pedidosRecebidos.useQuery(undefined, { refetchInterval: 60_000, retry: false });
+  const { data: pedidos, isFetched: pedidosProntos } = trpc.conhecer.pedidosRecebidos.useQuery(undefined, { refetchInterval: 60_000, retry: false });
   const { ocultos, ocultar } = useAvisosDaRedeOcultos();
   const avisosDaRede: NotifItem[] = (pedidos ?? [])
     .filter((p) => p.status === "pendente")
@@ -52,7 +52,12 @@ export function NotificationsBell() {
     .filter((a) => !ocultos.has(a.id));
 
   // Paciente que disse "Não sou paciente dela" ou encerrou o vínculo (últimos 30 dias).
-  const { data: recusas } = trpc.patients.vinculosRecusados.useQuery(undefined, { refetchInterval: 5 * 60_000, retry: false });
+  const { data: recusas, isFetched: recusasProntas } = trpc.patients.vinculosRecusados.useQuery(undefined, { refetchInterval: 5 * 60_000, retry: false });
+
+  // O que já existe só é memorizado (sem aviso na tela) quando as TRÊS buscas voltaram
+  // (resposta ou erro): memorizando só com as notificações, o pedido antigo que chegava
+  // um instante depois aparecia como novo, por cima do tour da Luma.
+  const carregado = notificacoesProntas && pedidosProntos && recusasProntas;
   const avisosDoVinculo: NotifItem[] = (recusas ?? [])
     .map((r) => ({
       id: BASE_DOS_AVISOS_DO_VINCULO + r.id,

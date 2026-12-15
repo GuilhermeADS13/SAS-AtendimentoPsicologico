@@ -68,7 +68,7 @@ export function NotificationsMenu({
   carregado,
 }: {
   items: NotifItem[];
-  /** A primeira busca já voltou (mesmo vazia). Antes disso, nada vira aviso. */
+  /** A primeira busca de CADA fonte da lista já voltou (mesmo vazia). Antes disso, nada vira aviso. */
   carregado: boolean;
   badge: number;
   onItemClick: (id: number) => void;

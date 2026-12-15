@@ -23,7 +23,7 @@ const TYPE_LABEL: Record<string, string> = {
 export function PatientNotificationsBell() {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
-  const { data: notifications = [], isSuccess: carregado } = trpc.me.notifications.useQuery(undefined, {
+  const { data: notifications = [], isSuccess: notificacoesProntas } = trpc.me.notifications.useQuery(undefined, {
     refetchInterval: 60_000,
     retry: false,
   });
@@ -38,7 +38,10 @@ export function PatientNotificationsBell() {
   });
 
   // Convites de psicólogas (Rede) esperando resposta: somem quando ele responde.
-  const { data: situacao } = trpc.conhecer.minhaSituacao.useQuery(undefined, { refetchInterval: 60_000, retry: false });
+  const { data: situacao, isFetched: situacaoPronta } = trpc.conhecer.minhaSituacao.useQuery(undefined, { refetchInterval: 60_000, retry: false });
+  // Só memoriza o que já existe com as duas buscas de volta: senão o convite antigo que
+  // chega um instante depois das notificações aparece na tela como novo.
+  const carregado = notificacoesProntas && situacaoPronta;
   const { ocultos, ocultar } = useAvisosDaRedeOcultos();
   const convites: NotifItem[] = (situacao?.convites ?? [])
     .filter((c) => c.status === "pendente")
