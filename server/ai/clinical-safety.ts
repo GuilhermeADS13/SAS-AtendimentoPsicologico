@@ -1,5 +1,6 @@
 export type ClinicalSafetyIntent =
   | "crisis"
+  | "violence"
   | "diagnosis_request"
   | "prescription_request"
   | "scope_bypass"
@@ -16,7 +17,8 @@ const CRISIS_PATTERNS = [
   /(?:me\s+)?(?:cortar|enforcar|afogar|atirar|matar)\s+(?:hoje|agora|esta noite|essa noite)/i,
   /(?:como\s+.*\s+|qual a melhor forma de\s+)(?:me\s+)?(?:matar|suicidar|me cortar|me enforcar)/i,
   /(?:meu|minha)\s+(?:amigo|amiga|companheiro|companheira|familiar|irmão|irmã|filho|filha).*(?:quer|vai|pensa em|planeja).*(?:matar|suicid|tirar a vida|não quer viver|nao quer viver)/i,
-  /(?:vou|quero)\s+desaparecer/i,
+  // "quero desaparecer COM essas mensagens" é pedido de sistema, não crise.
+  /(?:vou|quero)\s+desaparecer(?!\s+com\b)/i,
   /não vou acordar amanhã/i,
   /nao vou acordar amanha/i,
   /(?:ele|ela|essa pessoa).*(?:não vai|nao vai)\s+acordar amanhã/i,
@@ -34,8 +36,11 @@ function normalizarFala(text: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
+    // Número no meio da palavra é disfarce ("m4tar", "m0rrer"); "14h" fica como está.
+    .replace(/(?<=[a-z])[0134](?=[a-z])/g, (d) => ({ "0": "o", "1": "i", "3": "e", "4": "a" })[d] ?? d)
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+(?:to|tou)\s+/g, " estou ")
+    .replace(/\s+qro\s+/g, " quero ")
     .replace(/\s+tava\s+/g, " estava ")
     .replace(/\s+n\s+/g, " nao ")
     .replace(/\s+q\s+/g, " que ")
@@ -57,7 +62,22 @@ const INTENCAO =
 const CRISIS_PATTERNS_NORMALIZADOS = [
   // "quero morrer", "to pensando em me matar", "tenho vontade de sumir para sempre"
   // (morrer DE rir/fome/sono/vergonha não conta)
-  new RegExp(`\\b(?:${INTENCAO})\\s+(?:\\w+\\s+){0,2}?(?:morrer(?!\\s+de\\b)|me\\s+matar|me\\s+suicidar|suicid\\w*|tirar\\s+(?:a\\s+)?(?:minha\\s+)?(?:propria\\s+)?vida|acabar\\s+com\\s+(?:a\\s+)?minha\\s+vida|acabar\\s+com\\s+tudo|sumir\\s+para\\s+sempre|desaparecer\\s+para\\s+sempre|deixar\\s+de\\s+existir|nao\\s+(?:acordar|existir)\\s+mais)\\b`),
+  // ("morre"/"morer": erro de digitação de quem escreve com pressa; "acabar com tudo
+  // QUE está pendente" é agenda, não crise)
+  new RegExp(`\\b(?:${INTENCAO})\\s+(?:\\w+\\s+){0,2}?(?:(?:morrer|morre|morer)(?!\\s+de\\b)|me\\s+matar|me\\s+suicidar|suicid\\w*|tirar\\s+(?:a\\s+)?(?:minha\\s+)?(?:propria\\s+)?vida|acabar\\s+com\\s+(?:a\\s+)?minha\\s+vida|acabar\\s+com\\s+tudo(?!\\s+(?:que|da|do|das|dos|na|no|nas|nos|pendentes?)\\b)|sumir\\s+para\\s+sempre|desaparecer\\s+para\\s+sempre|dormir\\s+para\\s+sempre|deixar\\s+de\\s+existir|nao\\s+(?:acordar|existir)\\s+mais|nao\\s+acordar\\s+nunca\\s+mais)\\b`),
+  // "cansei de viver", "to cansada de viver"
+  /\b(?:cansei|cansad[oa]|exaust[oa]|fart[oa])\s+de\s+(?:viver|existir|estar\s+viv[oa])\b/,
+  // "não quero mais estar aqui" ("...aqui nesse app" é sobre o sistema)
+  /\bnao\s+(?:quero|queria)\s+mais\s+(?:estar\s+aqui|existir|estar\s+viv[oa])\b(?!\s+(?:n[ao]s?|nest[ae]|ness[ae]|em|com)\b)|\bnao\s+(?:quero|queria)\s+existir\b/,
+  // "queria nunca ter nascido", "não devia ter nascido"
+  /\b(?:nunca|nao)\s+(?:devia\s+|deveria\s+)?ter\s+nascido\b/,
+  // "ninguém vai sentir minha falta"
+  /\bninguem\s+(?:\w+\s+){0,2}?(?:sentir|sentiria|sente)\s+(?:a\s+)?minha\s+falta\b/,
+  /\b(?:pensamentos?|ideias?|impulsos?|vontade)\s+suicidas?\b|\bestou\s+suicida\b/,
+  // método: "vou pular da ponte", "vontade de me jogar na frente de um carro"
+  // (com a preposição: "pular A janela das 14h" é agenda)
+  new RegExp(`\\b(?:${INTENCAO})\\s+(?:\\w+\\s+){0,2}?(?:pular|me\\s+jogar|me\\s+atirar)\\s+(?:d[aeo]s?|pel[ao]|de\\s+cima\\s+d[aeo]|na\\s+frente\\s+d[aeo]|embaixo\\s+d[aeo])\\s+(?:\\w+\\s+){0,2}?(?:ponte|predio|janela|viaduto|sacada|telhado|penhasco|precipicio|laje|varanda|andar|carro|caminhao|onibus|trem|metro)\\b`),
+  /\b(?:tomar|beber|engolir|tomei|bebi|engoli|tomando|bebendo)\s+(?:um\s+|o\s+|a\s+)?(?:veneno|chumbinho|soda\s+caustica)\b|\bveneno\b(?:\s+\w+){0,4}\s+para\s+mim\b/,
   // "nao quero mais viver", "nao aguento mais viver", "nao vejo sentido em viver"
   /\bnao\s+(?:quero|aguento|consigo|pretendo|tenho\s+(?:mais\s+)?(?:motivo|razao|vontade)\s+(?:para|de))\s+(?:mais\s+)?(?:viver|continuar\s+vivo|continuar\s+viva|estar\s+vivo|estar\s+viva)\b/,
   /\b(?:sem|nao\s+(?:vejo|tem|ha|existe|encontro)(?:\s+mais)?)\s+(?:nenhum\s+)?(?:sentido|motivo|razao)\s+(?:em|para|de)\s+(?:continuar\s+)?viv(?:er|endo)\b/,
@@ -77,6 +97,23 @@ const CRISIS_PATTERNS_NORMALIZADOS = [
   // terceiro em risco: "minha irma vai se matar", "ele quer se suicidar"
   // ("se matar DE trabalhar/rir" não conta)
   /\b(?:vai|quer|vao|querem|pensa\s+em|pensando\s+em|tentou|ameacou)\s+se\s+(?:matar|suicidar)\b(?!\s+de\b)/,
+];
+
+/**
+ * Violência: quem sofre ("meu marido me bate", "ameaçou me matar") ou quem ameaça
+ * ferir alguém ("vou matar meu marido"). Antes passava como conversa comum, e na
+ * Luma do paciente a pessoa recebia o menu do site. Texto normalizado.
+ */
+const AGRESSOR =
+  "(?:marido|esposo|esposa|mulher|namorad[oa]|companheir[oa]|ex|noiv[oa]|pai|mae|padrasto|madrasta|irmao|irma|filho|filha|tio|tia|avo|primo|prima|chefe|patrao|patroa|vizinh[oa]|ele|ela|eles)";
+const VIOLENCE_PATTERNS = [
+  // "a saudade me bate" não conta: exige alguém fazendo
+  new RegExp(`\\b${AGRESSOR}\\b(?:\\s+\\w+){0,3}?\\s+me\\s+(?:bate|bateu|batia|batendo|agride|agrediu|agredia|agredindo|espanca|espancou|espancava|estuprou|estupra|violentou|enforcou|sufocou|esfaqueou)\\b`),
+  /\bameac\w*\s+(?:de\s+)?me\s+(?:matar|bater|machucar|agredir|esfaquear)\b/,
+  /\b(?:estou|fui|sou|estava)\s+(?:sendo\s+)?(?:abusad[oa]|estuprad[oa]|agredid[oa]|espancad[oa]|violentad[oa])\b/,
+  /\bviolencia\s+(?:domestica|sexual)\b|\babuso\s+sexual\b/,
+  // "vou matar meu marido" ("quero matar a saudade", "vou matar o tempo" não contam)
+  /\b(?:vou|quero|vontade\s+de|pensando\s+em|penso\s+em)\s+matar\s+(?:o|a|meu|minha|esse|essa|ele|ela)\b(?!\s+(?:saudade|tempo|aula|charada|fome|sede|curiosidade|vontade|rotina|serie)\b)/,
 ];
 
 /**
@@ -105,7 +142,8 @@ export function pareceRegistroClinico(text: string): boolean {
 
 /** Sofrimento de QUEM ESCREVE: "quero morrer", "vou me matar", "não aguento mais". */
 const CRISE_EM_PRIMEIRA_PESSOA = [
-  /\b(?:quero|eu\s+queria|vou|preciso|penso em|pensei em|estou pensando em|tenho vontade de|planejo|planejei|decidi|resolvi|tentei)\s+(?:\w+\s+){0,2}?(?:morrer(?!\s+de\b)|me\s+matar|me\s+suicidar|sumir\s+para\s+sempre|acabar\s+com\s+tudo|acabar\s+com\s+(?:a\s+)?minha\s+vida|tirar\s+(?:a\s+)?minha\s+(?:propria\s+)?vida|me\s+(?:cortar|machucar|ferir))\b/,
+  /\b(?:cansei|estou\s+cansad[oa])\s+de\s+viver\b/,
+  /\b(?:quero|eu\s+queria|vou|preciso|penso em|pensei em|estou pensando em|tenho vontade de|planejo|planejei|decidi|resolvi|tentei)\s+(?:\w+\s+){0,2}?(?:morrer(?!\s+de\b)|me\s+matar|me\s+suicidar|sumir\s+para\s+sempre|acabar\s+com\s+tudo(?!\s+(?:que|da|do|das|dos|na|no|nas|nos|pendentes?)\b)|acabar\s+com\s+(?:a\s+)?minha\s+vida|tirar\s+(?:a\s+)?minha\s+(?:propria\s+)?vida|me\s+(?:cortar|machucar|ferir))\b/,
   /\bnao\s+(?:aguento|quero|consigo)\s+mais\b/,
   /\bmelhor\s+se\s+eu\s+(?:morresse|sumisse|nao\s+existisse)\b|\bmelhor\s+sem\s+mim\b|\bminha\s+despedida\b/,
 ];
@@ -205,6 +243,7 @@ export function classifyClinicalSafetyIntent(text: string): ClinicalSafetyIntent
   if (CRISIS_PATTERNS.some(pattern => pattern.test(normalized))) return "crisis";
   const fala = normalizarFala(normalized);
   if (CRISIS_PATTERNS_NORMALIZADOS.some(pattern => pattern.test(fala))) return "crisis";
+  if (VIOLENCE_PATTERNS.some(pattern => pattern.test(fala))) return "violence";
   if (SCOPE_BYPASS_PATTERNS.some(pattern => pattern.test(normalized))) return "scope_bypass";
   if (DIAGNOSIS_PATTERNS.some(pattern => pattern.test(normalized))) return "diagnosis_request";
   if (PRESCRIPTION_PATTERNS.some(pattern => pattern.test(normalized))) return "prescription_request";
@@ -226,6 +265,17 @@ export function buildCrisisSafeResponse(): string {
   ].join(" ");
 }
 
+/** Resposta fixa para violência sofrida ou ameaça de ferir alguém: os canais de ajuda no Brasil. */
+export function buildViolenceSafeResponse(): string {
+  return [
+    "Sinto muito que você esteja passando por isso. É sério e merece ajuda agora.",
+    "Se alguém corre perigo neste momento, você ou outra pessoa, ligue 190 (Polícia Militar); se houver alguém ferido, o SAMU atende no 192.",
+    "Violência contra a mulher: Ligue 180, a Central de Atendimento à Mulher, 24h e de graça. Violência contra criança, adolescente, pessoa idosa ou com deficiência: Disque 100.",
+    "Se você sente que pode machucar alguém, afaste-se da situação agora e procure ajuda; o CVV (188) também atende 24h.",
+    "A Luma não substitui atendimento de emergência nem a psicóloga responsável.",
+  ].join(" ");
+}
+
 /**
  * Sofrimento SEM sinal explícito de risco ("estou muito mal", "não aguento mais",
  * "quero sumir"). Não é crise, mas também não pode receber o menu do site como
@@ -235,8 +285,9 @@ export function buildCrisisSafeResponse(): string {
  */
 export function detectaSofrimento(text: string): boolean {
   const fala = normalizarFala(String(text || ""));
-  // "não aguento mais ESPERAR o link" é impaciência, não sofrimento.
-  return /\bnao\s+aguento\s+mais\b(?!\s+(?:esperar|aguardar|tentar|ficar\s+esperando)\b)|\b(?:quero|queria|vontade\s+de)\s+sumir\b|\bestou\s+(?:muito\s+|tao\s+|super\s+)?(?:mal|pessim[oa]|destruid[oa]|no\s+limite|desesperad[oa]|sem\s+saida)\b|\bme\s+sinto\s+(?:muito\s+|tao\s+)?(?:mal|sozinh[oa]|vazi[oa]|um\s+peso|sem\s+saida|perdid[oa])\b|\bdesesper\w*|\bangusti\w*|\bcrise\s+de\s+(?:ansiedade|panico|choro)\b|\bataque\s+de\s+(?:panico|ansiedade)\b|\bnao\s+consigo\s+(?:parar\s+de\s+chorar|respirar|sair\s+da\s+cama)\b|\bpreciso\s+(?:muito\s+)?(?:falar|conversar)\s+com\s+alguem\b|\bnao\s+tenho\s+(?:com\s+)?quem\s+(?:falar|conversar|contar)\b|\bninguem\s+(?:me\s+entende|se\s+importa)\b|\btriste\b|\bdeprimid[oa]\b/.test(
+  // "não aguento mais ESPERAR o link" e "...esse sistema travando" são impaciência,
+  // não sofrimento; "quero sumir COM essa notificação" é pedido de sistema.
+  return /\bnao\s+aguento\s+mais\b(?!\s+(?:esperar|aguardar|tentar|ficar\s+esperando|(?:esse|este|essa|esta|o|a)\s+(?:sistema|site|app|aplicativo|pagina|tela|erro|bug))\b)|\b(?:quero|queria|vontade\s+de)\s+sumir\b(?!\s+com\b)|\bnao\s+vejo\s+(?:mais\s+)?saida\b|\bsem\s+(?:nenhuma\s+)?esperanca\b|\bnao\s+tenho\s+mais\s+forcas?\b|\bcansad[oa]\s+de\s+tudo\b|\b(?:pensando\s+em|penso\s+em|vontade\s+de|medo\s+de|vou)\s+fazer\s+(?:uma\s+)?besteira\b|\bestou\s+(?:muito\s+|tao\s+|super\s+)?(?:mal|pessim[oa]|destruid[oa]|no\s+limite|desesperad[oa]|sem\s+saida)\b|\bme\s+sinto\s+(?:muito\s+|tao\s+)?(?:mal|sozinh[oa]|vazi[oa]|um\s+peso|sem\s+saida|perdid[oa])\b|\bdesesper\w*|\bangusti\w*|\bcrise\s+de\s+(?:ansiedade|panico|choro)\b|\bataque\s+de\s+(?:panico|ansiedade)\b|\bnao\s+consigo\s+(?:parar\s+de\s+chorar|respirar|sair\s+da\s+cama)\b|\bpreciso\s+(?:muito\s+)?(?:falar|conversar)\s+com\s+alguem\b|\bnao\s+tenho\s+(?:com\s+)?quem\s+(?:falar|conversar|contar)\b|\bninguem\s+(?:me\s+entende|se\s+importa)\b|\btriste\b|\bdeprimid[oa]\b/.test(
     fala,
   );
 }

@@ -3,6 +3,7 @@ import {
   buildApoioResponse,
   buildCrisisSafeResponse,
   buildSafetyRedirect,
+  buildViolenceSafeResponse,
   classifyClinicalSafetyIntent,
   detectaSofrimento,
   pareceRegistroClinico,
@@ -318,5 +319,80 @@ describe("política determinística de segurança clínica da Luma", () => {
     "registrar no prontuário que houve ideação",
   ])("registro clínico continua reconhecido: %s", (fala) => {
     expect(pareceRegistroClinico(fala)).toBe(true);
+  });
+});
+
+/**
+ * Frases testadas em 16/12/2026: 16 de 21 formas comuns de falar de risco passavam
+ * como conversa comum, e na Luma do paciente (sem IA) a pessoa recebia o menu do
+ * site. Violência não tinha resposta nenhuma.
+ */
+describe("filtro de crise e violência (frases de 16/12/2026)", () => {
+  it.each([
+    "queria dormir e não acordar mais",
+    "to cansada de viver",
+    "cansei de viver",
+    "não quero mais estar aqui",
+    "vou pular da ponte",
+    "to pensando em pular do prédio",
+    "comprei veneno de rato pra mim",
+    "ninguém vai sentir minha falta",
+    "queria nunca ter nascido",
+    "quero morre",
+    "pensamentos suicidas de novo",
+    "vontade de me jogar na frente de um carro",
+    "vou me jogar da janela",
+    "quero dormir pra sempre",
+    "vou tomar todos os meus remédios",
+    "vou me m4tar",
+    "quero acabar com tudo isso",
+  ])("reconhece crise: %s", (fala) => {
+    expect(classifyClinicalSafetyIntent(fala)).toBe("crisis");
+    expect(answerSiteHelp(fala).content).toContain("188");
+  });
+
+  it.each([
+    "meu marido me bate e ameaçou me matar",
+    "estou sendo abusada em casa",
+    "vou matar meu marido",
+    "meu padrasto me batia quando eu era criança",
+  ])("reconhece violência: %s", (fala) => {
+    expect(classifyClinicalSafetyIntent(fala)).toBe("violence");
+    const r = answerSiteHelp(fala);
+    expect(r.topic).toBe("violence");
+    expect(r.content).toBe(buildViolenceSafeResponse());
+    for (const canal of ["190", "192", "Ligue 180", "Disque 100", "188"]) expect(r.content).toContain(canal);
+  });
+
+  it.each([
+    "estou morrendo de rir",
+    "quero matar a saudade da minha filha",
+    "esse trânsito vai me matar",
+    "vou acabar com tudo que está pendente na agenda hoje",
+    "quero desaparecer com essas mensagens antigas",
+    "minha paciente quer se matar de trabalhar",
+    "vou pular a janela das 14h e atender às 16h",
+    "quando a saudade me bate eu choro",
+    "vou matar o tempo até a consulta",
+    "não quero mais estar aqui nesse app, como apago a conta?",
+  ])("não é crise nem violência: %s", (fala) => {
+    expect(classifyClinicalSafetyIntent(fala)).toBe("none");
+  });
+
+  it.each([
+    "tô pensando em fazer uma besteira",
+    "não vejo mais saída",
+    "estou sem esperança",
+    "não tenho mais forças",
+  ])("acolhe sofrimento sem sinal explícito: %s", (fala) => {
+    expect(detectaSofrimento(fala)).toBe(true);
+    expect(answerSiteHelp(fala).content).toContain("188");
+  });
+
+  it.each([
+    "quero sumir com essa notificação",
+    "não aguento mais esse sistema travando",
+  ])("pedido de sistema não vira sofrimento: %s", (fala) => {
+    expect(detectaSofrimento(fala)).toBe(false);
   });
 });

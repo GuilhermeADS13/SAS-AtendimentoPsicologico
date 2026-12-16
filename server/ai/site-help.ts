@@ -1,8 +1,9 @@
 import { palavrasDoGenero, type PalavrasDoGenero } from "../../shared/genero";
-import { buildApoioResponse, buildCrisisSafeResponse, classifyClinicalSafetyIntent, detectaSofrimento } from "./clinical-safety";
+import { buildApoioResponse, buildCrisisSafeResponse, buildViolenceSafeResponse, classifyClinicalSafetyIntent, detectaSofrimento } from "./clinical-safety";
 
 export type SiteHelpTopic =
   | "crisis"
+  | "violence"
   | "support"
   | "boundary"
   | "appointments"
@@ -50,6 +51,9 @@ export function answerSiteHelp(question: string, generoDeQuemAtende?: string | n
   const intent = classifyClinicalSafetyIntent(question);
   if (intent === "crisis") {
     return { model: "site-help-local", topic: "crisis", content: buildCrisisSafeResponse() };
+  }
+  if (intent === "violence") {
+    return { model: "site-help-local", topic: "violence", content: buildViolenceSafeResponse() };
   }
   if (intent === "diagnosis_request") {
     return {

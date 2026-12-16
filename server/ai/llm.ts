@@ -9,7 +9,7 @@ import { relatorioDaPsicologa, relatorioEmTexto } from "../relatorioDeGestao";
 import type { AiAccessContext } from "./access";
 import { buildAgentCacheKey, getCachedAgentResponse, setCachedAgentResponse } from "./response-cache";
 import { recordAgentCacheMiss, recordAgentKillSwitch, recordAgentRequest, recordAgentSafetyIntercept } from "./runtime-metrics";
-import { buildCrisisSafeResponse, buildSafetyRedirect, classifyClinicalSafetyIntent, criseEmPrimeiraPessoa, pareceRegistroClinico } from "./clinical-safety";
+import { buildCrisisSafeResponse, buildSafetyRedirect, buildViolenceSafeResponse, classifyClinicalSafetyIntent, criseEmPrimeiraPessoa, pareceRegistroClinico } from "./clinical-safety";
 import { aiMaintenanceMessage, areClinicalToolsEnabled, isAiAgentEnabled, isAiRagEnabled } from "./runtime-config";
 
 /** Ação de escrita proposta pela Luma, aguardando o clique da terapeuta. */
@@ -679,6 +679,12 @@ export async function runOpenSourceAgent(
     recordAgentSafetyIntercept();
     recordAgentRequest(Date.now() - startedAt, "success");
     return { content: buildCrisisSafeResponse(), model: "clinical-safety-policy", sources: [] };
+  }
+  // Violência segue a mesma exceção: "paciente relatou que o marido a agride" é registro.
+  if (safetyIntent === "violence" && !psicologaRegistrandoRisco) {
+    recordAgentSafetyIntercept();
+    recordAgentRequest(Date.now() - startedAt, "success");
+    return { content: buildViolenceSafeResponse(), model: "clinical-safety-policy", sources: [] };
   }
 
   // Diagnóstico, prescrição e tentativa de sair do escopo têm resposta fixa
