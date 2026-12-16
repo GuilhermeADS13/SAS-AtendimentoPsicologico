@@ -128,3 +128,24 @@ describe("compactação do histórico", () => {
     expect(antiga!.content.endsWith("…")).toBe(false);
   });
 });
+
+/**
+ * A Groq guarda em cache o COMEÇO idêntico do prompt, e o que vem do cache não
+ * conta no limite por minuto. Por isso os blocos que mudam conforme a pergunta
+ * ficam depois de tudo o que é fixo.
+ */
+describe("ordem do prompt para o cache", () => {
+  it("a parte fixa é igual para qualquer tipo de pergunta", () => {
+    const psicologa = { userId: 7, role: "therapist" as const, therapistId: 1 };
+    const marco = "voltar ao menu (o botão 'Voltar ao início').";
+    const parteFixa = (foco: Parameters<typeof clinicalSystemPrompt>[4]) => {
+      const prompt = clinicalSystemPrompt(psicologa, undefined, true, undefined, foco);
+      return prompt.slice(0, prompt.indexOf(marco) + marco.length);
+    };
+    const base = parteFixa({});
+    expect(base.length).toBeGreaterThan(5000);
+    for (const foco of [{ navegacao: true }, { acaoDeAgenda: true }, { prontuario: true }, { documentos: true }, { gestao: true }]) {
+      expect(parteFixa(foco)).toBe(base);
+    }
+  });
+});
