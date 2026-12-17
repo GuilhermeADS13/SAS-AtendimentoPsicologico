@@ -211,9 +211,9 @@ export async function recusarConvite(db: Db, user: Usuario, patientId: number) {
  * O paciente encerra o vínculo (Configurações). A conta solta a ficha, que continua com
  * a psicóloga (guarda do prontuário); ela é avisada e decide o que fazer com a agenda.
  * Diferente da recusa, NÃO prende o e-mail: o aviso promete "para voltar, ela precisa
- * cadastrar o seu e-mail de novo", e a psicóloga que troca o e-mail da ficha e volta (ou
- * cadastra de novo) reabre o convite. Só o "Não sou paciente dela" é para sempre
- * (code review de 17/12).
+ * convidar você de novo", e o "Convidar de novo" da ficha (patients.convidarDeNovo),
+ * ou cadastrar o e-mail de novo, reabre o convite. Só o "Não sou paciente dela" é
+ * para sempre (code review de 17/12).
  */
 export async function encerrarVinculo(db: Db, user: Usuario) {
   const encerradas = await db

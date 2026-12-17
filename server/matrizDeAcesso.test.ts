@@ -72,7 +72,7 @@ const ESPERADO: Record<Nivel, string[]> = {
     "noteTemplates.clearModelo", "noteTemplates.getContrato", "noteTemplates.getModelo",
     "noteTemplates.importarContrato", "noteTemplates.list", "noteTemplates.save",
     "noteTemplates.saveContrato", "noteTemplates.saveModelo", "notifications.dismiss",
-    "notifications.dismissAll", "notifications.list", "patients.create",
+    "notifications.dismissAll", "notifications.list", "patients.convidarDeNovo", "patients.create",
     "patients.definirCpf", "patients.definirFrequencia", "patients.delete", "patients.enviarConvite", "patients.fotos", "patients.get", "patients.importar",
     "patients.list", "patients.update", "patients.vinculosRecusados", "sessionNotes.getByAppointment",
     "sessionNotes.getByPatient", "sessionNotes.save", "sessions.classificar", "sessions.create",

@@ -307,6 +307,26 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     await a.patients.update({ id: fichaDaA, email: "vinculo-outro@teste.local" });
   });
 
+  it("'Convidar de novo' reabre o convite de quem encerrou, só para a dona da ficha", async () => {
+    await a.patients.update({ id: fichaDaA, email: email(ID.P) });
+    await p.me.aceitarConvite({ patientId: fichaDaA });
+    await p.me.encerrarVinculo();
+    const ficha = await a.patients.get({ id: fichaDaA });
+    expect(ficha?.vinculoRecusadoEm).not.toBeNull();
+    expect(ficha?.recusaDefinitiva).toBe(false);
+    expect(await p.me.convites()).toEqual([]);
+    await expect(b.patients.convidarDeNovo({ patientId: fichaDaA })).rejects.toThrow(/não encontrado/);
+
+    await a.patients.convidarDeNovo({ patientId: fichaDaA });
+    const [depois] = await sql`select "vinculoRecusadoEm", "conviteRenovadoEm" from patients where id = ${fichaDaA}`;
+    expect(depois.vinculoRecusadoEm).toBeNull();
+    expect(Date.now() - new Date(depois.conviteRenovadoEm).getTime()).toBeLessThan(60_000);
+    expect((await p.me.convites()).map((c) => c.patientId)).toEqual([fichaDaA]);
+    // Segundo clique não dá erro.
+    await expect(a.patients.convidarDeNovo({ patientId: fichaDaA })).resolves.toEqual({ success: true });
+    await a.patients.update({ id: fichaDaA, email: "vinculo-outro@teste.local" });
+  });
+
   it("'Não sou paciente dela' some com o convite e avisa a psicóloga", async () => {
     await b.patients.create({ firstName: "Paula", lastName: "B", email: email(ID.P) });
     const [fichaDaB] = await sql`select id from patients where "therapistId" = ${t.B}`;
@@ -326,6 +346,9 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     expect(denovo.vinculoRecusadoEm).not.toBeNull();
     expect(await p.me.convites()).toEqual([]);
     await expect(b.patients.enviarConvite({ patientId: denovo.id })).rejects.toThrow(/recusou/);
+    // A recusa é para sempre: a ficha não oferece "Convidar de novo".
+    expect((await b.patients.get({ id: denovo.id }))?.recusaDefinitiva).toBe(true);
+    await expect(b.patients.convidarDeNovo({ patientId: denovo.id })).rejects.toThrow(/recusou/);
     // Para o próximo teste: só aqui, à mão, a recusa sai.
     await sql`delete from patients where "therapistId" = ${t.B}`;
     await sql`delete from "recusasDeConvite" where "therapistId" = ${t.B}`;

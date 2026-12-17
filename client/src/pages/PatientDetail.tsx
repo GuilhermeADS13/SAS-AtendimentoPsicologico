@@ -220,6 +220,16 @@ export default function PatientDetail() {
     onError: (e) => toast.error(e.message || "Não foi possível enviar o convite."),
   });
 
+  // O paciente encerrou o vínculo: o convite volta para a conta dele (sem e-mail).
+  const convidarDeNovo = trpc.patients.convidarDeNovo.useMutation({
+    onSuccess: () => {
+      toast.success("Pronto: o convite aparece de novo na conta do paciente. Se quiser, envie também por e-mail.");
+      utils.patients.get.invalidate({ id: patientId });
+      utils.patients.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message || "Não foi possível convidar de novo."),
+  });
+
   // Encerrou o acompanhamento? Inativo sai da conta do limite do plano.
   const mudarStatus = trpc.patients.update.useMutation({
     onSuccess: (_r, vars) => {
@@ -518,8 +528,13 @@ export default function PatientDetail() {
   }[patient.status] ?? { label: patient.status, cor: "text-foreground" };
   // O paciente disse "Não sou paciente dela" ou encerrou o vínculo: a ficha fica aqui,
   // mas ele não vê mais nada nem recebe avisos (auditoria de 07/12/2026, item 5).
+  // Só quem encerrou pode ser convidado de novo; a recusa é para sempre.
   const recusou = !patient.userId && patient.vinculoRecusadoEm
-    ? { label: `Recusou o vínculo em ${formatarData(patient.vinculoRecusadoEm)}`, cor: "text-red-700 dark:text-red-400" }
+    ? {
+        label: `${patient.recusaDefinitiva ? "Recusou" : "Encerrou"} o vínculo em ${formatarData(patient.vinculoRecusadoEm)}`,
+        cor: "text-red-700 dark:text-red-400",
+        podeConvidar: !patient.recusaDefinitiva && !!patient.email && (patient.status === "pending" || patient.status === "active"),
+      }
     : null;
 
   // Com conta vinculada, os dados pessoais vêm do "Meu Cadastro" do paciente e
@@ -670,6 +685,19 @@ export default function PatientDetail() {
                   className="mt-1 block text-xs text-primary underline underline-offset-4 disabled:opacity-50"
                 >
                   {enviarConvite.isPending ? "Enviando convite..." : "Enviar convite por e-mail"}
+                </button>
+              )}
+              {recusou?.podeConvidar && (
+                <button
+                  type="button"
+                  disabled={convidarDeNovo.isPending}
+                  onClick={() => {
+                    if (avisoExemplo()) return;
+                    convidarDeNovo.mutate({ patientId });
+                  }}
+                  className="mt-1 block text-xs text-primary underline underline-offset-4 disabled:opacity-50"
+                >
+                  {convidarDeNovo.isPending ? "Convidando..." : "Convidar de novo"}
                 </button>
               )}
             </CardContent>

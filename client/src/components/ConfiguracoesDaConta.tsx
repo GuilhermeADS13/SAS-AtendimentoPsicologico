@@ -499,7 +499,7 @@ export function VinculoComAPsicologa() {
             <AlertDialogTitle>Encerrar o vínculo com {nome}?</AlertDialogTitle>
             <AlertDialogDescription>
               Ela será avisada. Consultas já marcadas não são desmarcadas sozinhas: combine com ela. Para voltar,
-              ela precisa cadastrar o seu e-mail de novo.
+              ela precisa convidar você de novo.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

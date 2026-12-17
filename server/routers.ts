@@ -2908,8 +2908,16 @@ export const appRouter = router({
           .from(patients)
           .where(and(eq(patients.id, input.id), eq(patients.therapistId, therapist[0].id)))
           .limit(1);
+        const ficha = rows[0];
+        if (!ficha) return null;
 
-        return rows[0] ?? null;
+        // Separa "Não sou paciente dela" (para sempre) de "encerrou o vínculo", que a
+        // psicóloga pode desfazer com "Convidar de novo".
+        const email = normalizarEmail(ficha.email);
+        const recusaDefinitiva =
+          !ficha.userId && !!ficha.vinculoRecusadoEm && !!email &&
+          (await recusasDosEmails(db, ficha.therapistId, [email])).size > 0;
+        return { ...ficha, recusaDefinitiva };
       }),
 
     /**
@@ -3180,6 +3188,46 @@ export const appRouter = router({
           throw new Error("Não foi possível enviar o e-mail agora. Tente de novo em alguns minutos.");
         }
         return { success: true, conviteVenceEm: conviteVenceEm({ conviteRenovadoEm: agora, createdAt: agora }) } as const;
+      }),
+
+    /**
+     * "Convidar de novo", na ficha de quem encerrou o vínculo pela própria conta. Faz o
+     * mesmo que cadastrar o e-mail de novo: tira a marca e o convite volta a aparecer
+     * na conta do paciente por 30 dias. Não manda e-mail; o "Enviar convite por
+     * e-mail" aparece logo depois. Quem disse "Não sou paciente dela" continua fora.
+     */
+    convidarDeNovo: therapistProcedure
+      .input(z.object({ patientId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        const [ficha] = await db
+          .select({
+            therapistId: patients.therapistId,
+            email: patients.email,
+            userId: patients.userId,
+            status: patients.status,
+            encerrouEm: patients.vinculoRecusadoEm,
+          })
+          .from(patients)
+          .innerJoin(therapists, eq(therapists.id, patients.therapistId))
+          .where(and(eq(patients.id, input.patientId), eq(therapists.userId, ctx.user.id)))
+          .limit(1);
+        if (!ficha) throw new TRPCError({ code: "NOT_FOUND", message: "Paciente não encontrado." });
+        if (ficha.userId) throw new Error("Este paciente já tem conta ligada a você.");
+        // Dois cliques: o primeiro já reabriu o convite.
+        if (!ficha.encerrouEm) return { success: true } as const;
+        if (ficha.status !== "pending" && ficha.status !== "active") throw new Error("Reative o paciente antes de convidar de novo.");
+        const email = normalizarEmail(ficha.email);
+        if (!email) throw new Error("Cadastre o e-mail do paciente antes de convidar de novo.");
+        if ((await recusasDosEmails(db, ficha.therapistId, [email])).size) {
+          throw new Error("Este paciente recusou o vínculo: o convite não é enviado de novo.");
+        }
+        await db
+          .update(patients)
+          .set({ vinculoRecusadoEm: null, conviteRenovadoEm: new Date() })
+          .where(and(eq(patients.id, input.patientId), isNull(patients.userId)));
+        return { success: true } as const;
       }),
 
     // "Excluir" da grade: apaga de vez, mas só quem não tem prontuário (cadastro
