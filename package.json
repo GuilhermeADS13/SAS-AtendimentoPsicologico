@@ -13,6 +13,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:integration": "vitest run integration.test --no-file-parallelism",
+    "test:integration:local": "cross-env RUN_INTEGRATION=true node --env-file=.env.supabase.local node_modules/vitest/vitest.mjs run integration.test --no-file-parallelism",
     "test:coverage": "vitest run --coverage",
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "db:migrate:supabase": "bash scripts/apply-supabase-migration.sh",

@@ -123,6 +123,17 @@ A estrutura vem de [`supabase/migrations/`](./supabase/migrations), aplicada pel
 `start` e pelo `npx supabase@2.121.0 db reset --local`. O painel do banco local fica em
 `http://127.0.0.1:54323` e os e-mails de login em `http://127.0.0.1:54324`.
 
+Migração nova em `drizzle/migrations/` também vai, com o mesmo conteúdo, para
+`supabase/migrations/AAAAMMDDhhmmss_nome.sql`. Para o banco local que já existe,
+`npx supabase@2.121.0 migration up --local` aplica só as que faltam, sem apagar
+os dados de teste (o `db reset` apaga).
+
+Testes de integração contra o banco local (Postgres e Auth de verdade):
+
+```bash
+pnpm test:integration:local
+```
+
 > ⚠️ **`pnpm dev` usa o `.env.local`.** Se ele apontar para o Supabase de produção, o
 > sistema rodando no seu computador **escreve no banco real**. Para testar, use `pnpm dev:local`.
 

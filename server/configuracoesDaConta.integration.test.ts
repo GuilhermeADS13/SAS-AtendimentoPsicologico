@@ -65,6 +65,8 @@ describe.runIf(RUN)("configurações da conta (Postgres real)", () => {
     // que o Postgres de teste não tem. A verificação de aparelho só vale em produção.
     await getDb();
     vi.stubEnv("NODE_ENV", "production");
+    // O .env.supabase.local desliga a verificação para o dev; aqui ela é o que se testa.
+    vi.stubEnv("VERIFICACAO_DE_APARELHO", "");
     sql = postgres(process.env.DATABASE_URL as string, { prepare: false, max: 1 });
     await limpar();
     for (const [nome, id] of Object.entries(ID)) {
@@ -134,13 +136,20 @@ describe.runIf(RUN)("configurações da conta (Postgres real)", () => {
   });
 
   it("paciente: aparelhos = logins abertos no Supabase, só os da conta, e sai de um deles", async () => {
-    // No Supabase de verdade a tabela já existe; no Postgres do CI, cria o essencial.
-    await sql`create schema if not exists auth`;
-    await sql`create table if not exists auth.sessions (
-      id uuid primary key, user_id uuid not null, created_at timestamptz, updated_at timestamptz,
-      refreshed_at timestamp, user_agent text, not_after timestamptz)`;
+    // No Supabase (local ou de verdade) a tabela já existe e o postgres não pode
+    // criar nada no schema auth; só no Postgres puro do CI cria o essencial.
     const uidPac = "a0000000-0000-4000-8000-000000000001";
     const uidOutro = "a0000000-0000-4000-8000-000000000002";
+    const [{ existe }] = await sql`select to_regclass('auth.sessions') is not null as existe`;
+    if (!existe) {
+      await sql`create schema if not exists auth`;
+      await sql`create table auth.sessions (
+        id uuid primary key, user_id uuid not null, created_at timestamptz, updated_at timestamptz,
+        refreshed_at timestamp, user_agent text, not_after timestamptz)`;
+    } else {
+      // No Supabase a sessão aponta para auth.users: os dois usuários precisam existir.
+      await sql`insert into auth.users (id) values (${uidPac}), (${uidOutro}) on conflict (id) do nothing`;
+    }
     const [s1, s2, s3, sOutro] = [
       "b0000000-0000-4000-8000-000000000001", "b0000000-0000-4000-8000-000000000002",
       "b0000000-0000-4000-8000-000000000003", "b0000000-0000-4000-8000-000000000004",
@@ -172,6 +181,7 @@ describe.runIf(RUN)("configurações da conta (Postgres real)", () => {
     expect((await pac.aparelho.sessoes()).map((s) => s.id)).toEqual([s1]);
     expect(await sql`select id from auth.sessions where id = ${sOutro}`).toHaveLength(1);
     await sql`delete from auth.sessions where user_id in ${sql([uidPac, uidOutro])}`;
+    if (existe) await sql`delete from auth.users where id in ${sql([uidPac, uidOutro])}`;
   });
 
   it("excluir paciente: sem prontuário apaga ficha e consultas; com prontuário recusa e só arquiva", async () => {
