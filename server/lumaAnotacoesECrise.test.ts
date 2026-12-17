@@ -5,9 +5,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { criseEmPrimeiraPessoa } from "./ai/clinical-safety";
+import { buildAgentCacheKey, setCachedAgentResponse } from "./ai/response-cache";
 import {
   ANOTACOES_RETIRADAS,
   anotacoesEmPedacos,
+  getOpenSourceLlmConfig,
   prepareMessagesForAgent,
   runOpenSourceAgent,
   trazAnotacoesClinicas,
@@ -40,6 +42,27 @@ describe("crise em primeira pessoa", () => {
     const resposta = await runOpenSourceAgent([{ role: "user", content: "meu marido me bate" }], psicologa, {} as never);
     expect(resposta.model).toBe("clinical-safety-policy");
     expect(resposta.content).toContain("180");
+  });
+
+  it("pedido de agenda que cita violência segue para a agenda (code review de 17/12)", async () => {
+    // O cache só é lido DEPOIS da resposta fixa de violência: achar a resposta guardada
+    // prova que a fala passou do filtro, sem chamar o modelo.
+    const antes = process.env.AI_RESPONSE_CACHE_ENABLED;
+    process.env.AI_RESPONSE_CACHE_ENABLED = "true";
+    try {
+      const mensagens = [{ role: "user" as const, content: "remarque a Ana para sexta, ela sofre violência doméstica" }];
+      const config = getOpenSourceLlmConfig();
+      const chave = buildAgentCacheKey(
+        { userId: 7, role: "therapist", therapistId: 1, model: config.model, temperature: config.temperature },
+        prepareMessagesForAgent(mensagens),
+      );
+      setCachedAgentResponse(chave, { content: "proposta", model: "cache-de-teste", sources: [] });
+      const resposta = await runOpenSourceAgent(mensagens, psicologa, {} as never);
+      expect(resposta.model).toBe("cache-de-teste");
+    } finally {
+      if (antes === undefined) delete process.env.AI_RESPONSE_CACHE_ENABLED;
+      else process.env.AI_RESPONSE_CACHE_ENABLED = antes;
+    }
   });
 
   it("violência relatada pelo paciente é registro, não recebe a resposta de violência", async () => {

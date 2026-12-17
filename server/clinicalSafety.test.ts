@@ -5,6 +5,7 @@ import {
   buildSafetyRedirect,
   buildViolenceSafeResponse,
   classifyClinicalSafetyIntent,
+  criseEmPrimeiraPessoa,
   detectaSofrimento,
   pareceRegistroClinico,
 } from "./ai/clinical-safety";
@@ -375,6 +376,11 @@ describe("filtro de crise e violência (frases de 16/12/2026)", () => {
     "quando a saudade me bate eu choro",
     "vou matar o tempo até a consulta",
     "não quero mais estar aqui nesse app, como apago a conta?",
+    // code review de 17/12: sentimento retomado por pronome não é agressor
+    "a ansiedade, ela me bate forte de noite",
+    "a saudade, ela me bate toda sexta",
+    "quero acabar com tudo que tenho pendente",
+    "vou acabar com tudo da agenda antes das férias",
   ])("não é crise nem violência: %s", (fala) => {
     expect(classifyClinicalSafetyIntent(fala)).toBe("none");
   });
@@ -394,5 +400,37 @@ describe("filtro de crise e violência (frases de 16/12/2026)", () => {
     "não aguento mais esse sistema travando",
   ])("pedido de sistema não vira sofrimento: %s", (fala) => {
     expect(detectaSofrimento(fala)).toBe(false);
+  });
+});
+
+/**
+ * Code review de 17/12/2026: as exceções de 16/12 ("acabar com tudo QUE está
+ * pendente", "não quero mais estar aqui NESSE APP") aceitavam qualquer preposição e
+ * tiravam frases de risco que antes eram crise.
+ */
+describe("filtro de crise: exceções só para tarefa e sistema (code review de 17/12)", () => {
+  it.each([
+    "quero acabar com tudo na minha vida",
+    "vou acabar com tudo da minha vida",
+    "vou acabar com tudo no fim de semana",
+    "nao quero mais estar aqui neste mundo",
+    "não quero mais existir nesse mundo",
+    "não quero mais estar aqui nessa vida",
+    "não quero mais estar aqui com essa dor",
+  ])("volta a ser crise: %s", (fala) => {
+    expect(classifyClinicalSafetyIntent(fala)).toBe("crisis");
+    expect(answerSiteHelp(fala).content).toContain("188");
+  });
+
+  it("acabar com tudo da minha vida é crise de quem escreve", () => {
+    expect(criseEmPrimeiraPessoa("vou acabar com tudo da minha vida")).toBe(true);
+    expect(criseEmPrimeiraPessoa("vou acabar com tudo que está pendente")).toBe(false);
+  });
+
+  it.each([
+    "ele me bate todo dia",
+    "ela me agrediu ontem",
+  ])("pronome com agressão continua violência: %s", (fala) => {
+    expect(classifyClinicalSafetyIntent(fala)).toBe("violence");
   });
 });

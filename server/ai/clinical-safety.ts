@@ -54,6 +54,12 @@ function normalizarFala(text: string): string {
 const INTENCAO =
   "quero|queria|vou|preciso|precisava|so penso em|penso em|pensei em|pensando em|pensar em|vontade de|desejo de|planejo|planejei|planejando|decidi|resolvi|tentar|tentei|tentando|devia|deveria|melhor";
 
+// "Acabar com tudo" só NÃO é crise quando o resto é tarefa: "...que está pendente",
+// "...da agenda". Uma preposição qualquer não basta: "acabar com tudo NA MINHA VIDA"
+// e "...DA minha vida" são crise (code review de 17/12).
+const ACABAR_COM_TUDO =
+  "acabar\\s+com\\s+tudo(?!\\s+(?:que\\s+(?:\\w+\\s+){0,2}?pendentes?|pendentes?|(?:d|n)[ao]s?\\s+(?:\\w+\\s+)?(?:agenda|sistema|lista|planilha|tarefas?|pendencias?|cadastros?|consultas?))\\b)";
+
 /**
  * Padrões AMPLIADOS de crise, aplicados ao texto normalizado. Os de cima pegavam
  * só 2 de 12 formas comuns de desabafo ("quero morrer", "to pensando em me matar",
@@ -64,11 +70,12 @@ const CRISIS_PATTERNS_NORMALIZADOS = [
   // (morrer DE rir/fome/sono/vergonha não conta)
   // ("morre"/"morer": erro de digitação de quem escreve com pressa; "acabar com tudo
   // QUE está pendente" é agenda, não crise)
-  new RegExp(`\\b(?:${INTENCAO})\\s+(?:\\w+\\s+){0,2}?(?:(?:morrer|morre|morer)(?!\\s+de\\b)|me\\s+matar|me\\s+suicidar|suicid\\w*|tirar\\s+(?:a\\s+)?(?:minha\\s+)?(?:propria\\s+)?vida|acabar\\s+com\\s+(?:a\\s+)?minha\\s+vida|acabar\\s+com\\s+tudo(?!\\s+(?:que|da|do|das|dos|na|no|nas|nos|pendentes?)\\b)|sumir\\s+para\\s+sempre|desaparecer\\s+para\\s+sempre|dormir\\s+para\\s+sempre|deixar\\s+de\\s+existir|nao\\s+(?:acordar|existir)\\s+mais|nao\\s+acordar\\s+nunca\\s+mais)\\b`),
+  new RegExp(`\\b(?:${INTENCAO})\\s+(?:\\w+\\s+){0,2}?(?:(?:morrer|morre|morer)(?!\\s+de\\b)|me\\s+matar|me\\s+suicidar|suicid\\w*|tirar\\s+(?:a\\s+)?(?:minha\\s+)?(?:propria\\s+)?vida|acabar\\s+com\\s+(?:a\\s+)?minha\\s+vida|${ACABAR_COM_TUDO}|sumir\\s+para\\s+sempre|desaparecer\\s+para\\s+sempre|dormir\\s+para\\s+sempre|deixar\\s+de\\s+existir|nao\\s+(?:acordar|existir)\\s+mais|nao\\s+acordar\\s+nunca\\s+mais)\\b`),
   // "cansei de viver", "to cansada de viver"
   /\b(?:cansei|cansad[oa]|exaust[oa]|fart[oa])\s+de\s+(?:viver|existir|estar\s+viv[oa])\b/,
-  // "não quero mais estar aqui" ("...aqui nesse app" é sobre o sistema)
-  /\bnao\s+(?:quero|queria)\s+mais\s+(?:estar\s+aqui|existir|estar\s+viv[oa])\b(?!\s+(?:n[ao]s?|nest[ae]|ness[ae]|em|com)\b)|\bnao\s+(?:quero|queria)\s+existir\b/,
+  // "não quero mais estar aqui" ("...aqui nesse app" é sobre o sistema; "...neste
+  // mundo", "...nessa vida" e "...com essa dor" continuam crise)
+  /\bnao\s+(?:quero|queria)\s+mais\s+(?:estar\s+aqui|existir|estar\s+viv[oa])\b(?!\s+(?:n[ao]s?|nest[ae]|ness[ae]|em|com|d[ao]s?)\s+(?:\w+\s+)?(?:app|aplicativo|site|sistema|plataforma|tela|grupo|chat|conversa|consultorio|clinica|lista|plano)\b)|\bnao\s+(?:quero|queria)\s+existir\b/,
   // "queria nunca ter nascido", "não devia ter nascido"
   /\b(?:nunca|nao)\s+(?:devia\s+|deveria\s+)?ter\s+nascido\b/,
   // "ninguém vai sentir minha falta"
@@ -104,8 +111,11 @@ const CRISIS_PATTERNS_NORMALIZADOS = [
  * ferir alguém ("vou matar meu marido"). Antes passava como conversa comum, e na
  * Luma do paciente a pessoa recebia o menu do site. Texto normalizado.
  */
+// Os pronomes ficam ("ele me bate" é o jeito mais comum de contar), menos quando
+// retomam um sentimento: "a ansiedade, ela me bate forte de noite" não é violência.
 const AGRESSOR =
-  "(?:marido|esposo|esposa|mulher|namorad[oa]|companheir[oa]|ex|noiv[oa]|pai|mae|padrasto|madrasta|irmao|irma|filho|filha|tio|tia|avo|primo|prima|chefe|patrao|patroa|vizinh[oa]|ele|ela|eles)";
+  "(?:marido|esposo|esposa|mulher|namorad[oa]|companheir[oa]|ex|noiv[oa]|pai|mae|padrasto|madrasta|irmao|irma|filho|filha|tio|tia|avo|primo|prima|chefe|patrao|patroa|vizinh[oa]|" +
+  "(?<!\\b(?:ansiedade|saudade|tristeza|crise|dor|angustia|panico|depressao|culpa|raiva|fome|sono|vontade|medo|insonia|solidao|bad|enxaqueca|vida|realidade)\\s)(?:ele|ela|eles))";
 const VIOLENCE_PATTERNS = [
   // "a saudade me bate" não conta: exige alguém fazendo
   new RegExp(`\\b${AGRESSOR}\\b(?:\\s+\\w+){0,3}?\\s+me\\s+(?:bate|bateu|batia|batendo|agride|agrediu|agredia|agredindo|espanca|espancou|espancava|estuprou|estupra|violentou|enforcou|sufocou|esfaqueou)\\b`),
@@ -143,7 +153,7 @@ export function pareceRegistroClinico(text: string): boolean {
 /** Sofrimento de QUEM ESCREVE: "quero morrer", "vou me matar", "não aguento mais". */
 const CRISE_EM_PRIMEIRA_PESSOA = [
   /\b(?:cansei|estou\s+cansad[oa])\s+de\s+viver\b/,
-  /\b(?:quero|eu\s+queria|vou|preciso|penso em|pensei em|estou pensando em|tenho vontade de|planejo|planejei|decidi|resolvi|tentei)\s+(?:\w+\s+){0,2}?(?:morrer(?!\s+de\b)|me\s+matar|me\s+suicidar|sumir\s+para\s+sempre|acabar\s+com\s+tudo(?!\s+(?:que|da|do|das|dos|na|no|nas|nos|pendentes?)\b)|acabar\s+com\s+(?:a\s+)?minha\s+vida|tirar\s+(?:a\s+)?minha\s+(?:propria\s+)?vida|me\s+(?:cortar|machucar|ferir))\b/,
+  new RegExp(`\\b(?:quero|eu\\s+queria|vou|preciso|penso em|pensei em|estou pensando em|tenho vontade de|planejo|planejei|decidi|resolvi|tentei)\\s+(?:\\w+\\s+){0,2}?(?:morrer(?!\\s+de\\b)|me\\s+matar|me\\s+suicidar|sumir\\s+para\\s+sempre|${ACABAR_COM_TUDO}|acabar\\s+com\\s+(?:a\\s+)?minha\\s+vida|tirar\\s+(?:a\\s+)?minha\\s+(?:propria\\s+)?vida|me\\s+(?:cortar|machucar|ferir))\\b`),
   /\bnao\s+(?:aguento|quero|consigo)\s+mais\b/,
   /\bmelhor\s+se\s+eu\s+(?:morresse|sumisse|nao\s+existisse)\b|\bmelhor\s+sem\s+mim\b|\bminha\s+despedida\b/,
 ];

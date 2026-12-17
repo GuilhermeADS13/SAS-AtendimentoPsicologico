@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   ANOTACOES_RETIRADAS,
   clinicalSystemPrompt,
+  falaSoDeAgenda,
   forcarPropostaDeAgenda,
   pararNaProposta,
   pareceAcaoDeAgenda,
@@ -349,6 +350,24 @@ describe("pedido só de agenda cabe no limite por minuto", () => {
     "não é resposta de agenda: %s",
     (fala) => expect(pareceRespostaDeAgenda(fala)).toBe(false),
   );
+
+  // Code review de 17/12: frases curtas sem "?" que caíam no enxuto e perdiam a
+  // ferramenta de "quem sumiu" ou a tabela de preços.
+  it.each([
+    "sim",
+    "amanhã às 15h",
+    "remarque a Ana para sexta às 10h",
+    // ação de agenda que também cita pendência continua no enxuto
+    "marque como pago o pagamento pendente da Ana",
+    "cancele a consulta de amanhã",
+  ])("fica no enxuto: %s", (fala) => expect(falaSoDeAgenda(fala)).toBe(true));
+
+  it.each([
+    "quem sumiu nos últimos 2 meses",
+    "quanto custa o Voz pra 30 pacientes",
+    "o plano Canto tem relatório",
+    "o que falta preencher no prontuário",
+  ])("sai do enxuto: %s", (fala) => expect(falaSoDeAgenda(fala)).toBe(false));
 
   /** Agente de verdade (createAgent) com modelo falso; cada resposta dele é uma volta. */
   async function rodarAgente(ferramentaPropoe: boolean) {

@@ -482,6 +482,33 @@ export function pareceRespostaDeAgenda(mensagem: string): boolean {
   );
 }
 
+/**
+ * Fala de plano, preço ou assinatura ("quanto custa o Voz pra 30 pacientes"): precisa
+ * da tabela de planos, que o prompt enxuto de agenda não leva (code review de 17/12).
+ */
+export function pareceAssuntoDeAssinatura(mensagem: string): boolean {
+  return /(?<![a-zà-ü])(?:planos?|pre[çc]os?|custa|custo|mensalidade|assinatura|sussurro|fundadora|teste gr[áa]tis)(?![a-zà-ü])/i.test(mensagem);
+}
+
+/**
+ * A mensagem atual pede a ação de agenda (ou responde a ela) sem outro assunto: vale o
+ * prompt enxuto, se houve pedido de agenda nas últimas falas. Pergunta de gestão que só
+ * PARECE resposta curta ("quem sumiu nos últimos 2 meses") precisa das ferramentas de
+ * gestão, e preço precisa da tabela de planos: os dois ficam fora. Um pedido de ação
+ * ("marque como pago o pagamento pendente da Ana") segue no enxuto.
+ */
+export function falaSoDeAgenda(mensagem: string): boolean {
+  const acao = pareceAcaoDeAgenda(mensagem);
+  return (
+    (acao || pareceRespostaDeAgenda(mensagem)) &&
+    !pareceNavegacao(mensagem) &&
+    !pareceAssuntoDeProntuario(mensagem) &&
+    !pareceDocumentoPsicologico(mensagem) &&
+    !(pareceGestaoDaPratica(mensagem) && !acao) &&
+    !pareceAssuntoDeAssinatura(mensagem)
+  );
+}
+
 /** O texto da resposta quando uma ação de agenda foi proposta: sai do resumo, sem o modelo. */
 export function textoDaProposta(pending: LumaPendingAction): string {
   return `Preparei esta ação para você revisar: ${pending.resumo} Basta clicar em Confirmar na tela para concluir, ou em Agora não para descartar.`;
@@ -747,7 +774,10 @@ export async function runOpenSourceAgent(
     return { content: buildCrisisSafeResponse(), model: "clinical-safety-policy", sources: [] };
   }
   // Violência segue a mesma exceção: "paciente relatou que o marido a agride" é registro.
-  if (safetyIntent === "violence" && !psicologaRegistrandoRisco) {
+  // E o pedido de agenda dela também ("remarque a Ana para sexta, ela sofre violência
+  // doméstica"): sem isso, a remarcação nunca era proposta (code review de 17/12).
+  const psicologaPedindoAgenda = ctx.role === "therapist" && pareceAcaoDeAgenda(ultimaFala);
+  if (safetyIntent === "violence" && !psicologaRegistrandoRisco && !psicologaPedindoAgenda) {
     recordAgentSafetyIntercept();
     recordAgentRequest(Date.now() - startedAt, "success");
     return { content: buildViolenceSafeResponse(), model: "clinical-safety-policy", sources: [] };
@@ -825,11 +855,7 @@ export async function runOpenSourceAgent(
   const navegacao = pareceNavegacao(mensagemAtual);
   const prontuario = pareceAssuntoDeProntuario(mensagemAtual);
   const documentos = pareceDocumentoPsicologico(mensagemAtual);
-  // Só agenda: a mensagem atual pede a ação (ou responde a ela) sem outro assunto.
-  const soAgenda =
-    querEscritaNaAgenda &&
-    (pareceAcaoDeAgenda(mensagemAtual) || pareceRespostaDeAgenda(mensagemAtual)) &&
-    !navegacao && !prontuario && !documentos;
+  const soAgenda = querEscritaNaAgenda && falaSoDeAgenda(mensagemAtual);
   let systemPrompt = clinicalSystemPrompt(ctx, requestedPatientId, toolsEnabled, patientName, {
     navegacao,
     // Olha as ULTIMAS mensagens, nao so a atual: depois de "cancele a consulta" ela
