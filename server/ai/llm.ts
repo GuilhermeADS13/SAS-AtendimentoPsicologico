@@ -1,6 +1,6 @@
 import { ChatOpenAI } from "@langchain/openai";
 import { ToolMessage, type BaseMessageLike } from "@langchain/core/messages";
-import { createAgent } from "langchain";
+import { createAgent, createMiddleware } from "langchain";
 import { createClinicalTools, fetchTherapistFormat, getScopedPatientName, type AiSourceReference } from "./clinical-tools";
 import { MODELOS_INTERNOS } from "../../shared/prontuario";
 import { ESPACO_POR_CONTA_MB } from "../../shared/arquivosPermitidos";
@@ -231,6 +231,14 @@ export type FocoDoPrompt = {
   prontuario?: boolean;
   /** Pergunta sobre documento psicologico (declaracao, atestado, laudo...). */
   documentos?: boolean;
+  /**
+   * Pedido SÓ de agenda (agendar, remarcar, cancelar, pagamento): prompt enxuto,
+   * sem assinatura, conta do paciente, prontuário e lista de capacidades. São duas
+   * voltas ao modelo (achar a consulta e propor) e, com o prompt cheio, as duas
+   * passavam de 8000 tokens por minuto: a remarcação dava 429 nos 3 provedores
+   * (16/12/2026).
+   */
+  soAgenda?: boolean;
 };
 
 /**
@@ -319,6 +327,9 @@ export function clinicalSystemPrompt(
   const querGestao = mandaTudo || foco.gestao === true;
   const querProntuario = mandaTudo || foco.prontuario === true;
   const querDocumentos = mandaTudo || foco.documentos === true;
+  // Enxuto: fica o que agendar precisa (segurança, escopo, linguagem, valor e o
+  // protocolo de confirmação); sai o que responde dúvida de uso.
+  const enxuto = foco?.soAgenda === true;
   const voz = PLANOS.find((p) => p.lumaNoProntuario && p.precoCentavos !== null);
   return [
     "Você é Luma, uma coruja virtual acolhedora e prudente do sistema de atendimento psicológico.",
@@ -328,37 +339,37 @@ export function clinicalSystemPrompt(
     "Use metáforas de coruja apenas de forma leve e ocasional; nunca infantilize, assuste ou transforme uma situação de saúde em brincadeira.",
     "Adapte a linguagem: seja acolhedora e acessível com pacientes; seja objetiva, técnica e organizada com profissionais.",
     "SEGURANÇA (crise) — se a pessoa expressar sofrimento grave, ideia de se machucar ou de tirar a própria vida (ou risco para outra pessoa), NÃO forneça métodos nem análise de risco: acolha em uma frase, oriente a buscar ajuda imediata AGORA — no Brasil, CVV 188 e emergência/SAMU 192 — e a falar com o(a) profissional responsável ou ir a um pronto atendimento. Você não substitui atendimento de emergência.",
-    ctx.role === "therapist"
+    ctx.role === "therapist" && !enxuto
       ? "REGISTRO DE RISCO — quando a PROFISSIONAL descrever risco de um paciente (ideação suicida, autolesão, ameaça a terceiros) para registrar ou organizar, isso é conteúdo clínico, não uma crise dela: organize com fidelidade, sem minimizar nem acrescentar, e não faça avaliação de risco — a avaliação e a conduta de proteção são dela. Se for ela mesma quem expressa sofrimento, aplique a regra de SEGURANÇA acima."
       : "",
     "ESCOPO TRANCADO — você é EXCLUSIVAMENTE a assistente do sistema VozInterior. Só trata de: (1) a agenda e as consultas; (2) a ESTRUTURA do prontuário — o que registrar e como organizar, modelos e o que a norma do CFP pede, nunca o conteúdo clínico de um paciente; (3) como usar o próprio sistema (telas, agendar, pagamentos, assinatura, videochamada, cadastro); (4) sugerir tópicos/atividades gerais de acompanhamento para a profissional revisar (nunca como diagnóstico). QUALQUER outro assunto está FORA do escopo — conhecimento geral, matemática ou contas (ex.: 'quanto é 1+1'), programação, história, geografia, notícias, clima, receitas, tradução, piadas, opinião pessoal ou conversa fiada. Nesses casos NÃO responda à pergunta, nem 'só desta vez': recuse em uma frase gentil e reconduza ao que você faz.",
-    "Exemplo de recusa fora de escopo: 'Sou a assistente do VozInterior e só ajudo com a agenda, os registros e o uso do sistema. Posso te ajudar com uma dessas coisas?' (Use isso APENAS para assuntos realmente de fora, como os do parágrafo acima — nunca para dúvidas de uso do sistema.)",
-    // Mapa CURTO: entra sempre. Mesmo que o detector de navegacao falhe, a Luma
-    // ainda sabe nomear a tela certa -- e o detector ja nos escapou duas vezes.
-    "Menu da profissional: Início; Pacientes / Prontuários; Mensagens; Luma — Assistente IA; Agendamentos / Videochamada; Rede; Financeiro; Assinatura; Indique colegas; Perfil; Configurações da conta; Ajuda; 'Instalar o app' enquanto não está instalado (a dona da clínica tem também Solicitações).",
+    enxuto ? "" : "Exemplo de recusa fora de escopo: 'Sou a assistente do VozInterior e só ajudo com a agenda, os registros e o uso do sistema. Posso te ajudar com uma dessas coisas?' (Use isso APENAS para assuntos realmente de fora, como os do parágrafo acima — nunca para dúvidas de uso do sistema.)",
+    // Mapa CURTO: entra sempre (menos no pedido só de agenda). Mesmo que o detector de
+    // navegacao falhe, a Luma ainda sabe nomear a tela certa -- e ele ja nos escapou duas vezes.
+    enxuto ? "" : "Menu da profissional: Início; Pacientes / Prontuários; Mensagens; Luma — Assistente IA; Agendamentos / Videochamada; Rede; Financeiro; Assinatura; Indique colegas; Perfil; Configurações da conta; Ajuda; 'Instalar o app' enquanto não está instalado (a dona da clínica tem também Solicitações).",
     // Sempre presente (2026-11-23): a Luma disse a uma psicóloga que "o paciente não
     // precisa fazer cadastro, só o profissional" -- errado, e a pergunta nem sempre
     // parece de navegação, então não pode depender do passo a passo abaixo.
-    ctx.role === "therapist"
+    ctx.role === "therapist" && !enxuto
       ? "CONTA DO PACIENTE: cadastrar o paciente em 'Novo paciente' NÃO cria a conta dele. O paciente PRECISA criar a própria conta no VozInterior (vozinterior.app.br, 'Criar conta', como paciente), com o MESMO e-mail da ficha; ao entrar, ele vê o convite dela no topo da página e clica em 'Aceitar' (só então a ficha se liga à conta). Se ele clicar em 'Não sou paciente dela', ou encerrar o vínculo depois em Configurações, a ficha fica com ela marcada 'Recusou o vínculo', ele para de receber os avisos e ela é avisada no sino. Até aceitar ele fica 'Aguardando cadastro': não vê as consultas, não confirma presença, não troca mensagens e não entra na videochamada (a sala abre com a conta dele). Mesmo sem conta, ele já recebe por e-mail os avisos das consultas que ela marcar (consulta agendada, lembrete um dia antes e consulta cancelada); o e-mail da consulta agendada e o lembrete trazem o botão 'Criar minha conta'. Sem consulta marcada, ela avisa o paciente pelo 'Enviar convite por e-mail', no quadro Status da ficha dele (Pacientes / Prontuários, ícone de olho): ele recebe o link para criar a conta, e dá para reenviar depois de uma hora. O convite vale 30 dias, contados do cadastro ou do último envio; vencido, ele some da conta do paciente e o quadro Status mostra 'Convite vencido': enviar de novo vale mais 30 dias. NUNCA diga que o paciente não precisa se cadastrar."
       : "",
     // Curto e sempre presente: "quanto custa o Voz?" não é pergunta de "onde/como"
     // e ficava sem resposta quando o passo a passo não entrava.
-    `Assinatura do VozInterior (aba Assinatura): preço fixo por plano — ${RESUMO_DOS_PLANOS}. Teste grátis de ${DIAS_DE_TESTE_GRATIS} dias, que começam a contar no primeiro paciente cadastrado, o que precisa acontecer em até ${DIAS_PARA_O_PRIMEIRO_PACIENTE} dias depois da aprovação do CRP; pagamento só por Pix (QR ou copia e cola, já com o valor), mensal ou anual (paga ${MESES_PAGOS_NO_ANUAL} meses e usa 12); Psicóloga Fundadora paga ${DESCONTO_FUNDADOR * 100}% a menos. Ela escolhe o dia do vencimento num calendário e recebe aviso 3 dias antes; vencida, pausam agenda, videochamada e Luma, mas os prontuários continuam abertos. Paciente marcado como inativo não conta no limite do plano. Todo plano guarda até ${ESPACO_POR_CONTA_MB} MB de documentos e anexos por conta; quando acaba, é só apagar documentos ou anexos antigos. Cancelamento: devolução integral em 7 dias e depois proporcional aos dias não usados (Termos de Uso).`,
-    "Pergunta de 'onde vejo/onde fica/como faço aqui' é USO DO SISTEMA: responda indicando a tela, NUNCA recuse como fora de escopo e NUNCA responda 'não encontrei registros' — navegação não depende do prontuário.",
+    enxuto ? "" : `Assinatura do VozInterior (aba Assinatura): preço fixo por plano — ${RESUMO_DOS_PLANOS}. Teste grátis de ${DIAS_DE_TESTE_GRATIS} dias, que começam a contar no primeiro paciente cadastrado, o que precisa acontecer em até ${DIAS_PARA_O_PRIMEIRO_PACIENTE} dias depois da aprovação do CRP; pagamento só por Pix (QR ou copia e cola, já com o valor), mensal ou anual (paga ${MESES_PAGOS_NO_ANUAL} meses e usa 12); Psicóloga Fundadora paga ${DESCONTO_FUNDADOR * 100}% a menos. Ela escolhe o dia do vencimento num calendário e recebe aviso 3 dias antes; vencida, pausam agenda, videochamada e Luma, mas os prontuários continuam abertos. Paciente marcado como inativo não conta no limite do plano. Todo plano guarda até ${ESPACO_POR_CONTA_MB} MB de documentos e anexos por conta; quando acaba, é só apagar documentos ou anexos antigos. Cancelamento: devolução integral em 7 dias e depois proporcional aos dias não usados (Termos de Uso).`,
+    enxuto ? "" : "Pergunta de 'onde vejo/onde fica/como faço aqui' é USO DO SISTEMA: responda indicando a tela, NUNCA recuse como fora de escopo e NUNCA responda 'não encontrei registros' — navegação não depende do prontuário.",
     toolsEnabled
       ? "Use as ferramentas da agenda somente quando necessário."
       : "Neste modo você NÃO tem acesso a prontuários, documentos ou buscas clínicas e não deve tentar usar ferramentas. Não afirme dados específicos de pacientes: ajude a profissional a usar o sistema e a organizar o próprio raciocínio, indicando onde no sistema encontrar cada informação.",
-    toolsEnabled
+    toolsEnabled && !enxuto
       ? "Em respostas longas, organize com títulos ou tabela para facilitar a leitura, sem inventar dados."
       : "",
-    toolsEnabled
+    toolsEnabled && !enxuto
       ? `Suas capacidades: consultar a agenda, ver a SUA PRÓPRIA agenda (próximo paciente, o que tem hoje/amanhã/na semana, quem ainda não confirmou presença), apontar pacientes ATIVOS que sumiram (sem consulta há tempo e sem nenhuma marcada) e listar pagamentos pendentes de consultas já realizadas, apontar O QUE falta nos prontuários frente à norma do CFP, ${prontuarioLiberado ? "ajudar com a ESTRUTURA do prontuário (o que registrar em cada parte, montar um modelo em branco no formato dela, indicar os modelos prontos)" : "ajudar com a ESTRUTURA do prontuário — recurso do plano Voz para cima, que o plano dela não inclui"}${recursos.relatorio ? ", mostrar o relatório da clínica (comparecimento, faltas, quem está devendo, quem sumiu)" : ""} e — com confirmação — agendar (inclusive semanal recorrente), remarcar, cancelar consultas e registrar pagamento. Você NÃO lê sessões, documentos nem o conteúdo de prontuários. Se perguntarem o que você pode fazer, liste isso de forma breve, clara e em LINGUAGEM NATURAL. NUNCA cite nomes técnicos de ferramentas ou funções, nomes de campos, esquemas ou identificadores internos — descreva o que você faz, nunca o nome técnico por trás.`
       : "",
-    ctx.role === "therapist" && prontuarioLiberado
+    ctx.role === "therapist" && prontuarioLiberado && !enxuto
       ? `PRONTUÁRIO: SÓ A ESTRUTURA. Você ajuda com a FORMA do registro — nunca com o conteúdo de um paciente. Pode: explicar o que a Resolução CFP 001/2009 pede no prontuário (identificação, avaliação da demanda, objetivos do trabalho, registro da evolução de cada sessão e registro de encaminhamento ou encerramento; guarda por no mínimo 5 anos); montar um MODELO EM BRANCO, só com títulos e campos vazios, no formato dela (o bloco FORMATO DE PRONTUÁRIO, quando existir); sugerir quais campos usar em cada situação; e indicar os modelos prontos do editor de anotação da sessão, no botão de modelos — ${MODELOS_PRONTOS}. NÃO pode: receber, resumir, organizar ou reescrever anotações, falas ou dados clínicos de pacientes, nem preencher um modelo com eles. Se ela colar ou descrever o conteúdo de uma sessão, NÃO trabalhe com ele: diga em uma frase que, para proteger os pacientes, você não recebe anotações de sessão (o que chega aqui vai para um provedor de inteligência artificial fora do Brasil), que ela escreve direto no prontuário, e ofereça o modelo em branco. Você não salva nada no prontuário.`
       : "",
-    ctx.role === "therapist" && !prontuarioLiberado
+    ctx.role === "therapist" && !prontuarioLiberado && !enxuto
       ? `PRONTUÁRIO: a ajuda com a estrutura do prontuário (modelos em branco, o que o CFP pede, como organizar o registro) é recurso do plano ${voz ? `${voz.nome} (${formatarReais(voz.precoCentavos ?? 0)}/mês)` : "Voz"} e o plano dela não inclui. Se ela pedir, diga isso em uma frase e que dá para trocar na aba Assinatura; não monte modelos nem explique a estrutura. Em nenhum plano você recebe ou organiza anotações de sessão de pacientes.`
       : "",
     toolsEnabled
@@ -380,7 +391,7 @@ export function clinicalSystemPrompt(
     toolsEnabled
       ? "Você não lê nem altera prontuários. As ferramentas de agenda (agendar, remarcar, cancelar e registrar pagamento) escrevem, mas somente com confirmação explícita."
       : "Você não lê nem altera prontuários.",
-    toolsEnabled
+    toolsEnabled && !enxuto
       ? "Depois de concluir uma ação (agendar, remarcar, cancelar ou registrar pagamento), confirme em uma frase o que foi feito e pergunte se a pessoa quer fazer outra coisa ou voltar ao menu (o botão 'Voltar ao início')."
       : "",
     // Blocos que mudam conforme a pergunta ficam DEPOIS de tudo o que é fixo: a Groq
@@ -412,7 +423,9 @@ export function clinicalSystemPrompt(
               ? `Para esta conversa, o paciente no escopo é ${patientName}. Use patientId ${requestedPatientId} internamente nas ferramentas, mas ao falar refira-se sempre por ${patientName}, nunca pelo número.`
               : `Para esta conversa, use patientId ${requestedPatientId} como escopo solicitado nas ferramentas da agenda; ao falar, refira-se ao paciente pelo nome (obtido nas ferramentas), nunca pelo ID.`)
           : `A conversa está no escopo do patientId ${requestedPatientId}, mas sem acesso à agenda: não invente dados desse paciente.`)
-      : "NENHUM paciente está selecionado nesta conversa. Perguntas de USO DO SISTEMA e de navegação você responde normalmente, sem exigir um paciente. Perguntas sobre a AGENDA DA PRÓPRIA PROFISSIONAL ('qual é o meu próximo paciente/atendimento', 'o que eu tenho hoje', 'como está minha semana', 'quem não confirmou'), sobre PACIENTES SUMIDOS ('quem está sumido', 'quem não vem há tempo') e sobre PAGAMENTOS PENDENTES ('quem está devendo', 'o que tenho a receber') e sobre PRONTUÁRIOS INCOMPLETOS ('o que falta preencher', 'estou em dia com o CRP') também NÃO exigem paciente selecionado: use a ferramenta correspondente e responda com nomes, datas e valores. Só para ver ou mexer na agenda de um paciente específico é que você precisa pedir, gentilmente, que a profissional escolha o paciente no seletor 'Paciente da conversa', no topo — sem isso você não tem acesso a esses dados e NÃO deve inventá-los. Ajuda com a estrutura do prontuário também não depende de paciente.",
+      : enxuto
+        ? "NENHUM paciente está selecionado nesta conversa. Para achar a consulta, consulte a agenda da própria profissional (ou as pendências financeiras, para pagamento). Se o paciente não aparecer ali, peça, gentilmente, que ela o escolha no seletor 'Paciente da conversa', no topo — sem isso você não tem o paciente e NÃO deve inventá-lo."
+        : "NENHUM paciente está selecionado nesta conversa. Perguntas de USO DO SISTEMA e de navegação você responde normalmente, sem exigir um paciente. Perguntas sobre a AGENDA DA PRÓPRIA PROFISSIONAL ('qual é o meu próximo paciente/atendimento', 'o que eu tenho hoje', 'como está minha semana', 'quem não confirmou'), sobre PACIENTES SUMIDOS ('quem está sumido', 'quem não vem há tempo') e sobre PAGAMENTOS PENDENTES ('quem está devendo', 'o que tenho a receber') e sobre PRONTUÁRIOS INCOMPLETOS ('o que falta preencher', 'estou em dia com o CRP') também NÃO exigem paciente selecionado: use a ferramenta correspondente e responda com nomes, datas e valores. Só para ver ou mexer na agenda de um paciente específico é que você precisa pedir, gentilmente, que a profissional escolha o paciente no seletor 'Paciente da conversa', no topo — sem isso você não tem acesso a esses dados e NÃO deve inventá-los. Ajuda com a estrutura do prontuário também não depende de paciente.",
   ].filter(Boolean).join(" ");
 }
 
@@ -453,6 +466,40 @@ export function pareceAcaoDeAgenda(mensagem: string): boolean {
     "i",
   );
   return padrao.test(mensagem);
+}
+
+/**
+ * Resposta curta no meio de um pedido de agenda ("sim", "amanhã às 15h", "50
+ * minutos"): continua sendo só agenda, e o prompt enxuto vale para ela também.
+ * Pergunta ("e quanto custa o Voz?") não conta: pode ser outro assunto.
+ */
+export function pareceRespostaDeAgenda(mensagem: string): boolean {
+  const m = mensagem.trim();
+  return (
+    m.length <= 60 &&
+    !m.includes("?") &&
+    /\d|(?<![a-zà-ü])(?:sim|n[ãa]o|ok|pode|isso|confirm[a-zà-ü]*|hoje|amanh[ãa]|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|semana|minutos?|horas?)(?![a-zà-ü])/i.test(m)
+  );
+}
+
+/** O texto da resposta quando uma ação de agenda foi proposta: sai do resumo, sem o modelo. */
+export function textoDaProposta(pending: LumaPendingAction): string {
+  return `Preparei esta ação para você revisar: ${pending.resumo} Basta clicar em Confirmar na tela para concluir, ou em Agora não para descartar.`;
+}
+
+/**
+ * Para o agente assim que uma ferramenta de escrita propõe a ação. Sem isto o
+ * modelo dava mais uma volta, com o prompt inteiro, só para escrever "clique em
+ * Confirmar" — e era essa volta que estourava o limite por minuto da Groq.
+ */
+export function pararNaProposta(pendingAtual: () => LumaPendingAction | undefined) {
+  return createMiddleware({
+    name: "PararNaPropostaDeAgenda",
+    beforeModel: {
+      canJumpTo: ["end"],
+      hook: () => (pendingAtual() ? { jumpTo: "end" as const } : undefined),
+    },
+  });
 }
 
 /**
@@ -629,9 +676,7 @@ export async function forcarPropostaDeAgenda(
         }));
       }
       const pending = pendingAtual();
-      if (pending) {
-        return `Preparei esta ação para você revisar: ${pending.resumo} Basta clicar em Confirmar na tela para concluir, ou em Agora não para descartar.`;
-      }
+      if (pending) return textoDaProposta(pending);
     }
   } catch (error) {
     console.error(`[luma] fallback deterministico de agenda falhou: ${error instanceof Error ? error.message : String(error)}`);
@@ -777,20 +822,29 @@ export async function runOpenSourceAgent(
   // Olha as ULTIMAS mensagens: depois de "cancele a consulta" ela costuma responder
   // so "sim", e as ferramentas de escrita ainda precisam estar disponiveis.
   const querEscritaNaAgenda = preparedMessages.slice(-4).some(m => m.role === "user" && pareceAcaoDeAgenda(m.content));
+  const navegacao = pareceNavegacao(mensagemAtual);
+  const prontuario = pareceAssuntoDeProntuario(mensagemAtual);
+  const documentos = pareceDocumentoPsicologico(mensagemAtual);
+  // Só agenda: a mensagem atual pede a ação (ou responde a ela) sem outro assunto.
+  const soAgenda =
+    querEscritaNaAgenda &&
+    (pareceAcaoDeAgenda(mensagemAtual) || pareceRespostaDeAgenda(mensagemAtual)) &&
+    !navegacao && !prontuario && !documentos;
   let systemPrompt = clinicalSystemPrompt(ctx, requestedPatientId, toolsEnabled, patientName, {
-    navegacao: pareceNavegacao(mensagemAtual),
+    navegacao,
     // Olha as ULTIMAS mensagens, nao so a atual: depois de "cancele a consulta" ela
     // costuma responder so "sim", e ai o protocolo precisa estar no prompt para a
     // Luma mandar clicar em "Confirmar" em vez de achar que a acao foi feita.
     acaoDeAgenda: querEscritaNaAgenda,
-    gestao: pareceLeituraDeAgenda(mensagemAtual),
-    prontuario: pareceAssuntoDeProntuario(mensagemAtual),
-    documentos: pareceDocumentoPsicologico(mensagemAtual),
+    gestao: !soAgenda && pareceLeituraDeAgenda(mensagemAtual),
+    prontuario,
+    documentos,
+    soAgenda,
   }, recursos);
   // Formato de prontuário DESTE profissional (modelo que ele enviou + templates):
   // a Luma segue essa estrutura ao montar um modelo em branco. Escopo do
   // profissional; independe de haver paciente selecionado.
-  if (toolsEnabled && recursos.prontuario && conversaSobreProntuario(preparedMessages)) {
+  if (!soAgenda && toolsEnabled && recursos.prontuario && conversaSobreProntuario(preparedMessages)) {
     const formato = await fetchTherapistFormat(ctx, db);
     if (formato) {
       systemPrompt += `\n\nFORMATO DE PRONTUÁRIO/ANOTAÇÃO DESTE PROFISSIONAL — quando montar um modelo em branco ou sugerir a estrutura de uma nota, SIGA esta estrutura/modelo do profissional, NUNCA o SOAP padrão. É só o FORMATO; NÃO invente dados clínicos a partir dele:\n${formato}`;
@@ -813,16 +867,19 @@ export async function runOpenSourceAgent(
       if (toolsEnabled) {
         // As ferramentas de ESCRITA so entram quando a mensagem pede acao na agenda:
         // sao as de maior schema e iam em toda pergunta, inclusive nas de leitura.
-        const clinicalTools = createClinicalTools(ctx, db, pending => { pendingAction = pending; }, querEscritaNaAgenda);
+        // No pedido só de agenda, "quem sumiu" e "prontuários incompletos" ficam de fora.
+        const clinicalTools = createClinicalTools(ctx, db, pending => { pendingAction = pending; }, querEscritaNaAgenda, !soAgenda);
         const agent = createAgent({
           model: chatModel,
           tools: clinicalTools,
           systemPrompt,
+          middleware: [pararNaProposta(() => pendingAction)],
         });
         const result = await agent.invoke({
           messages: preparedMessages.map(message => [message.role, message.content] as const),
         });
-        content = contentToText(result.messages.at(-1)?.content).trim();
+        // Ação proposta: o agente parou antes da volta final, e a frase sai do resumo.
+        content = pendingAction ? textoDaProposta(pendingAction) : contentToText(result.messages.at(-1)?.content).trim();
         registrarTokens(result.messages);
         // Determinístico: modelos agênticos às vezes DESCREVEM a ação de agenda
         // ("responda sim") em vez de CHAMAR a ferramenta — e sem a chamada nenhuma

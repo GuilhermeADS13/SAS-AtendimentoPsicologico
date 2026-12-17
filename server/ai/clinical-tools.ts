@@ -679,6 +679,8 @@ export function createClinicalTools(
    * comportamento antigo para quem chamar sem informar.
    */
   incluirEscrita = true,
+  /** "Quem sumiu" e "prontuários incompletos": ficam de fora no pedido só de agenda. */
+  incluirGestao = true,
 ) {
   const patientIdSchema = z.object({ patientId: z.number().int().positive().optional() });
 
@@ -824,7 +826,7 @@ export function createClinicalTools(
       description: "Agenda do PRÓPRIO profissional, todos os pacientes. Para 'meu próximo paciente', 'o que tenho hoje/amanhã/na semana', 'quem não confirmou'. Sem patientId. Retorna proximaConsulta, naoConfirmadas e as próximas consultas (paciente, horário, duração, valor, pago, confirmadaPeloPaciente).",
       schema: z.object({}),
     }),
-    tool(async ({ diasSemContato }) => JSON.stringify(await readPacientesSemRetorno(ctx, diasSemContato ?? 30, db)), {
+    ...(incluirGestao ? [tool(async ({ diasSemContato }) => JSON.stringify(await readPacientesSemRetorno(ctx, diasSemContato ?? 30, db)), {
       name: "get_pacientes_sem_retorno",
       description: "Pacientes ATIVOS sem consulta há N dias (padrão 30) e sem nenhuma marcada — o 'quem sumiu'. Sem patientId. Retorna nome, última consulta, dias sem consulta, nuncaTeveConsulta e encerramentoRegistrado. Sem conteúdo clínico.",
       schema: z.object({
@@ -836,7 +838,7 @@ export function createClinicalTools(
       name: "get_prontuarios_incompletos",
       description: "Pacientes ATIVOS com prontuario incompleto pela Resolucao CFP 001/2009 (falta demanda inicial, objetivos, TCLE ou anamnese). Para 'o que falta preencher', 'estou em dia com o CRP'. Sem patientId. Diz so O QUE falta, nunca conteudo clinico.",
       schema: z.object({}),
-    }),
+    })] : []),
     tool(async () => JSON.stringify(await readPendenciasFinanceiras(ctx, db)), {
       name: "get_pendencias_financeiras",
       description: "Consultas JÁ REALIZADAS e não pagas — 'quem está devendo', 'o que tenho a receber'. Sem patientId. Retorna totalAReceber, semValorDefinido e a lista (paciente, data, valor).",

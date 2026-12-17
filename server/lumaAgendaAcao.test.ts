@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { FakeToolCallingModel, createAgent, tool } from "langchain";
+import { z } from "zod";
 import {
   ANOTACOES_RETIRADAS,
+  clinicalSystemPrompt,
   forcarPropostaDeAgenda,
+  pararNaProposta,
   pareceAcaoDeAgenda,
   pareceLeituraDeAgenda,
   pareceNavegacao,
   pareceRascunhoDeProntuario,
+  pareceRespostaDeAgenda,
   prepareMessagesForAgent,
+  textoDaProposta,
   trazAnotacoesClinicas,
   type LumaPendingAction,
 } from "./ai/llm";
@@ -309,5 +315,73 @@ describe("nome proprio e substantivo nao sao acao de agenda", () => {
     "marcado para as 10h",
   ])("E acao de agenda: %s", (fala) => {
     expect(pareceAcaoDeAgenda(fala)).toBe(true);
+  });
+});
+
+/**
+ * Remarcar dava 429 nos 3 provedores (16/12/2026): cada volta ao modelo levava o
+ * prompt inteiro (~4.800 tokens) e eram três (achar a consulta, propor, escrever a
+ * frase final), acima de 8000 por minuto. Agora o pedido só de agenda vai enxuto e
+ * o agente para quando a ação é proposta.
+ */
+describe("pedido só de agenda cabe no limite por minuto", () => {
+  const psicologa = { userId: 7, role: "therapist" as const, therapistId: 1 };
+
+  it("o prompt enxuto tira o que não serve para agendar e mantém o protocolo", () => {
+    const cheio = clinicalSystemPrompt(psicologa, undefined, true, undefined, { acaoDeAgenda: true });
+    const enxuto = clinicalSystemPrompt(psicologa, undefined, true, undefined, { acaoDeAgenda: true, soAgenda: true });
+    for (const bloco of ["Assinatura do VozInterior", "CONTA DO PACIENTE", "PRONTUÁRIO: SÓ A ESTRUTURA", "Suas capacidades", "Menu da profissional"]) {
+      expect(cheio).toContain(bloco);
+      expect(enxuto).not.toContain(bloco);
+    }
+    for (const bloco of ["SEGURANÇA (crise)", "ESCOPO TRANCADO", "VALOR de consulta", "clicar em 'Confirmar'", "horário de Brasília", "Paciente da conversa"]) {
+      expect(enxuto).toContain(bloco);
+    }
+    expect(enxuto.length).toBeLessThan(cheio.length * 0.6);
+  });
+
+  it.each(["sim", "ok, pode", "amanhã às 15h", "quinta 14:30", "50 minutos", "não, na sexta"])(
+    "resposta curta continua sendo agenda: %s",
+    (fala) => expect(pareceRespostaDeAgenda(fala)).toBe(true),
+  );
+
+  it.each(["e quanto custa o Voz?", "obrigada", "como cadastro um paciente novo aqui no sistema", "a".repeat(61) + " 15h"])(
+    "não é resposta de agenda: %s",
+    (fala) => expect(pareceRespostaDeAgenda(fala)).toBe(false),
+  );
+
+  /** Agente de verdade (createAgent) com modelo falso; cada resposta dele é uma volta. */
+  async function rodarAgente(ferramentaPropoe: boolean) {
+    let pending: LumaPendingAction | undefined;
+    const remarcar = tool(async () => {
+      if (!ferramentaPropoe) return "CONFLITO DE HORÁRIO: já existe uma consulta às 15:00. Não remarquei.";
+      pending = { code: "cod123456", toolName: "remarcar_consulta", resumo: "Mover a consulta de Ana (#12) para 18/12/2026 15:00, 50 min." };
+      return "AINDA NÃO EXECUTADO.";
+    }, { name: "remarcar_consulta", description: "remarca", schema: z.object({ appointmentId: z.number() }) });
+    const agente = createAgent({
+      model: new FakeToolCallingModel({
+        toolCalls: [[{ name: "remarcar_consulta", args: { appointmentId: 12 }, id: "1" }], []],
+      }),
+      tools: [remarcar],
+      middleware: [pararNaProposta(() => pending)],
+    });
+    const result = await agente.invoke({ messages: [["user", "remarque a consulta da Ana para amanhã às 15h"]] });
+    const chamadas = result.messages.filter(m => m.getType() === "ai").length;
+    return { pending, chamadas, ultima: result.messages.at(-1) };
+  }
+
+  it("para logo depois da proposta: uma volta só ao modelo", async () => {
+    const { pending, chamadas, ultima } = await rodarAgente(true);
+    expect(pending).toBeDefined();
+    expect(chamadas).toBe(1);
+    expect(ultima?.getType()).toBe("tool");
+    expect(textoDaProposta(pending!)).toContain("Confirmar");
+  });
+
+  it("se a ferramenta não propôs (conflito), o modelo responde", async () => {
+    const { pending, chamadas, ultima } = await rodarAgente(false);
+    expect(pending).toBeUndefined();
+    expect(chamadas).toBe(2);
+    expect(ultima?.getType()).toBe("ai");
   });
 });
