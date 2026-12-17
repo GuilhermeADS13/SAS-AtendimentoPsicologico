@@ -468,7 +468,8 @@ export const convitesEnviados = pgTable(
   {
     id: serial("id").primaryKey(),
     therapistId: integer("therapistId").notNull().references(() => therapists.id, { onDelete: "cascade" }),
-    patientId: integer("patientId").references(() => patients.id, { onDelete: "cascade" }),
+    // SET NULL (migração 0063): apagar a ficha não apaga o envio, que segue contando no limite.
+    patientId: integer("patientId").references(() => patients.id, { onDelete: "set null" }),
     email: varchar("email", { length: 320 }).notNull(),
     enviadoEm: timestamp("enviadoEm", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },

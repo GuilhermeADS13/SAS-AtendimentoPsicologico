@@ -280,7 +280,7 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     expect(await generoDeQuemAtende((await getDb())!, ctx(ID.P).user!)).toBe("feminino");
   });
 
-  it("encerrar o vínculo solta a conta, a ficha fica com ela e não volta como convite", async () => {
+  it("encerrar o vínculo solta a conta, a ficha fica com ela e só volta se ela cadastrar o e-mail de novo", async () => {
     await p.me.encerrarVinculo();
     const [ficha] = await sql`select "userId", "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
     expect(ficha.userId).toBeNull();
@@ -296,12 +296,15 @@ describe.runIf(RUN)("aceite do vínculo paciente ↔ psicóloga (Postgres real)"
     await a.patients.update({ id: fichaDaA, email: "vinculo-outro@teste.local" });
     const [depois] = await sql`select "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
     expect(depois.vinculoRecusadoEm).toBeNull();
-    // Mas voltar ao e-mail que recusou não reabre o convite (a recusa é do e-mail).
+    // Encerrar não prende o e-mail (só o "Não sou paciente dela" prende): voltar a ele
+    // reabre o convite, como o aviso do encerramento promete (code review de 17/12).
+    expect(await sql`select 1 from "recusasDeConvite" where "therapistId" = ${t.A}`).toHaveLength(0);
     await a.patients.update({ id: fichaDaA, email: email(ID.P) });
     const [devolta] = await sql`select "vinculoRecusadoEm" from patients where id = ${fichaDaA}`;
-    expect(devolta.vinculoRecusadoEm).not.toBeNull();
-    expect(await p.me.convites()).toEqual([]);
-    await expect(a.patients.enviarConvite({ patientId: fichaDaA })).rejects.toThrow(/recusou/);
+    expect(devolta.vinculoRecusadoEm).toBeNull();
+    expect((await p.me.convites()).map((c) => c.patientId)).toEqual([fichaDaA]);
+    // Deixa a ficha num e-mail que não é dele, para os testes seguintes.
+    await a.patients.update({ id: fichaDaA, email: "vinculo-outro@teste.local" });
   });
 
   it("'Não sou paciente dela' some com o convite e avisa a psicóloga", async () => {

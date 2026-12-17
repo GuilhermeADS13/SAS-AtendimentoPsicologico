@@ -210,18 +210,17 @@ export async function recusarConvite(db: Db, user: Usuario, patientId: number) {
 /**
  * O paciente encerra o vínculo (Configurações). A conta solta a ficha, que continua com
  * a psicóloga (guarda do prontuário); ela é avisada e decide o que fazer com a agenda.
+ * Diferente da recusa, NÃO prende o e-mail: o aviso promete "para voltar, ela precisa
+ * cadastrar o seu e-mail de novo", e a psicóloga que troca o e-mail da ficha e volta (ou
+ * cadastra de novo) reabre o convite. Só o "Não sou paciente dela" é para sempre
+ * (code review de 17/12).
  */
 export async function encerrarVinculo(db: Db, user: Usuario) {
-  const encerradas = await db.transaction(async (tx) => {
-    const fichas = await tx
-      .update(patients)
-      .set({ userId: null, vinculoRecusadoEm: new Date() })
-      .where(eq(patients.userId, user.id))
-      .returning({ id: patients.id, therapistId: patients.therapistId, email: patients.email });
-    // Como a recusa: o convite não volta para este e-mail (migração 0062).
-    await guardarRecusas(tx, fichas);
-    return fichas;
-  });
+  const encerradas = await db
+    .update(patients)
+    .set({ userId: null, vinculoRecusadoEm: new Date() })
+    .where(eq(patients.userId, user.id))
+    .returning({ id: patients.id });
   if (!encerradas.length) throw new TRPCError({ code: "NOT_FOUND", message: "Você não está ligado a nenhuma psicóloga." });
   return { patientId: encerradas[0].id };
 }
