@@ -131,7 +131,7 @@ const ROTINA: {
 
 const LUMA_FAZ = [
   { titulo: "Agenda", texto: "Mostra, marca, remarca e cancela consultas, sempre como proposta para você confirmar." },
-  { titulo: "Estrutura do prontuário", texto: "Monta modelos em branco e explica o que o CFP pede. A partir do plano Voz." },
+  { titulo: "Estrutura do prontuário", texto: "Monta modelos em branco e explica o que o CFP pede. Nos planos Canto e Coro." },
   { titulo: "Pagamentos", texto: "Registra o pagamento de uma consulta quando você pede." },
 ];
 

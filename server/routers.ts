@@ -606,8 +606,8 @@ export const appRouter = router({
         // Cota diária do plano (Sussurro 5, Voz 15, Canto 20, Coro 25 — shared/precos.ts). Fica DEPOIS do
         // replay acima: repetir uma pergunta já respondida não gasta cota. A Groq
         // grátis aguenta ~80 perguntas/dia somando todas as clientes.
-        // O que a Luma faz depende do plano: prontuário (do Voz para cima) e relatório
-        // da clínica (do Canto para cima). Teste grátis e admin têm tudo.
+        // O que a Luma faz depende do plano: prontuário e relatório da clínica, do
+        // Canto para cima. Teste grátis e admin têm tudo.
         let recursosDaLuma = { prontuario: true, relatorio: true };
         if (ctx.user.role !== "admin" && accessContext.therapistId) {
           const { plano, limites, recursos } = await planoDaPsicologa(db, accessContext.therapistId);

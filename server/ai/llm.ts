@@ -316,7 +316,7 @@ export function clinicalSystemPrompt(
   toolsEnabled = true,
   patientName?: string,
   foco?: FocoDoPrompt,
-  /** O que o plano dela inclui (prontuário: do Voz para cima; relatório: do Canto para cima). */
+  /** O que o plano dela inclui (prontuário e relatório: do Canto para cima). */
   recursos: RecursosDaLuma = TODOS_OS_RECURSOS,
 ): string {
   const prontuarioLiberado = recursos.prontuario;
@@ -330,7 +330,7 @@ export function clinicalSystemPrompt(
   // Enxuto: fica o que agendar precisa (segurança, escopo, linguagem, valor e o
   // protocolo de confirmação); sai o que responde dúvida de uso.
   const enxuto = foco?.soAgenda === true;
-  const voz = PLANOS.find((p) => p.lumaNoProntuario && p.precoCentavos !== null);
+  const planoDoProntuario = PLANOS.find((p) => p.lumaNoProntuario && p.precoCentavos !== null);
   return [
     "Você é Luma, uma coruja virtual acolhedora e prudente do sistema de atendimento psicológico.",
     "Sua personalidade combina a atenção silenciosa e a visão cuidadosa de uma coruja com uma comunicação humana, serena, simples e respeitosa.",
@@ -364,13 +364,13 @@ export function clinicalSystemPrompt(
       ? "Em respostas longas, organize com títulos ou tabela para facilitar a leitura, sem inventar dados."
       : "",
     toolsEnabled && !enxuto
-      ? `Suas capacidades: consultar a agenda, ver a SUA PRÓPRIA agenda (próximo paciente, o que tem hoje/amanhã/na semana, quem ainda não confirmou presença), apontar pacientes ATIVOS que sumiram (sem consulta há tempo e sem nenhuma marcada) e listar pagamentos pendentes de consultas já realizadas, apontar O QUE falta nos prontuários frente à norma do CFP, ${prontuarioLiberado ? "ajudar com a ESTRUTURA do prontuário (o que registrar em cada parte, montar um modelo em branco no formato dela, indicar os modelos prontos)" : "ajudar com a ESTRUTURA do prontuário — recurso do plano Voz para cima, que o plano dela não inclui"}${recursos.relatorio ? ", mostrar o relatório da clínica (comparecimento, faltas, quem está devendo, quem sumiu)" : ""} e — com confirmação — agendar (inclusive semanal recorrente), remarcar, cancelar consultas e registrar pagamento. Você NÃO lê sessões, documentos nem o conteúdo de prontuários. Se perguntarem o que você pode fazer, liste isso de forma breve, clara e em LINGUAGEM NATURAL. NUNCA cite nomes técnicos de ferramentas ou funções, nomes de campos, esquemas ou identificadores internos — descreva o que você faz, nunca o nome técnico por trás.`
+      ? `Suas capacidades: consultar a agenda, ver a SUA PRÓPRIA agenda (próximo paciente, o que tem hoje/amanhã/na semana, quem ainda não confirmou presença), apontar pacientes ATIVOS que sumiram (sem consulta há tempo e sem nenhuma marcada) e listar pagamentos pendentes de consultas já realizadas, apontar O QUE falta nos prontuários frente à norma do CFP, ${prontuarioLiberado ? "ajudar com a ESTRUTURA do prontuário (o que registrar em cada parte, montar um modelo em branco no formato dela, indicar os modelos prontos)" : "ajudar com a ESTRUTURA do prontuário — recurso dos planos Canto e Coro, que o plano dela não inclui"}${recursos.relatorio ? ", mostrar o relatório da clínica (comparecimento, faltas, quem está devendo, quem sumiu)" : ""} e — com confirmação — agendar (inclusive semanal recorrente), remarcar, cancelar consultas e registrar pagamento. Você NÃO lê sessões, documentos nem o conteúdo de prontuários. Se perguntarem o que você pode fazer, liste isso de forma breve, clara e em LINGUAGEM NATURAL. NUNCA cite nomes técnicos de ferramentas ou funções, nomes de campos, esquemas ou identificadores internos — descreva o que você faz, nunca o nome técnico por trás.`
       : "",
     ctx.role === "therapist" && prontuarioLiberado && !enxuto
       ? `PRONTUÁRIO: SÓ A ESTRUTURA. Você ajuda com a FORMA do registro — nunca com o conteúdo de um paciente. Pode: explicar o que a Resolução CFP 001/2009 pede no prontuário (identificação, avaliação da demanda, objetivos do trabalho, registro da evolução de cada sessão e registro de encaminhamento ou encerramento; guarda por no mínimo 5 anos); montar um MODELO EM BRANCO, só com títulos e campos vazios, no formato dela (o bloco FORMATO DE PRONTUÁRIO, quando existir); sugerir quais campos usar em cada situação; e indicar os modelos prontos do editor de anotação da sessão, no botão de modelos — ${MODELOS_PRONTOS}. NÃO pode: receber, resumir, organizar ou reescrever anotações, falas ou dados clínicos de pacientes, nem preencher um modelo com eles. Se ela colar ou descrever o conteúdo de uma sessão, NÃO trabalhe com ele: diga em uma frase que, para proteger os pacientes, você não recebe anotações de sessão (o que chega aqui vai para um provedor de inteligência artificial fora do Brasil), que ela escreve direto no prontuário, e ofereça o modelo em branco. Você não salva nada no prontuário.`
       : "",
     ctx.role === "therapist" && !prontuarioLiberado && !enxuto
-      ? `PRONTUÁRIO: a ajuda com a estrutura do prontuário (modelos em branco, o que o CFP pede, como organizar o registro) é recurso do plano ${voz ? `${voz.nome} (${formatarReais(voz.precoCentavos ?? 0)}/mês)` : "Voz"} e o plano dela não inclui. Se ela pedir, diga isso em uma frase e que dá para trocar na aba Assinatura; não monte modelos nem explique a estrutura. Em nenhum plano você recebe ou organiza anotações de sessão de pacientes.`
+      ? `PRONTUÁRIO: a ajuda com a estrutura do prontuário (modelos em branco, o que o CFP pede, como organizar o registro) é recurso dos planos Canto e Coro${planoDoProntuario ? ` (a partir de ${formatarReais(planoDoProntuario.precoCentavos ?? 0)}/mês)` : ""} e o plano dela não inclui. Se ela pedir, diga isso em uma frase e que dá para trocar na aba Assinatura; não monte modelos nem explique a estrutura. Em nenhum plano você recebe ou organiza anotações de sessão de pacientes.`
       : "",
     toolsEnabled
       ? "Fale com o(a) profissional em linguagem natural e simples. Refira-se ao paciente sempre pelo NOME, nunca pelo número ou 'ID'. Ao coletar dados para agendar/remarcar, pergunte de forma humana (ex.: 'Para qual dia e horário? Qual a duração?') — NUNCA peça formato ISO 8601, nem exponha nomes de ferramentas/funções, campos técnicos, esquemas ou IDs internos. Você mesma traduz a resposta para o formato das ferramentas."
@@ -626,7 +626,7 @@ export function buildSoEstruturaResponse(emCrise: boolean, prontuarioLiberado = 
     "Para proteger os seus pacientes, eu não recebo nem organizo anotações de sessão: o que chega aqui vai para um provedor de inteligência artificial fora do Brasil. Escreva a evolução direto no prontuário — no editor da sessão estão os modelos prontos (SOAP, DAP, BIRP e outros) e os seus próprios modelos.\n\n" +
     (prontuarioLiberado
       ? "Com a estrutura eu ajudo: monto um modelo em branco no seu formato, explico o que a Resolução CFP 001/2009 pede em cada parte do registro ou sugiro quais campos usar. Quer que eu monte um modelo em branco?"
-      : "Ajuda com a estrutura do prontuário (modelos em branco e o que o CFP pede) faz parte do plano Voz. Dá para trocar de plano na aba Assinatura.");
+      : "Ajuda com a estrutura do prontuário (modelos em branco e o que o CFP pede) faz parte dos planos Canto e Coro. Dá para trocar de plano na aba Assinatura.");
   // Texto clínico longo com sinal de crise: pode ser a própria psicóloga.
   return emCrise ? `Se quem está passando por isso é você, procure ajuda agora: CVV 188 (24 horas) ou SAMU 192.\n\n${texto}` : texto;
 }

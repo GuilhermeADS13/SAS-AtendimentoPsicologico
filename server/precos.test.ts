@@ -3,10 +3,10 @@ import { IDS_DA_TABELA, PLANOS, ehPlanoDaTabela, formatarReais, planoPara, preco
 
 // Preço FIXO por plano, estilo Netflix (decisão de 2026-10-27); faixas de 11 em 2026-11-12.
 describe("tabela de preços", () => {
-  it("a Luma no prontuário vem do Voz para cima; o relatório, do Canto para cima", () => {
+  it("a Luma no prontuário e o relatório vêm do Canto para cima (desde 17/12)", () => {
     expect(PLANOS.map((p) => [p.id, p.lumaNoProntuario, p.relatorioDeGestao])).toEqual([
       ["pro", false, false],
-      ["max", true, false],
+      ["max", false, false],
       ["canto", true, true],
       ["coro", true, true],
       ["unlimited", true, true],

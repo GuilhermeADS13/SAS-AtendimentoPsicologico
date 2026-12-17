@@ -65,7 +65,7 @@ const DUVIDAS = [
   },
   {
     pergunta: `E se eu passar de ${SUSSURRO.ate} pacientes?`,
-    resposta: `Ao cadastrar o ${(SUSSURRO.ate ?? 0) + 1}º, o sistema sugere mudar para o ${VOZ.nome} e faz a troca com um clique. Também dá para escolher um plano maior antes, pelos bônus: do ${VOZ.nome} para cima a Luma ajuda na estrutura do prontuário (modelos em branco e o que o CFP pede, sem dados dos pacientes), e do Canto para cima entra também o relatório da clínica.`,
+    resposta: `Ao cadastrar o ${(SUSSURRO.ate ?? 0) + 1}º, o sistema sugere mudar para o ${VOZ.nome} e faz a troca com um clique. Também dá para escolher um plano maior antes, pelos bônus: nos planos Canto e Coro a Luma ajuda na estrutura do prontuário (modelos em branco e o que o CFP pede, sem dados dos pacientes) e entra o relatório da clínica.`,
   },
   {
     pergunta: "O que conta como paciente?",

@@ -95,7 +95,7 @@ const therapistSteps: Step[] = [
     path: "/records",
     icon: FileText,
     title: "Modelos de prontuário",
-    body: "Tem um modelo de prontuário seu? Envie aqui (PDF ou Word) e, do plano Voz para cima, eu monto modelos em branco nesse formato. Aqui também você cria textos prontos para inserir nas anotações com um clique.",
+    body: "Tem um modelo de prontuário seu? Envie aqui (PDF ou Word) e, nos planos Canto e Coro, eu monto modelos em branco nesse formato. Aqui também você cria textos prontos para inserir nas anotações com um clique.",
     target: '[data-tour="modelos-prontuario"]',
   },
   // Dentro do prontuário: o de EXEMPLO (dados fictícios), para quem ainda não
@@ -242,7 +242,7 @@ const therapistSteps: Step[] = [
     path: "/assinatura",
     icon: CreditCard,
     title: "Sua assinatura",
-    body: "Seu plano, o valor e até quando está liberada. Os 14 dias grátis começam no primeiro paciente, e você tem 30 dias depois da aprovação para cadastrá-lo. Os planos têm preço fixo: Sussurro até 11 pacientes, Voz até 22, Canto até 33 e Coro até 44; acima disso, o Sob medida é combinado pelo WhatsApp. Do Voz para cima eu também te ajudo a montar o prontuário, e do Canto para cima vem o relatório da clínica. Troque quando quiser. Para pagar, copie o Pix ou leia o QR, que já vem com o valor, e escolha o dia do vencimento. Três dias antes, eu te aviso.",
+    body: "Seu plano, o valor e até quando está liberada. Os 14 dias grátis começam no primeiro paciente, e você tem 30 dias depois da aprovação para cadastrá-lo. Os planos têm preço fixo: Sussurro até 11 pacientes, Voz até 22, Canto até 33 e Coro até 44; acima disso, o Sob medida é combinado pelo WhatsApp. Nos planos Canto e Coro eu também te ajudo a montar o prontuário e mostro o relatório da clínica. Troque quando quiser. Para pagar, copie o Pix ou leia o QR, que já vem com o valor, e escolha o dia do vencimento. Três dias antes, eu te aviso.",
     target: '[data-tour="assinatura"]',
   },
   {
@@ -256,7 +256,7 @@ const therapistSteps: Step[] = [
     path: "/luma",
     icon: null,
     title: "Falar comigo",
-    body: "Escolha o paciente e me peça do seu jeito, por exemplo: “marque a Ana quinta às 14h”. Eu preparo tudo, mas nada acontece até você tocar em “Confirmar”. Do plano Voz para cima, também monto modelos de prontuário em branco. Para proteger os pacientes, não leio o que está escrito nos prontuários: não cole anotações de sessão aqui. Para mudar de assunto, use “Nova conversa”.",
+    body: "Escolha o paciente e me peça do seu jeito, por exemplo: “marque a Ana quinta às 14h”. Eu preparo tudo, mas nada acontece até você tocar em “Confirmar”. Nos planos Canto e Coro, também monto modelos de prontuário em branco. Para proteger os pacientes, não leio o que está escrito nos prontuários: não cole anotações de sessão aqui. Para mudar de assunto, use “Nova conversa”.",
     target: '[data-tour="luma-chat"]',
     alinharPeloFim: true,
   },

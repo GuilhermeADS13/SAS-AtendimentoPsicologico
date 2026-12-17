@@ -240,7 +240,7 @@ export async function planoDaPsicologa(db: Db, therapistId: number) {
 
 /**
  * Recursos que dependem do plano (2026-10-28, faixas de 2026-11-12): a Luma no
- * prontuário (do Voz para cima) e o relatório da clínica (do Canto para cima).
+ * prontuário e o relatório da clínica, os dois do Canto para cima (desde 2026-12-17).
  * No teste grátis vale "tudo liberado", como
  * promete a página de preços; a admin não tem trava.
  */

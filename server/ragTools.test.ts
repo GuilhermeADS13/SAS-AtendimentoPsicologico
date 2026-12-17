@@ -237,15 +237,16 @@ describe("apoio ao prontuário: só a estrutura", () => {
     expect(pareceAssuntoDeProntuario("qual é o meu próximo paciente?")).toBe(false);
   });
 
-  it("no Sussurro (sem a ajuda no prontuário) explica que é do Voz e não monta modelo", () => {
+  it("no Sussurro e no Voz (sem a ajuda no prontuário) explica que é do Canto e do Coro e não monta modelo", () => {
     const p = clinicalSystemPrompt(therapistContext, undefined, true, undefined, { prontuario: true }, { prontuario: false, relatorio: false });
     expect(p).not.toContain("PRONTUÁRIO: SÓ A ESTRUTURA");
     expect(p).not.toContain("COMO AJUDAR NA ESTRUTURA");
-    expect(p).toMatch(/recurso do plano Voz \(R\$\s?81\/mês\)/);
+    expect(p).toMatch(/recurso dos planos Canto e Coro \(a partir de R\$\s?151\/mês\)/);
+    expect(p).not.toMatch(/plano Voz/);
     expect(p).toContain("aba Assinatura");
     // A trava de anotações vale em qualquer plano.
     expect(p).toMatch(/Em nenhum plano você recebe ou organiza anotações/);
-    expect(buildSoEstruturaResponse(false, false)).toContain("faz parte do plano Voz");
+    expect(buildSoEstruturaResponse(false, false)).toContain("faz parte dos planos Canto e Coro");
   });
 
   it("documentos psicológicos: a Luma recusa em qualquer plano (só em pergunta de documento)", () => {

@@ -5,8 +5,10 @@
  *
  * Tabela de 2026-11-12 (decisão do Guilherme, "mais justo" por faixa de 11):
  * - Sussurro: R$ 31/mês, até 11 pacientes.
- * - Voz: R$ 81/mês, 12 a 22 — e a Luma ajuda na estrutura do prontuário.
- * - Canto: R$ 151/mês, 23 a 33 — e ainda o relatório da clínica.
+ * - Voz: R$ 81/mês, 12 a 22.
+ * - Canto: R$ 151/mês, 23 a 33 — e a Luma ajuda na estrutura do prontuário e
+ *   mostra o relatório da clínica (desde 2026-12-17 a ajuda no prontuário saiu do
+ *   Voz: só os planos maiores, que o Guilherme vai sustentar com a Groq paga).
  * - Coro: R$ 241/mês, 34 a 44 — tudo do Canto.
  * - Sob medida: mais de 44, combinado com o Guilherme (ver valorDoPlano).
  *
@@ -45,7 +47,7 @@ export type Plano = {
   anexoMaxMb: number | null;
   /**
    * A Luma ajuda na ESTRUTURA do prontuário (modelos em branco, o que o CFP pede)
-   * — sem dados de paciente. É o diferencial do Voz (decisão de 2026-10-28).
+   * — sem dados de paciente. Do Canto para cima (era do Voz de 2026-10-28 a 2026-12-17).
    */
   lumaNoProntuario: boolean;
   /**
@@ -61,7 +63,7 @@ export const PLANOS: readonly Plano[] = [
   // Os ids pro/max/unlimited são antigos (gravados no banco) — só o nome aparece
   // na tela. "unlimited" era o Coro sob medida; desde 2026-11-12 é o Sob medida.
   { id: "pro", nome: "Sussurro", de: 1, ate: 11, precoCentavos: 3100, perguntasLumaPorDia: 5, anexoMaxMb: 5, lumaNoProntuario: false, relatorioDeGestao: false },
-  { id: "max", nome: "Voz", de: 12, ate: 22, precoCentavos: 8100, perguntasLumaPorDia: 15, anexoMaxMb: 10, lumaNoProntuario: true, relatorioDeGestao: false },
+  { id: "max", nome: "Voz", de: 12, ate: 22, precoCentavos: 8100, perguntasLumaPorDia: 15, anexoMaxMb: 10, lumaNoProntuario: false, relatorioDeGestao: false },
   { id: "canto", nome: "Canto", de: 23, ate: 33, precoCentavos: 15100, perguntasLumaPorDia: 20, anexoMaxMb: 15, lumaNoProntuario: true, relatorioDeGestao: true },
   { id: "coro", nome: "Coro", de: 34, ate: MAX_PACIENTES_NA_TABELA, precoCentavos: 24100, perguntasLumaPorDia: 25, anexoMaxMb: 20, lumaNoProntuario: true, relatorioDeGestao: true },
   {
@@ -77,7 +79,7 @@ export const PLANOS: readonly Plano[] = [
   },
 ];
 
-/** Como o diferencial do Voz e acima aparece nas listas de plano (preços, assinatura, troca). */
+/** Como os bônus do Canto e do Coro aparecem nas listas de plano (preços, assinatura, troca). */
 export const TEXTO_LUMA_NO_PRONTUARIO = "Luma ajuda no prontuário: modelos e regras do CFP, sem dados dos pacientes";
 export const TEXTO_RELATORIO_DE_GESTAO = "Relatório da clínica: comparecimento, faltas e quem está devendo";
 

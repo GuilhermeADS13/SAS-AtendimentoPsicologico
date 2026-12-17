@@ -44,7 +44,7 @@ const SEM_PACIENTE = "nenhum";
 const MENU_CLINICO = [
   { label: "Ver os próximos agendamentos", hint: "Da agenda toda ou do paciente escolhido", icon: <CalendarDays className="size-5" /> },
   { label: "Agendar uma consulta", hint: "Eu proponho, você confirma", icon: <CalendarPlus className="size-5" /> },
-  { label: "Montar um modelo de evolução em branco", hint: "Só a estrutura · plano Voz", icon: <FileText className="size-5" /> },
+  { label: "Montar um modelo de evolução em branco", hint: "Só a estrutura · Canto e Coro", icon: <FileText className="size-5" /> },
   { label: "O que falta preencher nos prontuários?", hint: "Pelo que o CFP exige", icon: <ListChecks className="size-5" /> },
 ];
 
