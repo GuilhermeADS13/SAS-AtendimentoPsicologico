@@ -93,6 +93,7 @@ import { aceitarConvite, convitesParaAceitar, encerrarVinculo, generoDeQuemAtend
 import { conhecerRouter, dadosDaBuscaParaExportar } from "./conhecer";
 import { feriasRouter } from "./ferias";
 import { darMesDaIndicacao, indicacaoRouter, listarIndicacoes } from "./indicacao";
+import { verificarContas } from "./verificador";
 import { chavePertenceAoUsuario, fotoPertenceAoUsuario, uidSupabase } from "./storageKeys";
 import { pendenciasDoProntuario } from "../shared/prontuario";
 
@@ -2310,6 +2311,13 @@ export const appRouter = router({
      * Null = não deu para ler os cadastros agora.
      */
     indicacoes: adminProcedure.query(() => listarIndicacoes()),
+
+    /** "Verificar contas": o que está fora do lugar em conta, agenda, e-mails e assinatura. Só lê. */
+    verificarContas: adminProcedure.query(async () => {
+      const db = await getDb();
+      if (!db) return null;
+      return verificarContas(db);
+    }),
 
     /** "Dar 1 mês às duas": o mês grátis da indicação, uma vez, sem mudar o ciclo (server/indicacao.ts). */
     darMesDaIndicacao: adminProcedure
