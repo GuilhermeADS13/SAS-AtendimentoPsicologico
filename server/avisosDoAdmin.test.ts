@@ -42,13 +42,31 @@ describe("texto do Telegram", () => {
   beforeEach(() => vi.stubEnv("APP_URL", "https://vozinterior.app.br"));
   afterEach(() => vi.unstubAllEnvs());
 
-  it("o verificador só avisa quando achou algo", () => {
-    expect(textoDoVerificador(0, 0)).toBeNull();
-    expect(textoDoVerificador(3, 0)).toBe(
-      "Verificador semanal do VozInterior: 3 para resolver. Confira: https://vozinterior.app.br/solicitacoes",
+  it("o verificador diz o que é cada coisa, sem os ignorados, e só avisa quando sobra algo", () => {
+    // O caso da primeira segunda (17/12/2026): 2 para resolver e 10 para olhar.
+    const semana = [
+      { regra: "consultas_sem_desfecho", nivel: "atencao", quantidade: 5, ignorado: false },
+      { regra: "consultas_sem_desfecho", nivel: "atencao", quantidade: 6, ignorado: false },
+      ...Array.from({ length: 5 }, () => ({ regra: "conta_sem_psicologa", nivel: "aviso", quantidade: 1, ignorado: false })),
+      { regra: "chamadas_abertas", nivel: "aviso", quantidade: 2, ignorado: false },
+      { regra: "chamadas_abertas", nivel: "aviso", quantidade: 1, ignorado: false },
+      { regra: "chamadas_abertas", nivel: "aviso", quantidade: 1, ignorado: false },
+      { regra: "convite_vencido", nivel: "aviso", quantidade: 1, ignorado: false },
+      { regra: "paciente_sem_entrar", nivel: "aviso", quantidade: 1, ignorado: false },
+    ] as const;
+    expect(textoDoVerificador([...semana])).toBe(
+      [
+        "Verificador semanal do VozInterior",
+        "Para resolver: 11 consultas passadas sem desfecho (2 psicólogas).",
+        "Para olhar: 5 contas de paciente sem psicóloga; 4 videochamadas abertas; 1 convite vencido; 1 paciente com consulta sem entrar no app.",
+        "Confira: https://vozinterior.app.br/solicitacoes",
+      ].join("\n"),
     );
-    expect(textoDoVerificador(2, 5)).toMatch(/: 2 para resolver e 5 para olhar\./);
-    expect(textoDoVerificador(0, 1)).toMatch(/: 1 para olhar\./);
+    // Ignorado não conta; sem nada para resolver, a linha some.
+    const soOlhar = semana.map((a) => ({ ...a, ignorado: a.nivel === "atencao" || a.regra === "conta_sem_psicologa" }));
+    expect(textoDoVerificador(soOlhar)).not.toMatch(/Para resolver|contas de paciente/);
+    expect(textoDoVerificador(semana.map((a) => ({ ...a, ignorado: true })))).toBeNull();
+    expect(textoDoVerificador([])).toBeNull();
   });
 
   it("o lembrete dos feedbacks diz quantos chegaram e quantos faltam ler", () => {

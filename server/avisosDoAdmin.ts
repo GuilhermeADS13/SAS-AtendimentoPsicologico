@@ -2,7 +2,8 @@
  * Avisos periódicos do admin no Telegram (pedido de 17/12/2026), rodados pelo ciclo de
  * 15 minutos (rodarCicloDeNotificacoes):
  * - toda semana, a partir de segunda às 9h de Brasília, o resultado do verificador de
- *   contas (server/verificador.ts), só se ele achou algo;
+ *   contas (server/verificador.ts), por tipo de problema, sem os itens que o admin
+ *   ignorou, e só se sobrou algo;
  * - no dia 5 de cada mês, às 9h, o lembrete de ler os feedbacks das assinantes. Se o
  *   servidor estiver fora do ar no dia 5, sai no primeiro ciclo até o dia 10.
  * A tabela "avisosDoAdmin" guarda o que já saiu: um deploy no meio do dia não repete.
@@ -15,7 +16,7 @@ import { somarDias } from "../shared/lembretesDoDia";
 import type { getDb } from "./db";
 import { appUrl } from "./notifications";
 import { enviarTelegram } from "./telegram";
-import { verificarContas } from "./verificador";
+import { verificarContas, type Achado, type RegraDoAchado } from "./verificador";
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
@@ -42,10 +43,49 @@ export function mesAnterior(agora: Date): { nome: string; inicio: Date; fim: Dat
   };
 }
 
-export function textoDoVerificador(resolver: number, olhar: number): string | null {
+const p = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+/** Uma linha por tipo de problema: `q` = consultas, chamadas ou avisos; `n` = quantos itens (contas). */
+const RESUMO_DA_REGRA: Record<RegraDoAchado, (q: number, n: number) => string> = {
+  psicologa_sem_cadastro: (_q, n) => p(n, "psicóloga sem cadastro profissional", "psicólogas sem cadastro profissional"),
+  cadastro_em_conta_de_paciente: (_q, n) => p(n, "cadastro profissional em conta de paciente", "cadastros profissionais em conta de paciente"),
+  convite_nao_aceito: (_q, n) => p(n, "conta que não aceitou o convite da ficha", "contas que não aceitaram o convite da ficha"),
+  convite_vencido: (_q, n) => p(n, "convite vencido", "convites vencidos"),
+  conta_sem_psicologa: (_q, n) => p(n, "conta de paciente sem psicóloga", "contas de paciente sem psicóloga"),
+  email_repetido: (_q, n) => p(n, "e-mail repetido em mais de uma conta", "e-mails repetidos em mais de uma conta"),
+  email_nao_confirmado: (_q, n) => p(n, "conta sem e-mail confirmado", "contas sem e-mail confirmado"),
+  logins_indisponiveis: () => "não deu para ler os logins",
+  consultas_sem_desfecho: (q, n) =>
+    `${p(q, "consulta passada sem desfecho", "consultas passadas sem desfecho")} (${p(n, "psicóloga", "psicólogas")})`,
+  chamadas_abertas: (q) => p(q, "videochamada aberta", "videochamadas abertas"),
+  avisos_que_falharam: (q) => p(q, "aviso por e-mail que falhou", "avisos por e-mail que falharam"),
+  fila_parada: (q) => p(q, "aviso parado na fila", "avisos parados na fila"),
+  paciente_sem_entrar: (_q, n) => p(n, "paciente com consulta sem entrar no app", "pacientes com consulta sem entrar no app"),
+  sem_assinatura: (_q, n) => p(n, "psicóloga sem assinatura", "psicólogas sem assinatura"),
+  acesso_vencido: (_q, n) => p(n, "acesso vencido", "acessos vencidos"),
+  plano_subiu: (_q, n) => p(n, "plano que subiu pelo número de pacientes", "planos que subiram pelo número de pacientes"),
+};
+
+/** Resumo da semana por tipo de problema, sem nomes. Sem nada (fora os ignorados), não manda. */
+export function textoDoVerificador(achados: Pick<Achado, "regra" | "nivel" | "quantidade" | "ignorado">[]): string | null {
+  const linha = (nivel: Achado["nivel"]) => {
+    const porRegra = new Map<RegraDoAchado, { q: number; n: number }>();
+    for (const a of achados) {
+      if (a.ignorado || a.nivel !== nivel) continue;
+      const soma = porRegra.get(a.regra) ?? { q: 0, n: 0 };
+      porRegra.set(a.regra, { q: soma.q + a.quantidade, n: soma.n + 1 });
+    }
+    return Array.from(porRegra, ([regra, { q, n }]) => RESUMO_DA_REGRA[regra](q, n)).join("; ");
+  };
+  const resolver = linha("atencao");
+  const olhar = linha("aviso");
   if (!resolver && !olhar) return null;
-  const partes = [resolver && `${resolver} para resolver`, olhar && `${olhar} para olhar`].filter(Boolean).join(" e ");
-  return `Verificador semanal do VozInterior: ${partes}. Confira: ${appUrl()}/solicitacoes`;
+  return [
+    "Verificador semanal do VozInterior",
+    resolver && `Para resolver: ${resolver}.`,
+    olhar && `Para olhar: ${olhar}.`,
+    `Confira: ${appUrl()}/solicitacoes`,
+  ].filter(Boolean).join("\n");
 }
 
 export function textoDosFeedbacks(mes: string, doMes: number, semLer: number): string {
@@ -57,9 +97,7 @@ export function textoDosFeedbacks(mes: string, doMes: number, semLer: number): s
 }
 
 async function textoDaSemana(db: Db, agora: Date): Promise<string | null> {
-  const { achados } = await verificarContas(db, agora);
-  const resolver = achados.filter((a) => a.nivel === "atencao").length;
-  return textoDoVerificador(resolver, achados.length - resolver);
+  return textoDoVerificador((await verificarContas(db, agora)).achados);
 }
 
 async function textoDoMes(db: Db, agora: Date): Promise<string> {

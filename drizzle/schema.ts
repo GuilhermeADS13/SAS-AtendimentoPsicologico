@@ -491,7 +491,11 @@ export const feedbacks = pgTable(
   (table) => [index("feedbacks_userId").on(table.userId), index("feedbacks_createdAt").on(table.createdAt)],
 );
 
-/** Avisos periódicos do admin que já saíram (migração 0064): ver server/avisosDoAdmin.ts. */
+/**
+ * Marcas do admin (migração 0064): avisos periódicos que já saíram ("verificador:…",
+ * "feedbacks:…", ver server/avisosDoAdmin.ts) e itens do verificador ignorados
+ * ("ignorado:<marca>", ver server/verificador.ts). `enviadoEm` = quando a marca foi feita.
+ */
 export const avisosDoAdmin = pgTable("avisosDoAdmin", {
   chave: varchar("chave", { length: 64 }).primaryKey(),
   enviadoEm: timestamp("enviadoEm", { withTimezone: true, mode: "date" }).defaultNow().notNull(),

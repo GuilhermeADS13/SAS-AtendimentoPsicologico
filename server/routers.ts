@@ -8,7 +8,7 @@ import { publicProcedure, contaProcedure, protectedProcedure, therapistProcedure
 import { z } from "zod";
 import { STUN_PADRAO, iceServersParaChamada } from "./turn";
 import { getDb } from "./db";
-import { aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas, convitesEnviados, feedbacks } from "../drizzle/schema";
+import { aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas, convitesEnviados, feedbacks, avisosDoAdmin } from "../drizzle/schema";
 import { signDocumentUrl, downloadDocumentFile, apagarArquivoDoDocumento, removeDocumentFile as removeStorageFile, assinarFotos } from "./storage";
 import { conferirArquivoEnviado } from "./espacoDeArquivos";
 import { extractClinicalDocument, textoSemCortes } from "./ai/document-ingestion";
@@ -93,7 +93,7 @@ import { aceitarConvite, convitesParaAceitar, encerrarVinculo, generoDeQuemAtend
 import { conhecerRouter, dadosDaBuscaParaExportar } from "./conhecer";
 import { feriasRouter } from "./ferias";
 import { darMesDaIndicacao, indicacaoRouter, listarIndicacoes } from "./indicacao";
-import { verificarContas } from "./verificador";
+import { PREFIXO_DO_IGNORADO, verificarContas } from "./verificador";
 import { feedbacksRouter } from "./feedbacks";
 import { chavePertenceAoUsuario, fotoPertenceAoUsuario, uidSupabase } from "./storageKeys";
 import { pendenciasDoProntuario } from "../shared/prontuario";
@@ -2326,6 +2326,25 @@ export const appRouter = router({
       if (!db) return null;
       return verificarContas(db);
     }),
+
+    /** "Já vi, ignorar": some da lista e do Telegram até o problema mudar (a marca leva o texto dele). */
+    ignorarAchado: adminProcedure
+      .input(z.object({ marca: z.string().regex(/^[0-9a-f]{40}$/) }))
+      .mutation(async ({ input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        await db.insert(avisosDoAdmin).values({ chave: `${PREFIXO_DO_IGNORADO}${input.marca}` }).onConflictDoNothing();
+        return { success: true } as const;
+      }),
+
+    voltarAMostrarAchado: adminProcedure
+      .input(z.object({ marca: z.string().regex(/^[0-9a-f]{40}$/) }))
+      .mutation(async ({ input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        await db.delete(avisosDoAdmin).where(eq(avisosDoAdmin.chave, `${PREFIXO_DO_IGNORADO}${input.marca}`));
+        return { success: true } as const;
+      }),
 
     /** "Dar 1 mês às duas": o mês grátis da indicação, uma vez, sem mudar o ciclo (server/indicacao.ts). */
     darMesDaIndicacao: adminProcedure

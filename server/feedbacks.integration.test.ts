@@ -109,7 +109,7 @@ describe.runIf(RUN)("feedback das assinantes e avisos do admin (Postgres real)",
     expect(marca).toBeTruthy();
     if (primeira.length) {
       expect(primeira).toEqual(["verificador:2031-03-03"]);
-      expect(telegram.enviar.mock.calls[0][0]).toMatch(/^Verificador semanal do VozInterior: .*\/solicitacoes$/);
+      expect(telegram.enviar.mock.calls[0][0]).toMatch(/^Verificador semanal do VozInterior\n[\s\S]*\nConfira: .*\/solicitacoes$/);
     }
     telegram.enviar.mockClear();
     expect(await rodarAvisosDoAdmin(db, br("2031-03-04 18:00"))).toEqual([]);

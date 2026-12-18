@@ -8,7 +8,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
 import { getDb } from "./db";
-import { verificarContas, type Achado } from "./verificador";
+import { appRouter } from "./routers";
+import type { TrpcContext } from "./_core/context";
+import { PREFIXO_DO_IGNORADO, verificarContas, type Achado } from "./verificador";
 
 const RUN = process.env.RUN_INTEGRATION === "true" && Boolean(process.env.DATABASE_URL);
 const ID = { PSI: 990701, SEM_CADASTRO: 990702, PAC: 990703, SOLTO: 990704, BEM: 990705, ESPERA: 990706, DUPLA_1: 990707, DUPLA_2: 990708 } as const;
@@ -99,8 +101,13 @@ describe.runIf(RUN)("verificador de contas (Postgres real)", () => {
     achados = (await verificarContas((await getDb())!)).achados;
   });
 
+  const marcasIgnoradas: string[] = [];
+
   afterAll(async () => {
     if (!sql) return;
+    if (marcasIgnoradas.length) {
+      await sql`delete from "avisosDoAdmin" where chave in ${sql(marcasIgnoradas.map((m) => PREFIXO_DO_IGNORADO + m))}`;
+    }
     await limpar();
     await sql.end();
   });
@@ -146,5 +153,45 @@ describe.runIf(RUN)("verificador de contas (Postgres real)", () => {
     expect(doCaso("Verif Sem Confirmar")).toMatchObject([{ grupo: "conta", nivel: "atencao", problema: expect.stringMatching(/não confirmou o e-mail/) }]);
     expect(doCaso("Verif Paciente Sumido")).toMatchObject([{ grupo: "emails", nivel: "aviso", problema: expect.stringMatching(/Não entra no app desde/) }]);
     expect(doCaso("Verif Paciente Bem")).toEqual([]);
+  });
+  it("“Já vi, ignorar” tira o item até o problema mudar, e dá para voltar a mostrar", async () => {
+    const db = (await getDb())!;
+    const adm = appRouter.createCaller({
+      user: {
+        id: 990799, openId: "sb:verif-admin", email: "verif-admin@teste.local", name: "Verif Admin",
+        loginMethod: "test", role: "admin", createdAt: new Date(), updatedAt: new Date(), lastSignedIn: new Date(),
+      },
+      aparelhoVerificado: true,
+      req: { protocol: "https", headers: {}, ip: "127.0.0.1", socket: {} },
+      res: { clearCookie: () => {}, cookie: () => {} },
+    } as unknown as TrpcContext);
+    const [t] = await sql`select id from therapists where "userId" = ${ID.PSI}`;
+    const consultas = (lista: Achado[]) => lista.find((a) => a.id === `consultas_sem_desfecho:${t.id}`);
+    const chamadas = (lista: Achado[]) => lista.find((a) => a.id === `chamadas_abertas:${t.id}`);
+
+    const antes = consultas(achados);
+    expect(antes).toMatchObject({ regra: "consultas_sem_desfecho", quantidade: 1, ignorado: false, marca: expect.stringMatching(/^[0-9a-f]{40}$/) });
+    marcasIgnoradas.push(antes!.marca);
+    await adm.admin.ignorarAchado({ marca: antes!.marca });
+    let agora = (await verificarContas(db)).achados;
+    expect(consultas(agora)?.ignorado).toBe(true);
+    expect(chamadas(agora)?.ignorado).toBe(false);
+
+    // Mais uma consulta passada sem desfecho: o texto muda e o item volta.
+    const [sumido] = await sql`select id from patients where "therapistId" = ${t.id} and "lastName" = 'Sumido'`;
+    await sql`insert into appointments ("therapistId", "patientId", "scheduledAt", duration)
+              values (${t.id}, ${sumido.id}, ${new Date(Date.now() - 2 * DIA)}, 50)`;
+    agora = (await verificarContas(db)).achados;
+    expect(consultas(agora)).toMatchObject({ quantidade: 2, ignorado: false, problema: expect.stringMatching(/^2 consultas/) });
+
+    // Ignorar e voltar a mostrar.
+    const depois = consultas(agora)!;
+    marcasIgnoradas.push(depois.marca);
+    await adm.admin.ignorarAchado({ marca: depois.marca });
+    expect(consultas((await verificarContas(db)).achados)?.ignorado).toBe(true);
+    await adm.admin.voltarAMostrarAchado({ marca: depois.marca });
+    expect(consultas((await verificarContas(db)).achados)?.ignorado).toBe(false);
+
+    await expect(adm.admin.ignorarAchado({ marca: "nao-e-marca" })).rejects.toThrow();
   });
 });
