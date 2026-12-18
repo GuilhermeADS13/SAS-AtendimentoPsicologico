@@ -66,7 +66,7 @@ const ESPERADO: Record<Nivel, string[]> = {
     "appointments.setPayment", "appointments.updateStatus", "assinatura.definirVencimento",
     "assinatura.minha", "assinatura.mudarPlano", "chat.threads", "documents.compartilhar",
     "documents.create", "documents.delete", "documents.getByPatient", "documents.textoDoArquivo",
-    "documents.urlDoArquivo", "ferias.criar", "ferias.listar", "ferias.remover",
+    "documents.urlDoArquivo", "feedbacks.enviar", "ferias.criar", "ferias.listar", "ferias.remover",
     "gestao.relatorio", "indicacao.minha", "listaDeEspera.listar", "listaDeEspera.remover", "listaDeEspera.salvar",
     "noteTemplates.clearContrato",
     "noteTemplates.clearModelo", "noteTemplates.getContrato", "noteTemplates.getModelo",
@@ -84,6 +84,7 @@ const ESPERADO: Record<Nivel, string[]> = {
     "admin.assinaturas", "admin.definirFundador", "admin.definirSobMedida", "admin.registrarPix",
     "admin.reviewTherapistRequest", "admin.therapistRequests", "admin.tirarDoSobMedida",
     "admin.contaPorEmail", "admin.trocarEmailDaConta", "admin.indicacoes", "admin.darMesDaIndicacao", "admin.verificarContas",
+    "feedbacks.listar", "feedbacks.marcarLido",
   ],
 };
 

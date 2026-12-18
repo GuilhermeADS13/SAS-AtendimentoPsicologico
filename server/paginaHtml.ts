@@ -77,6 +77,7 @@ export function robotsTxt(base: string): string {
     "Disallow: /financeiro",
     "Disallow: /assinatura",
     "Disallow: /indique",
+    "Disallow: /feedback",
     "Disallow: /solicitacoes",
     "Disallow: /mensagens",
     "Disallow: /consultas",

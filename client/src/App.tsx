@@ -32,6 +32,8 @@ import {
   DeclaracaoDeComparecimento,
   E2EAgentChat,
   EncontrarPsicologa,
+  Feedback,
+  FeedbacksAdmin,
   Financeiro,
   Indique,
   Luma,
@@ -176,6 +178,20 @@ function Router() {
         {() => (
           <TherapistOnly adminOnly>
             <TherapistRequests />
+          </TherapistOnly>
+        )}
+      </Route>
+      <Route path={"/feedback"}>
+        {() => (
+          <TherapistOnly>
+            <Feedback />
+          </TherapistOnly>
+        )}
+      </Route>
+      <Route path={"/feedbacks"}>
+        {() => (
+          <TherapistOnly adminOnly>
+            <FeedbacksAdmin />
           </TherapistOnly>
         )}
       </Route>

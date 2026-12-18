@@ -8,7 +8,7 @@ import { publicProcedure, contaProcedure, protectedProcedure, therapistProcedure
 import { z } from "zod";
 import { STUN_PADRAO, iceServersParaChamada } from "./turn";
 import { getDb } from "./db";
-import { aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas, convitesEnviados } from "../drizzle/schema";
+import { aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas, convitesEnviados, feedbacks } from "../drizzle/schema";
 import { signDocumentUrl, downloadDocumentFile, apagarArquivoDoDocumento, removeDocumentFile as removeStorageFile, assinarFotos } from "./storage";
 import { conferirArquivoEnviado } from "./espacoDeArquivos";
 import { extractClinicalDocument, textoSemCortes } from "./ai/document-ingestion";
@@ -94,6 +94,7 @@ import { conhecerRouter, dadosDaBuscaParaExportar } from "./conhecer";
 import { feriasRouter } from "./ferias";
 import { darMesDaIndicacao, indicacaoRouter, listarIndicacoes } from "./indicacao";
 import { verificarContas } from "./verificador";
+import { feedbacksRouter } from "./feedbacks";
 import { chavePertenceAoUsuario, fotoPertenceAoUsuario, uidSupabase } from "./storageKeys";
 import { pendenciasDoProntuario } from "../shared/prontuario";
 
@@ -409,6 +410,7 @@ export const appRouter = router({
   conhecer: conhecerRouter,
   ferias: feriasRouter,
   indicacao: indicacaoRouter,
+  feedbacks: feedbacksRouter,
 
   /**
    * Chat protegido com o modelo open source configurado no servidor.
@@ -1288,6 +1290,12 @@ export const appRouter = router({
           .filter((m) => m.conversa === c.id)
           .map((m) => ({ quem: m.quem === "user" ? "você" : "Luma", texto: m.texto, em: m.em })),
       }));
+      // O que ela mandou pelo item "Feedback" do menu.
+      dados.feedbacksEnviados = await db
+        .select({ tipo: feedbacks.tipo, texto: feedbacks.texto, enviadoEm: feedbacks.createdAt })
+        .from(feedbacks)
+        .where(eq(feedbacks.userId, ctx.user.id))
+        .orderBy(asc(feedbacks.createdAt));
       // Só para quem não é psicóloga: pacienteDoUsuario também fecha o vínculo de um
       // convite pelo e-mail, e isso não pode acontecer por um clique em "Baixar dados".
       const paciente = perfil ? null : await pacienteDoUsuario(db, ctx.user);

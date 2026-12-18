@@ -11,6 +11,7 @@ import {
 import { eq, and, or, lt, gte, gt, isNull, inArray, asc } from "drizzle-orm";
 import { sendEmail } from "./mailer";
 import { enviarTelegram } from "./telegram";
+import { rodarAvisosDoAdmin } from "./avisosDoAdmin";
 import { contarPacientesCobrados, planoDaPsicologa } from "./assinaturas";
 import { prazoDoAviso, precisaAvisarVencimento, situacaoDaAssinatura } from "../shared/assinatura";
 import { DIAS_DE_TESTE_GRATIS, DIAS_PARA_O_PRIMEIRO_PACIENTE, formatarReais, valorDoPlano } from "../shared/precos";
@@ -1144,11 +1145,14 @@ export function rodarCicloDeNotificacoes(): Promise<void> {
         await sendCancellationAlerts();
         const pedidos = await notifyPendingTherapistRequests();
         const vencimentos = await avisarVencimentosDePlano();
+        // Verificador da semana e feedbacks do mês no Telegram do admin (nunca lança).
+        const bancoDoCiclo = await getDb();
+        const avisosAoAdmin = bancoDoCiclo ? await rodarAvisosDoAdmin(bancoDoCiclo) : [];
         // E-mail semanal do relatório (enviarRelatoriosSemanais) DESLIGADO a pedido do
         // Guilherme em 2026-10-28: liga quando houver cliente no Canto ou no Coro, recolocando
         // aqui `await enviarRelatoriosSemanais()`.
         const result = await processPendingNotifications();
-        console.log("[Notifications] ciclo:", { ...result, solicitacoes: pedidos, vencimentos });
+        console.log("[Notifications] ciclo:", { ...result, solicitacoes: pedidos, vencimentos, avisosAoAdmin });
       } while (rodarDeNovo);
     } catch (error) {
       console.error("[Notifications] erro no ciclo:", error);

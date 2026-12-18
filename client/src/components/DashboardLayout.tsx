@@ -35,7 +35,7 @@ import { AvisoDoPlano } from "./SeuPlano";
 import { ConviteDaPsicologa } from "./ConviteDaPsicologa";
 import { FaixaDaDemonstracaoNoTopo } from "./FaixaDaDemonstracao";
 import { usePalavrasDaConta } from "@/hooks/usePalavrasDaConta";
-import { BadgeCheck, Brain, Calendar, CircleHelp, CreditCard, FileText, Gift, Handshake, LayoutDashboard, LogOut, MessageSquare, PanelLeft, Settings, Stethoscope, UserRound, Users, Video, Wallet } from "lucide-react";
+import { BadgeCheck, Brain, Calendar, CircleHelp, CreditCard, FileText, Gift, Handshake, LayoutDashboard, LogOut, MessageSquare, MessageSquareHeart, PanelLeft, Settings, Stethoscope, UserRound, Users, Video, Wallet } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -76,10 +76,15 @@ const therapistMenu = [
   // Ajuda no menu, não escondida no menu da conta: ninguém abre "Sair" para
   // procurar ajuda — quem precisa dela está com um problema, não indo embora.
   { icon: CircleHelp, label: "Ajuda", path: "/ajuda" },
+  // Feedback para a equipe (17/12/2026): sugestão, problema ou elogio; o admin lê em /feedbacks.
+  { icon: MessageSquareHeart, label: "Feedback", path: "/feedback" },
 ];
 
 // Só a dona da clínica (admin) aprova quem pede acesso profissional.
-const adminMenu = [{ icon: BadgeCheck, label: "Solicitações", path: "/solicitacoes" }];
+const adminMenu = [
+  { icon: BadgeCheck, label: "Solicitações", path: "/solicitacoes" },
+  { icon: MessageSquareHeart, label: "Feedbacks das assinantes", path: "/feedbacks" },
+];
 
 // Menu do paciente: as consultas vêm primeiro (é o que ele abre no dia a dia);
 // o cadastro fica ao lado, para quando mudar telefone/endereço. A videochamada

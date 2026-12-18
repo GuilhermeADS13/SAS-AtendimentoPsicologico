@@ -44,6 +44,8 @@ export const Profile = paginaSobDemanda(() => import("@/pages/Profile"));
 export const Configuracoes = paginaSobDemanda(() => import("@/pages/Configuracoes"));
 export const Assinatura = paginaSobDemanda(() => import("@/pages/Assinatura"));
 export const Indique = paginaSobDemanda(() => import("@/pages/Indique"));
+export const Feedback = paginaSobDemanda(() => import("@/pages/Feedback"));
+export const FeedbacksAdmin = paginaSobDemanda(() => import("@/pages/FeedbacksAdmin"));
 export const MyAppointments = paginaSobDemanda(() => import("@/pages/MyAppointments"));
 export const MyTherapist = paginaSobDemanda(() => import("@/pages/MyTherapist"));
 export const MeusDocumentos = paginaSobDemanda(() => import("@/pages/MeusDocumentos"));

@@ -292,7 +292,7 @@ const therapistSteps: Step[] = [
     path: "/ajuda",
     icon: CircleHelp,
     title: "Ajuda quando precisar",
-    body: "Ficou com dúvida? Aqui estão as respostas mais comuns e o contato do suporte. Você também pode rever este tour por aqui. Bom trabalho! 💜",
+    body: "Ficou com dúvida? Aqui estão as respostas mais comuns e o contato do suporte. Você também pode rever este tour por aqui. Tem uma ideia ou achou um problema? Conte para a equipe em “Feedback”, no menu. Bom trabalho! 💜",
     target: '[data-tour="ajuda"]',
   },
 ];

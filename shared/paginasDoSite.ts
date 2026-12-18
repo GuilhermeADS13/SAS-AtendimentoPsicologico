@@ -103,7 +103,7 @@ export const ROTAS_DO_APP: readonly string[] = [
   "/quanto-cobrar-por-sessao", "/prontuario-em-dia", "/declaracao-de-comparecimento",
   "/encontrar-psicologa", "/psicologas/:id", "/demonstracao", "/demostracao", "/__e2e__/agent-chat",
   "/luma", "/dashboard", "/videocall/:roomId", "/records", "/records/:id", "/appointments", "/financeiro",
-  "/assinatura", "/indique", "/solicitacoes", "/mensagens", "/consultas", "/psicologa", "/documentos", "/profile",
+  "/assinatura", "/indique", "/feedback", "/feedbacks", "/solicitacoes", "/mensagens", "/consultas", "/psicologa", "/documentos", "/profile",
   "/configuracoes", "/rede", "/404",
 ];
 
@@ -134,6 +134,8 @@ export const TITULOS_DO_APP: Readonly<Record<string, string>> = {
   "/financeiro": "Financeiro",
   "/assinatura": "Assinatura",
   "/indique": "Indique colegas",
+  "/feedback": "Feedback",
+  "/feedbacks": "Feedbacks das assinantes",
   "/solicitacoes": "Solicitações",
   "/mensagens": "Mensagens",
   "/consultas": "Minhas consultas",

@@ -5,6 +5,7 @@ import { relations, sql } from "drizzle-orm";
 import type { AnamneseData, TcleData, NoteTemplate } from "../shared/prontuario";
 import type { TipoChavePix } from "../shared/pix";
 import type { GeneroProfissional } from "../shared/genero";
+import type { TipoDeFeedback } from "../shared/feedback";
 
 /**
  * Schema Postgres (Supabase). Colunas em camelCase para casar com os tipos gerados.
@@ -475,6 +476,26 @@ export const convitesEnviados = pgTable(
   },
   (table) => [index("convitesEnviados_enviadoEm").on(table.enviadoEm)],
 );
+
+/** Feedback das assinantes (migração 0064): ver shared/feedback.ts e server/feedbacks.ts. */
+export const feedbacks = pgTable(
+  "feedbacks",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+    tipo: varchar("tipo", { length: 20 }).$type<TipoDeFeedback>().notNull(),
+    texto: text("texto").notNull(),
+    createdAt: timestamp("createdAt", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    lidoEm: timestamp("lidoEm", { withTimezone: true, mode: "date" }),
+  },
+  (table) => [index("feedbacks_userId").on(table.userId), index("feedbacks_createdAt").on(table.createdAt)],
+);
+
+/** Avisos periódicos do admin que já saíram (migração 0064): ver server/avisosDoAdmin.ts. */
+export const avisosDoAdmin = pgTable("avisosDoAdmin", {
+  chave: varchar("chave", { length: 64 }).primaryKey(),
+  enviadoEm: timestamp("enviadoEm", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+});
 
 /**
  * Agendamentos.

@@ -883,6 +883,19 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
     ),
   },
   {
+    pergunta: "Como mando uma sugestão ou aviso de um problema",
+    resposta: (
+      <ul className="list-disc pl-5 space-y-1">
+        <li>
+          No menu, abra <strong>Feedback</strong>. Escolha <strong>Sugestão</strong>, <strong>Problema</strong> ou{" "}
+          <strong>Elogio</strong>, escreva e toque em <strong>“Enviar feedback”</strong>. A equipe do VozInterior lê cada
+          mensagem.
+        </li>
+        <li>Em um problema, conte em qual tela foi e o que você esperava que acontecesse. Não escreva dados de pacientes.</li>
+      </ul>
+    ),
+  },
+  {
     pergunta: "Como troco “psicóloga” por “psicólogo” no sistema",
     resposta: (
       <ul className="list-disc pl-5 space-y-1">

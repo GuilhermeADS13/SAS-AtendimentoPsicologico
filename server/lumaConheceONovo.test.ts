@@ -72,6 +72,9 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
       "dá para bloquear a agenda em dezembro?",
       "como indico uma colega?",
       "onde pego meu link de indicação?",
+      "quero mandar um feedback",
+      "tenho uma sugestão para o sistema",
+      "como reporto um problema?",
     ]) {
       expect(pareceNavegacao(pergunta), pergunta).toBe(true);
     }
@@ -84,6 +87,15 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
     ]) {
       expect(pareceNavegacao(pergunta), pergunta).toBe(false);
     }
+  });
+});
+
+describe("feedback das assinantes (17/12/2026)", () => {
+  it("a Luma da psicóloga sabe que existe a tela Feedback", () => {
+    const semMapa = clinicalSystemPrompt(psicologa, undefined, true, undefined, { navegacao: false });
+    expect(semMapa).toMatch(/Ajuda; Feedback;/);
+    const comMapa = clinicalSystemPrompt(psicologa, undefined, true, undefined, { navegacao: true });
+    expect(comMapa).toMatch(/Feedback \(mandar para a equipe/);
   });
 });
 
