@@ -27,6 +27,7 @@ import { TIPOS_DE_AVISO, avisosComPadrao } from "../shared/avisosPorEmail";
 import { sendEmail } from "./mailer";
 import { celularDaConta, completarCadastroNaConta, gerarLinkDeCadastro, gerarLinkDeRecuperacao, trocarEmailSupabase } from "./supabaseAdmin";
 import { registrarPedidoDoCadastro } from "./pedidoProfissional";
+import { apagarFichasSemProntuario, previaDaRemocao, removerPsicologa } from "./removerPsicologa";
 import { guardarTelefoneDoCadastro } from "./telefoneDoCadastro";
 import { encerrarSessao, encerrarTodasAsSessoes, listarSessoes, sessaoDoToken } from "./sessoesDaConta";
 import {
@@ -2202,6 +2203,8 @@ export const appRouter = router({
         .from(therapists)
         .innerJoin(users, eq(users.id, therapists.userId))
         .leftJoin(assinaturas, eq(assinaturas.therapistId, therapists.id))
+        // Removida pelo admin fica com o perfil (guarda do prontuário), mas sem o papel.
+        .where(inArray(users.role, ["therapist", "admin"]))
         .orderBy(asc(users.name));
       return Promise.all(linhas.map(async (l) => {
         const pacientes = await contarPacientesCobrados(db, l.therapistId);
@@ -2214,6 +2217,7 @@ export const appRouter = router({
           nome: l.nome,
           email: l.email,
           crp: l.crp,
+          ehAdmin: l.role === "admin",
           isento: l.role === "admin" || ehCortesia(l.pagoAte),
           pacientes,
           plano: plano.nome,
@@ -2231,6 +2235,28 @@ export const appRouter = router({
         };
       }));
     }),
+
+    /** O que "Remover" vai apagar e o que vai guardar (server/removerPsicologa.ts). Só lê. */
+    previaDaRemocao: adminProcedure
+      .input(z.object({ therapistId: z.number().int().positive() }))
+      .query(async ({ input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        return previaDaRemocao(db, input.therapistId);
+      }),
+
+    /** Tira o acesso da psicóloga e apaga o que é dela; prontuário fica arquivado (CFP 001/2009). */
+    removerPsicologa: adminProcedure
+      .input(z.object({ therapistId: z.number().int().positive(), confirmacao: z.literal("REMOVER") }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) throw new Error("Database not available");
+        const r = await removerPsicologa(db, input.therapistId);
+        console.info(`[Admin] psicóloga ${input.therapistId} removida pelo admin ${ctx.user.id}`);
+        // Avisa já os pacientes das consultas canceladas, sem esperar o próximo ciclo.
+        if (r.consultasCanceladas && process.env.NOTIFICATIONS_ENABLED === "true") void rodarCicloDeNotificacoes();
+        return r;
+      }),
 
     /**
      * Registra um Pix recebido: soma 1 mês (ou 12, no anual) ao que já estava pago.
@@ -3309,39 +3335,12 @@ export const appRouter = router({
           );
         }
 
-        // Sem prontuário: apaga a ficha e tudo que é dela, numa transação só. Não há
-        // FK no banco (sem cascade), então cada tabela ligada sai aqui. Chat e
+        // Sem prontuário: apaga a ficha e tudo que é dela, numa transação só
+        // (server/removerPsicologa.ts). Chat e
         // conversas da Luma sobre o paciente também saem: sem a ficha ninguém mais
         // os abre (auditoria de 07/12/2026, item 12). A Luma do PRÓPRIO paciente
         // é dele e fica.
-        const idsDasConsultas = apts.map((a) => a.id);
-        const anexos = await db.transaction(async (tx) => {
-          if (idsDasConsultas.length) {
-            await tx.delete(notifications).where(inArray(notifications.appointmentId, idsDasConsultas));
-            await tx.delete(appointmentParticipants).where(inArray(appointmentParticipants.appointmentId, idsDasConsultas));
-            await tx.delete(appointments).where(inArray(appointments.id, idsDasConsultas));
-          }
-          await tx.delete(appointmentParticipants).where(eq(appointmentParticipants.patientId, input.id));
-          await tx.delete(videoCalls).where(eq(videoCalls.patientId, input.id));
-          const doChat = await tx
-            .delete(chatMessages)
-            .where(and(eq(chatMessages.therapistId, therapist[0].id), eq(chatMessages.patientId, input.id)))
-            .returning({ fileKey: chatMessages.fileKey });
-          const daLuma = and(eq(aiConversations.therapistId, therapist[0].id), eq(aiConversations.patientId, input.id));
-          const conversas = await tx.select({ id: aiConversations.id }).from(aiConversations).where(daLuma);
-          if (conversas.length) {
-            const idsDasConversas = conversas.map((c) => c.id);
-            await tx.delete(aiMessageFeedback).where(inArray(
-              aiMessageFeedback.messageId,
-              tx.select({ id: aiMessages.id }).from(aiMessages).where(inArray(aiMessages.conversationId, idsDasConversas)),
-            ));
-            await tx.delete(aiMessages).where(inArray(aiMessages.conversationId, idsDasConversas));
-            await tx.delete(aiConversations).where(daLuma);
-          }
-          await tx.delete(aiMemories).where(and(eq(aiMemories.therapistId, therapist[0].id), eq(aiMemories.patientId, input.id)));
-          await tx.delete(patients).where(eq(patients.id, input.id));
-          return doChat.map((m) => m.fileKey).filter((k): k is string => Boolean(k));
-        });
+        const anexos = await db.transaction((tx) => apagarFichasSemProntuario(tx, therapist[0].id, [input.id]));
         // Arquivo fora do banco: depois do commit, sem travar a exclusão se falhar.
         for (const fileKey of anexos) await removeStorageFile(fileKey);
 

@@ -126,3 +126,19 @@ export async function completarCadastroNaConta(authUid: string, dados: Record<st
   });
   if (error) throw error;
 }
+
+/** Bloqueia o login da conta (cerca de 100 anos). Dá para desbloquear no painel do Supabase. */
+export async function bloquearLogin(authUid: string): Promise<void> {
+  const client = adminClient();
+  if (!client) throw new Error("Serviço de conta indisponível.");
+  const { error } = await client.auth.admin.updateUserById(authUid, { ban_duration: "876000h" });
+  if (error) throw error;
+}
+
+/** Apaga a conta de login. Não tem volta. */
+export async function apagarConta(authUid: string): Promise<void> {
+  const client = adminClient();
+  if (!client) throw new Error("Serviço de conta indisponível.");
+  const { error } = await client.auth.admin.deleteUser(authUid);
+  if (error) throw error;
+}

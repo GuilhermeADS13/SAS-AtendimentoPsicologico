@@ -84,6 +84,7 @@ const ESPERADO: Record<Nivel, string[]> = {
     "admin.assinaturas", "admin.definirFundador", "admin.definirSobMedida", "admin.registrarPix",
     "admin.reviewTherapistRequest", "admin.therapistRequests", "admin.tirarDoSobMedida",
     "admin.contaPorEmail", "admin.trocarEmailDaConta", "admin.indicacoes", "admin.darMesDaIndicacao", "admin.verificarContas",
+    "admin.previaDaRemocao", "admin.removerPsicologa",
     "admin.ignorarAchado", "admin.voltarAMostrarAchado",
     "feedbacks.listar", "feedbacks.marcarLido",
   ],
