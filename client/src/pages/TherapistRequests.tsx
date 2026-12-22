@@ -8,6 +8,7 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { AssinaturasAdmin } from "@/components/AssinaturasAdmin";
 import { TrocarEmailAdmin } from "@/components/TrocarEmailAdmin";
 import { IndicacoesAdmin } from "@/components/IndicacoesAdmin";
+import { RemoverPsicologaAdmin } from "@/components/RemoverPsicologaAdmin";
 import { VerificarContasAdmin } from "@/components/VerificarContasAdmin";
 import { WhatsAppIcon } from "@/components/WhatsAppIcon";
 import { Button } from "@/components/ui/button";
@@ -218,6 +219,8 @@ export default function TherapistRequests() {
             <VerificarContasAdmin />
 
             <AssinaturasAdmin />
+
+            <RemoverPsicologaAdmin />
 
             <IndicacoesAdmin />
 

@@ -83,3 +83,10 @@ export async function removeDocumentFile(fileKey: string): Promise<void> {
   if (!client) return;
   await client.storage.from(DOCS_BUCKET).remove([fileKey]).catch(() => {});
 }
+
+/** Remove a foto do bucket `avatars` (best-effort; não lança). */
+export async function removeAvatarFile(photoKey: string): Promise<void> {
+  const client = storageClient();
+  if (!client) return;
+  await client.storage.from("avatars").remove([photoKey]).catch(() => {});
+}

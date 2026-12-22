@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq, like, sql, type SQL } from "drizzle-orm";
+import { eq, inArray, like, sql, type SQL } from "drizzle-orm";
 import type { getDb } from "./db";
 import { assinaturas, avisosDoAdmin, therapists, users } from "../drizzle/schema";
 import { formatarData } from "@shared/datas";
@@ -97,7 +97,9 @@ export async function verificarContas(db: Db, agora: Date = new Date()): Promise
 
   for (const u of await linhas<{ id: number; name: string | null; email: string | null }>(db, sql`
     select u.id, u.name, u.email from therapists t join users u on u.id = t."userId"
-     where u.role not in ('therapist', 'admin')`)) {
+     where u.role not in ('therapist', 'admin')
+       -- Sem pedido = removida pelo admin (server/removerPsicologa.ts): está certo assim.
+       and exists (select 1 from "therapistRequests" r where r."userId" = u.id)`)) {
     add("cadastro_em_conta_de_paciente", u.id, {
       quem: u.name || u.email || "Conta sem nome", email: u.email,
       problema: "Tem cadastro profissional, mas a conta está como paciente.",
@@ -172,6 +174,7 @@ export async function verificarContas(db: Db, agora: Date = new Date()): Promise
       join therapists t on t.id = a."therapistId"
       join users tu on tu.id = t."userId"
      where a.status = 'scheduled' and a."scheduledAt" < now() - interval '1 day'
+       and tu.role in ('therapist', 'admin')
      group by t.id, tu.name, tu.email`)) {
     const n = Number(a.n);
     add("consultas_sem_desfecho", a.therapistId, {
@@ -189,6 +192,7 @@ export async function verificarContas(db: Db, agora: Date = new Date()): Promise
       join therapists t on t.id = v."therapistId"
       join users tu on tu.id = t."userId"
      where v.status in ('waiting', 'active') and v."createdAt" < now() - interval '1 day'
+       and tu.role in ('therapist', 'admin')
      group by t.id, tu.name, tu.email`)) {
     const n = Number(v.n);
     add("chamadas_abertas", v.therapistId, {
@@ -285,7 +289,9 @@ export async function verificarContas(db: Db, agora: Date = new Date()): Promise
     })
     .from(therapists)
     .innerJoin(users, eq(users.id, therapists.userId))
-    .leftJoin(assinaturas, eq(assinaturas.therapistId, therapists.id));
+    .leftJoin(assinaturas, eq(assinaturas.therapistId, therapists.id))
+    // Removida pelo admin fica com o perfil, sem o papel: não tem assinatura a cobrar.
+    .where(inArray(users.role, ["therapist", "admin"]));
   for (const c of contas) {
     if (c.role === "admin" || ehCortesia(c.pagoAte)) continue;
     const quem = c.nome || `Psicóloga ${c.therapistId}`;
