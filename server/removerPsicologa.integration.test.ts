@@ -135,6 +135,16 @@ describe.runIf(RUN)("remover psicóloga (Postgres real)", () => {
     await expect(remover(ana)).rejects.toThrow(/já foi removida/);
   });
 
+  it("removida com prontuário guardado não vira \"conta de paciente sem psicóloga\" no verificador", async () => {
+    const p = await paciente(ana, "ComConsulta");
+    await consulta(ana, p, -DIA, "completed");
+    await remover(ana);
+    // A regra só olha contas com mais de 7 dias.
+    await sql`update users set "createdAt" = now() - interval '30 days' where id = ${ID.ANA}`;
+    const r = await chamar(ID.ADMIN, "admin").verificarContas();
+    expect(r?.achados.filter((a) => a.id === `conta_sem_psicologa:${ID.ANA}`)).toEqual([]);
+  });
+
   it("sem nenhum prontuário, a conta sai por inteiro", async () => {
     await paciente(ana, "SemNada");
     expect(await remover(ana)).toMatchObject({ contaApagada: true, pacientesApagados: 1, pacientesArquivados: 0 });

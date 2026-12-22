@@ -144,6 +144,8 @@ export async function verificarContas(db: Db, agora: Date = new Date()): Promise
        and not exists (select 1 from patients p where p."userId" = u.id)
        and not exists (select 1 from patients p where p."userId" is null and lower(trim(p.email)) = lower(trim(u.email)))
        and not exists (select 1 from "therapistRequests" r where r."userId" = u.id)
+       -- Psicóloga removida com prontuário guardado (server/removerPsicologa.ts): perfil fica, papel vira "user".
+       and not exists (select 1 from therapists t where t."userId" = u.id)
        and not exists (select 1 from "pedidosParaConhecer" pc where pc."pacienteUserId" = u.id)`)) {
     add("conta_sem_psicologa", u.id, {
       quem: u.name || u.email || "Conta sem nome", email: u.email,
