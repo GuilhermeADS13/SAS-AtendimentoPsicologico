@@ -830,6 +830,29 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
     ),
   },
   {
+    pergunta: "O nome dos meus pacientes vai para a IA quando uso a Luma",
+    resposta: (
+      <ul className="list-disc pl-5 space-y-1">
+        <li>
+          O <strong>Vigia</strong> troca por códigos o nome dos pacientes do seu cadastro antes
+          de a pergunta sair, e o nome volta na resposta. Está sempre ligado.
+        </li>
+        <li>
+          CPF, CNPJ, cartão, chave Pix, CEP, telefone e e-mail digitados na conversa são
+          retirados.
+        </li>
+        <li>
+          Um apelido diferente do nome, ou alguém que não está no cadastro, pode passar. Na
+          conversa, prefira o nome como está na ficha.
+        </li>
+        <li>
+          Em <strong>Configurações da conta</strong>, o cartão <strong>“Vigia da Luma”</strong>{" "}
+          mostra o que foi protegido nos últimos 30 dias.
+        </li>
+      </ul>
+    ),
+  },
+  {
     pergunta: "Como mando mensagem para o paciente",
     resposta: (
       <ul className="list-disc pl-5 space-y-1">

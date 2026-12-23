@@ -59,6 +59,7 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
   it("as perguntas sobre elas trazem o mapa", () => {
     for (const pergunta of [
       "como gero o recibo?",
+      "o que é o Vigia?",
       "tem lista de espera?",
       "como importo a planilha?",
       "como instalo o app?",

@@ -276,6 +276,13 @@ const therapistSteps: Step[] = [
   },
   {
     path: "/configuracoes",
+    icon: ShieldCheck,
+    title: "Vigia da Luma",
+    body: "Quando você me faz uma pergunta, eu uso uma IA de fora do Brasil. Antes de a pergunta sair, o Vigia troca por códigos o nome dos pacientes do seu cadastro e retira CPF, telefone e e-mail. Na minha resposta, o nome volta. Aqui você vê o que ele protegeu nos últimos 30 dias.",
+    target: '[data-tour="config-vigia"]',
+  },
+  {
+    path: "/configuracoes",
     icon: Smartphone,
     title: "Instalar como app",
     body: "Coloque o VozInterior na tela inicial do celular ou do computador e abra direto, como um aplicativo. Toque em “Instalar o app”; se o botão não aparecer, siga a dica que fica aqui (no iPhone, é pelo Safari). O atalho também fica no menu, em “Instalar o app”.",

@@ -36,24 +36,32 @@ const INICIAL_MAIUSCULA = new RegExp("^\\p{Lu}", "u");
 const PARTICULAS = new Set(["da", "de", "do", "das", "dos", "e", "di", "del", "van", "von"]);
 
 /**
- * Nomes que também são palavra do dia a dia, e palavras que são o começo de algum
- * nome ("marca" de Marçal, "mais" de Maísa). Na conversa, só contam como nome com
- * inicial maiúscula ou logo depois de outra palavra de nome. Sem acento.
+ * Nomes que também são palavra do dia a dia ("passos", "leite"), e palavras que são o
+ * começo de algum nome ("Gera" de Geraldo, "mais" de Maísa). Na conversa, só contam
+ * como nome com inicial maiúscula ou logo depois de outra palavra de nome, e nunca
+ * como apelido. Sem acento. Nome que não está aqui sai sempre: na dúvida, protege.
  */
 const PALAVRAS_COMUNS = new Set(
   (
-    "abril ali alma amada amado anjos aurora barra barros bela bento branco bravo caldas campo campos caro chaves clara " +
-    "conceicao costa cruz deus dia dias domingos dores esperanca esta estar este estrela feliz filho flor flora flores " +
-    "fonte fontes franco gloria graca guerra hora ida iris jesus junior justo leal lia linda lua luna luz machado maio " +
-    "mais mar marca marcar marco margarida marque mata mel monte moreno nascimento natal neto nobre para paz pedra pena " +
-    "pinto ponte porto prado preto primo ramos real reis rios rocha rosa rosario sales sara santo santos segundo serena " +
-    "serra sobrinho socorro sol terceiro vale veio vila violeta vitoria"
+    "abra abril adia alegre alegria ali alma amada amado anjos aurora barra barros bela belo bento bom branco bravo " +
+    "calado caldas caminha campo campos caro casa chaves clara conceicao costa cruz dara deus dia dias domingos dores " +
+    "edite esperanca esta estar este estrela feliz fiel filho flor flora flores fonte fontes forte fortes franca " +
+    "franco gentil gera gloria graca grande guerra guia hora ida iris jardim jesus junior justo leal leia leite lemos " +
+    "lia libera linda lua luna luz machado maio mais mar marca marcar marco margarida marque mata mel monte moreno " +
+    "nascimento natal neto nobre novo ouro paixao para parente passos pastor paz pedra pena pequeno pessoa pinto " +
+    "ponte porto prado prata preto primo quadros ramos real reis rios rocha rosa rosario sala sales salva santo " +
+    "santos sara segundo sera serena serra sobrinho socorro sol tais terceiro terra vale veio velho verde vila " +
+    "violeta vitoria"
   ).split(" "),
 );
 
 const semAcento = (t: string) => t.normalize("NFD").replace(ACENTO, "").toLowerCase();
 const minuscula = (t: string) => t.normalize("NFC").toLowerCase();
 const escaparRegex = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** O que vem antes de "Luma" quando é uma paciente com esse nome ("remarque a Luma"). */
+const ANTES_DE_PACIENTE = new RegExp("(?<!\\p{L})(?:a|à|da|de|na|com|pra|para|e)\\s+$", "iu");
+const PALAVRA_SEGUINTE = new RegExp("^\\s+([\\p{L}\\p{M}]+)", "u");
 
 /** O código como o modelo costuma devolver: com ou sem colchetes, com `\_` do markdown. */
 const CODIGO = /\\?\[?\bNOME\\?_(\d{1,4})(?!\d)\\?\]?/gi;
@@ -106,7 +114,7 @@ export class Vigia {
   }
 
   /**
-   * Texto nosso (prompt do sistema, resultado de ferramenta): só o nome completo,
+   * Texto nosso (prompt do sistema e das ferramentas): só o nome completo,
    * igual ao cadastro. "dias", "rosa" e "campos" ali são palavras, não sobrenomes.
    */
   trocarNomeCompleto(texto: string): string {
@@ -120,18 +128,40 @@ export class Vigia {
     );
   }
 
+  /**
+   * O que vai e volta das ferramentas: além do nome completo, a palavra que já virou
+   * código nesta pergunta. A proposta de agendar repete a observação que ela ditou
+   * ("Ana pediu à tarde"), com o primeiro nome sozinho.
+   */
+  trocarNaFerramenta(texto: string): string {
+    return this.trocarNomeCompleto(texto).replace(PALAVRA, (palavra) => {
+      const chave = semAcento(palavra);
+      const codigo = this.codigos.get(chave);
+      const ehNome = INICIAL_MAIUSCULA.test(palavra) && minuscula(palavra) === minuscula(this.palavras.get(chave) ?? palavra);
+      return codigo && ehNome ? codigo : palavra;
+    });
+  }
+
   /** Texto livre (o que ela escreveu e o que a Luma respondeu): palavra por palavra. */
   trocarNaConversa(texto: string): string {
     if (!this.palavras.size) return texto;
     let fimDoNomeAnterior = -1;
     return texto.replace(PALAVRA, (palavra, posicao: number) => {
       const chave = semAcento(palavra);
+      if (chave === "luma" && this.ehAAssistente(texto, posicao, posicao + palavra.length)) return palavra;
       const colada = fimDoNomeAnterior >= 0 && /^\s+$/.test(texto.slice(fimDoNomeAnterior, posicao));
       const codigo = this.codigoNaConversa(palavra, chave, colada);
       // "Maria da Silva": a partícula não interrompe o nome.
       if (codigo || (colada && PARTICULAS.has(chave))) fimDoNomeAnterior = posicao + palavra.length;
       return codigo ?? palavra;
     });
+  }
+
+  /** "Luma, marque a Ana" fala com a assistente, mesmo se ela atende uma Luma. */
+  private ehAAssistente(texto: string, inicio: number, fim: number): boolean {
+    const seguinte = PALAVRA_SEGUINTE.exec(texto.slice(fim))?.[1];
+    const comSobrenome = seguinte != null && this.palavras.has(semAcento(seguinte));
+    return !comSobrenome && !ANTES_DE_PACIENTE.test(texto.slice(0, inicio));
   }
 
   private codigoNaConversa(palavra: string, chave: string, colada: boolean): string | null {
@@ -162,10 +192,12 @@ export class Vigia {
       return content.map((parte) => (typeof parte?.text === "string" ? { ...parte, text: troca(parte.text) } : parte));
     };
     for (const m of corpo.messages) {
-      const daConversa = m.role === "user" || m.role === "assistant";
-      m.content = trocar(m.content, (t) => (daConversa ? this.trocarNaConversa(t) : this.trocarNomeCompleto(t)));
+      m.content = trocar(m.content, (t) => {
+        if (m.role === "user" || m.role === "assistant") return this.trocarNaConversa(t);
+        return m.role === "tool" ? this.trocarNaFerramenta(t) : this.trocarNomeCompleto(t);
+      });
       for (const chamada of m.tool_calls ?? []) {
-        if (chamada.function?.arguments) chamada.function.arguments = this.trocarNaConversa(chamada.function.arguments);
+        if (chamada.function?.arguments) chamada.function.arguments = this.trocarNaFerramenta(this.trocarNaConversa(chamada.function.arguments));
       }
     }
     const sistema = corpo.messages.find((m) => m.role === "system");

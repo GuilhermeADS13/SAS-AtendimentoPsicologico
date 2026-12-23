@@ -79,6 +79,60 @@ describe("nomes na conversa", () => {
     expect(vigia.trocarNomeCompleto("sem consulta há 30 dias. Paciente: Rosa Dias.")).toBe("sem consulta há 30 dias. Paciente: [NOME_1] [NOME_2].");
   });
 
+  it("a observação da consulta volta pela ferramenta com o primeiro nome sozinho: sai também", () => {
+    const vigia = new Vigia(PACIENTES);
+    vigia.trocarNaConversa("agende a Rosa Dias amanhã, com a observação: Rosa pediu à tarde");
+    expect(vigia.trocarNaFerramenta('Agendar com Rosa Dias, há 30 dias sem vir. Observação: "Rosa pediu à tarde".')).toBe(
+      'Agendar com [NOME_1] [NOME_2], há 30 dias sem vir. Observação: "[NOME_1] pediu à tarde".',
+    );
+  });
+
+  describe("palavra que não é nome fica no texto", () => {
+    const vigia = () =>
+      new Vigia([
+        { firstName: "Ana", lastName: "Passos" },
+        { firstName: "Geraldo", lastName: "Leite" },
+        { firstName: "Abraão", lastName: "Pessoa" },
+        { firstName: "Rafaela", lastName: "Torres" },
+        { firstName: "Luma", lastName: "Costa" },
+      ]);
+
+    it.each([
+      "quais os passos para cadastrar um paciente?",
+      "quanto cada pessoa pagou?",
+      "Gera o relatório da semana",
+      "Abra a agenda de amanhã",
+      "Luma, o que tenho hoje?",
+      "oi Luma, bom dia",
+    ])("%s", (texto) => {
+      expect(vigia().trocarNaConversa(texto)).toBe(texto);
+    });
+
+    it.each([
+      ["o Passos confirmou?", "o [NOME_1] confirmou?"],
+      ["geraldo leite faltou", "[NOME_1] [NOME_2] faltou"],
+      ["Rafa faltou hoje", "[NOME_1] faltou hoje"],
+      ["a torres remarcou", "a [NOME_1] remarcou"],
+      ["Luma, remarque a Luma para sexta", "Luma, remarque a [NOME_1] para sexta"],
+      ["Luma Costa confirmou?", "[NOME_1] [NOME_2] confirmou?"],
+    ])("mas o nome sai: %s", (texto, esperado) => {
+      expect(vigia().trocarNaConversa(texto)).toBe(esperado);
+    });
+  });
+
+  it("cadastro em maiúsculas (planilha importada) e nome sem acento", () => {
+    const vigia = new Vigia([{ firstName: "INÊS", lastName: "ROCHA" }]);
+    const saida = vigia.trocarNaConversa("a Ines Rocha confirmou? e a inês?");
+    expect(saida).toBe("a [NOME_1] [NOME_2] confirmou? e a [NOME_1]?");
+    expect(vigia.devolver("[NOME_1] [NOME_2] confirmou.")).toBe("INÊS ROCHA confirmou.");
+  });
+
+  it("duas pacientes com o mesmo primeiro nome: a Luma vê que são duas", () => {
+    const vigia = new Vigia([...PACIENTES, { firstName: "Ana", lastName: "Lima" }]);
+    expect(vigia.trocarNaConversa("remarque a Ana")).toBe("remarque a [NOME_1]");
+    expect(vigia.trocarNaFerramenta("Ana Souza; Ana Lima")).toBe("[NOME_1] [NOME_2]; [NOME_1] [NOME_3]");
+  });
+
   it("aceita o código como o modelo costuma devolver", () => {
     const { vigia } = conversa("a Ana");
     for (const jeito of ["[NOME_1]", "NOME_1", "\\[NOME\\_1\\]", "[nome_1]"]) expect(vigia.devolver(`Oi, ${jeito}!`)).toBe("Oi, Ana!");

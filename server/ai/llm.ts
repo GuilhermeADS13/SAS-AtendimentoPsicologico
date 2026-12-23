@@ -546,7 +546,7 @@ export function pareceNavegacao(mensagem: string): boolean {
   // Receita Saúde e Carnê-Leão: o arquivo de recibos do mês; lembretes pelo WhatsApp; férias (2026-11-19).
   // "Férias" sozinha não conta: "o paciente voltou das férias" é assunto clínico. Nem
   // "indicação" sozinha ("indicação de psiquiatra"): só o programa de indicar colega.
-  return /\bonde\b|\bcomo\s+(?:eu\s+)?(?:faço|faco|vejo|acho|encontro|acesso|entro|abro|uso|mudo|troco|altero|cadastr|configur|edito|atualizo|coloc|envi|mand|adicion|anex|carreg|upload|sub|cri|compartilh|baix|ger|import|instal|inclu|emit|imprim|tir)|\b(?:recibo|planilha|lista de espera|aplicativo|app|aparecer na busca|novos pacientes|primeira conversa|mural|aba rede|menu rede|convites? enviados?|convidar (?:alguém|alguem|pacientes?)|receita sa[úu]de|carn[êe][- ]?le[ãa]o|lembretes? de amanh[ãa]?|minhas f[ée]rias|marcar (?:as |minhas )?f[ée]rias|bloquear (?:a agenda|dias|uns dias|um per[ií]odo)|indi(?:car|co|que) (?:uma |a |outra )?colegas?|link de indica[çc][ãa]o|programa de indica[çc][ãa]o|feedback|sugest[ãa]o (?:para|pro|ao) (?:o )?(?:sistema|app|vozinterior)|report(?:ar|o) (?:um )?(?:problema|erro|bug))\b/i.test(
+  return /\bonde\b|\bcomo\s+(?:eu\s+)?(?:faço|faco|vejo|acho|encontro|acesso|entro|abro|uso|mudo|troco|altero|cadastr|configur|edito|atualizo|coloc|envi|mand|adicion|anex|carreg|upload|sub|cri|compartilh|baix|ger|import|instal|inclu|emit|imprim|tir)|\b(?:recibo|planilha|lista de espera|aplicativo|app|aparecer na busca|novos pacientes|primeira conversa|mural|aba rede|menu rede|convites? enviados?|convidar (?:alguém|alguem|pacientes?)|receita sa[úu]de|carn[êe][- ]?le[ãa]o|lembretes? de amanh[ãa]?|minhas f[ée]rias|marcar (?:as |minhas )?f[ée]rias|bloquear (?:a agenda|dias|uns dias|um per[ií]odo)|indi(?:car|co|que) (?:uma |a |outra )?colegas?|link de indica[çc][ãa]o|programa de indica[çc][ãa]o|vigia|feedback|sugest[ãa]o (?:para|pro|ao) (?:o )?(?:sistema|app|vozinterior)|report(?:ar|o) (?:um )?(?:problema|erro|bug))\b/i.test(
     mensagem,
   );
 }
@@ -972,22 +972,4 @@ export async function runOpenSourceAgent(
   if (!pendingAction) setCachedAgentResponse(cacheKey, response);
   recordAgentRequest(Date.now() - startedAt, "success");
   return response;
-}
-
-export async function generateOpenSourceReply(
-  messages: OpenSourceChatMessage[],
-  config = getOpenSourceLlmConfig(),
-): Promise<{ content: string; model: string }> {
-  if (!messages.some(message => message.role === "user")) {
-    throw new Error("A conversa precisa conter uma mensagem do usuário");
-  }
-
-  const model = createOpenSourceChatModel(config);
-  const response = await model.invoke(
-    messages.map(message => [message.role, message.content] as const),
-  );
-  const content = contentToText(response.content).trim();
-
-  if (!content) throw new Error("O modelo não retornou conteúdo");
-  return { content, model: config.model };
 }
