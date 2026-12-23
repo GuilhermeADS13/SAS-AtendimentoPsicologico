@@ -96,6 +96,17 @@ describe("consulta de um paciente pelo nome", () => {
     expect(agenda).toHaveProperty("aviso", expect.stringContaining("DIFERENTES"));
   });
 
+  it("o aviso vale também para pagamentos em aberto, quem sumiu e prontuários", async () => {
+    const antiga = new Date("2026-01-06T01:00:00Z");
+    const pacientes = [linha(1, "Ana", "Passos"), linha(2, "Ana", "Lima")].map((p) => ({ ...p, createdAt: antiga, dischargedAt: null, dischargeSummary: null }));
+    const listas = await Promise.all([
+      readPendenciasFinanceiras(psicologa, banco([{ quantidade: 2, centavos: 30000, semValor: 0 }], pacientes)),
+      readPacientesSemRetorno(psicologa, 30, banco(pacientes, [])),
+      readProntuariosIncompletos(psicologa, banco(pacientes)),
+    ]);
+    for (const lista of listas) expect(lista).toHaveProperty("aviso", expect.stringContaining("DIFERENTES"));
+  });
+
   it("a mesma Ana em duas consultas não gera aviso", async () => {
     const agenda = await readTherapistAgenda(psicologa, banco([linha(1, "Ana", "Passos"), { ...linha(1, "Ana", "Passos"), id: 9 }, linha(3, "Geraldo", "Leite")]));
     expect(agenda).not.toHaveProperty("aviso");
