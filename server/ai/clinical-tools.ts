@@ -75,6 +75,8 @@ function parseHorarioSP(raw: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+// Toda data que a Luma lê passa por aqui. Em UTC, a conta ficava com o modelo, e ele
+// dizia "17:00 (horário de Brasília)" para uma consulta das 14:00.
 function fmtSP(d: Date, full = true): string {
   return d.toLocaleString("pt-BR", full
     ? { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" }
@@ -248,8 +250,9 @@ export async function readTherapistAgenda(ctx: AiAccessContext, dbOverride?: Db)
     .orderBy(appointments.scheduledAt)
     .limit(15);
 
-  const consultas = rows.map(({ price, paid, firstName, lastName, confirmedAt, ...rest }) => ({
+  const consultas = rows.map(({ scheduledAt, price, paid, firstName, lastName, confirmedAt, ...rest }) => ({
     ...rest,
+    horario: fmtSP(scheduledAt),
     paciente: `${firstName} ${lastName}`.trim(),
     valor: price != null ? formatarBRL(price) : "não definido",
     pago: paid,
@@ -259,7 +262,7 @@ export async function readTherapistAgenda(ctx: AiAccessContext, dbOverride?: Db)
   }));
 
   return {
-    agora: agora.toISOString(),
+    agora: `${fmtSP(agora)} (horário de Brasília)`,
     proximaConsulta: consultas[0] ?? null,
     totalProximas: consultas.length,
     naoConfirmadas: consultas.filter(c => !c.confirmadaPeloPaciente).length,
@@ -342,7 +345,7 @@ export async function readPacientesSemRetorno(ctx: AiAccessContext, diasSemConta
     return [{
       paciente: `${paciente.firstName} ${paciente.lastName}`.trim(),
       patientId: paciente.id,
-      ultimaConsulta: ultima?.scheduledAt.toISOString() ?? null,
+      ultimaConsulta: ultima ? fmtSP(ultima.scheduledAt) : null,
       diasSemConsulta: ultima ? Math.floor((agora - ultima.scheduledAt.getTime()) / 86400000) : null,
       // Distingue "parou de vir" de "nunca chegou a marcar a primeira": a conversa
       // com o paciente e outra, e a Luma precisa saber a diferenca.
@@ -400,8 +403,9 @@ export async function readPendenciasFinanceiras(ctx: AiAccessContext, dbOverride
     totalAReceber: formatarBRL(Number(totais?.centavos ?? 0)),
     semValorDefinido: Number(totais?.semValor ?? 0),
     ...(total > rows.length ? { observacao: `A lista mostra as ${rows.length} mais antigas; os totais contam todas as ${total}.` } : {}),
-    consultas: rows.map(({ price, firstName, lastName, ...rest }) => ({
+    consultas: rows.map(({ scheduledAt, price, firstName, lastName, ...rest }) => ({
       ...rest,
+      horario: fmtSP(scheduledAt),
       paciente: `${firstName} ${lastName}`.trim(),
       valor: price != null ? formatarBRL(price) : "não definido",
     })),
@@ -444,7 +448,7 @@ export async function readProntuariosIncompletos(ctx: AiAccessContext, dbOverrid
     return [{
       patientId: p.id,
       paciente: `${p.firstName} ${p.lastName}`.trim(),
-      cadastradoEm: p.createdAt.toISOString(),
+      cadastradoEm: fmtSP(p.createdAt, false),
       faltando,
     }];
   }).sort((a, b) => b.faltando.length - a.faltando.length);
@@ -501,10 +505,12 @@ export async function readPatientAppointments(
   return {
     psicologoResponsavel,
     proximaConsulta: proxima
-      ? { id: proxima.id, scheduledAt: proxima.scheduledAt, duration: proxima.duration }
+      ? { id: proxima.id, horario: fmtSP(proxima.scheduledAt), duration: proxima.duration }
       : null,
-    consultas: rows.map(({ price, paid, ...rest }) => ({
+    consultas: rows.map(({ scheduledAt, confirmedAt, price, paid, ...rest }) => ({
       ...rest,
+      horario: fmtSP(scheduledAt),
+      confirmadaEm: confirmedAt ? fmtSP(confirmedAt, false) : null,
       valor: price != null ? formatarBRL(price) : `não definido — ${comQuemConfirmar}`,
       pago: paid,
     })),
