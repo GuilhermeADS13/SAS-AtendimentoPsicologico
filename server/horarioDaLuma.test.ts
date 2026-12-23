@@ -13,6 +13,7 @@ import {
   readProntuariosIncompletos,
   readTherapistAgenda,
 } from "./ai/clinical-tools";
+import { clinicalSystemPrompt } from "./ai/llm";
 
 const psicologa = { userId: 7, role: "therapist" as const, therapistId: 11 };
 
@@ -80,5 +81,23 @@ describe("horário que a Luma recebe", () => {
     expect(prontuarios.pacientes[0].cadastradoEm).toBe("05/01/2026, 22:00");
 
     expect(JSON.stringify([sumidos, pendencias, prontuarios])).not.toMatch(DATA_EM_UTC);
+  });
+});
+
+describe("consulta de um paciente pelo nome", () => {
+  const linha = (id: number, firstName: string, lastName: string) => ({ ...consulta(new Date("2027-12-28T17:00:00Z")), id, patientId: id, firstName, lastName });
+
+  it("a Luma procura na agenda antes de pedir o seletor", () => {
+    expect(clinicalSystemPrompt(psicologa, undefined, true)).toContain("procure primeiro na agenda da própria profissional");
+  });
+
+  it("duas Anas: a agenda avisa que são pessoas diferentes", async () => {
+    const agenda = await readTherapistAgenda(psicologa, banco([linha(1, "Ana", "Passos"), linha(2, "ana clara", "Lima"), linha(3, "Geraldo", "Leite")]));
+    expect(agenda).toHaveProperty("aviso", expect.stringContaining("DIFERENTES"));
+  });
+
+  it("a mesma Ana em duas consultas não gera aviso", async () => {
+    const agenda = await readTherapistAgenda(psicologa, banco([linha(1, "Ana", "Passos"), { ...linha(1, "Ana", "Passos"), id: 9 }, linha(3, "Geraldo", "Leite")]));
+    expect(agenda).not.toHaveProperty("aviso");
   });
 });

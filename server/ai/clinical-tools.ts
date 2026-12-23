@@ -261,8 +261,16 @@ export async function readTherapistAgenda(ctx: AiAccessContext, dbOverride?: Db)
     confirmadaPeloPaciente: confirmedAt != null,
   }));
 
+  // Com o nome em código, o modelo juntava as duas Anas numa pessoa só. O aviso vai
+  // junto dos dados porque, no prompt, ele não seguia.
+  const pacientesNaAgenda = new Set(rows.map(r => r.patientId)).size;
+  const primeirosNomes = new Set(rows.map(r => r.firstName.trim().split(/\s+/)[0].toLowerCase())).size;
+
   return {
     agora: `${fmtSP(agora)} (horário de Brasília)`,
+    ...(primeirosNomes < pacientesNaAgenda
+      ? { aviso: "Há pacientes DIFERENTES com o mesmo primeiro nome. Diga sempre o nome completo de cada um." }
+      : {}),
     proximaConsulta: consultas[0] ?? null,
     totalProximas: consultas.length,
     naoConfirmadas: consultas.filter(c => !c.confirmadaPeloPaciente).length,
