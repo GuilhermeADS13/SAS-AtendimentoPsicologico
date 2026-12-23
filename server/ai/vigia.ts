@@ -83,11 +83,14 @@ const escaparRegex = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const ANTES_DE_PACIENTE = new RegExp("(?<!\\p{L})(?:a|à|da|de|na|com|pra|para|e)\\s+$", "iu");
 const PALAVRA_SEGUINTE = new RegExp("^\\s+([\\p{L}\\p{M}]+)", "u");
 
-/** O código como o modelo costuma devolver: com ou sem colchetes, com `\_` do markdown. */
-const CODIGO = /\\?\[?\bNOME\\?_(\d{1,4})(?!\d)\\?\]?/gi;
+/**
+ * O código como o modelo devolve: sem colchetes, com `\_` do markdown, ou embaralhado
+ * como a Groq já fez ("[NOME 1 [NOME 2]]"). O separador pode vir como espaço ou hífen.
+ */
+const CODIGO = /(\\?\[+\s?)?\bNOME([\s_\\\u2010-\u2015-]*)(\d{1,4})(?!\d)(?:\s?\\?\])*/gi;
 
 const AVISO_AO_MODELO =
-  "\n\nNOMES: por privacidade, cada palavra do nome de um paciente vem como código, ex.: [NOME_1] ou [NOME_1] [NOME_2]. Use o código como se fosse o nome, copiado exatamente como veio, e não comente que é um código.";
+  "\n\nNOMES: por privacidade, cada palavra do nome de um paciente vem como código, ex.: [NOME_1] ou [NOME_1] [NOME_2]. Use o código como se fosse o nome, copiado exatamente como veio, com os colchetes e o sublinhado, e não comente que é um código.";
 
 type Mensagem = { role?: string; content?: unknown; tool_calls?: Array<{ function?: { arguments?: string } }> };
 
@@ -218,7 +221,12 @@ export class Vigia {
 
   /** Põe os nomes de volta. Código que não existe (inventado pelo modelo) vira "paciente". */
   devolver(texto: string): string {
-    return texto.replace(CODIGO, (_codigo, n: string) => this.originais[Number(n) - 1] ?? "paciente");
+    return texto.replace(CODIGO, (codigo: string, colchete: string | undefined, separador: string, n: string) => {
+      const nome = this.originais[Number(n) - 1];
+      // "o nome 1 da lista" e "NOME 2026" são texto comum, não código.
+      if (!colchete && !separador.includes("_") && !(nome && codigo.startsWith("NOME"))) return codigo;
+      return nome ?? "paciente";
+    });
   }
 
   private protegerPedido(corpo: { messages: Mensagem[] }): void {

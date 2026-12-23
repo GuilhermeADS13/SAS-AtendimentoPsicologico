@@ -189,6 +189,20 @@ describe("nomes na conversa", () => {
     expect(vigia.trocarNaFerramenta("Ana Souza; Ana Lima")).toBe("[NOME_1] [NOME_2]; [NOME_1] [NOME_3]");
   });
 
+  it.each([
+    ["**[NOME 1 [NOME 2]]**", "**Ana Souza**"],
+    ["[NOME_1 NOME_2]", "Ana Souza"],
+    ["[NOME\u202f1] e [Nome-2]", "Ana e Souza"],
+    ["NOME 1 vem às 14h", "Ana vem às 14h"],
+    ["[ NOME_2 ] às 14h", "Souza às 14h"],
+    ["o nome 1 da lista", "o nome 1 da lista"],
+    ["NOME 2026", "NOME 2026"],
+  ])("código embaralhado pelo modelo: %s", (resposta, esperado) => {
+    const vigia = new Vigia(PACIENTES);
+    vigia.trocarNaConversa("a Ana Souza vem?");
+    expect(vigia.devolver(resposta)).toBe(esperado);
+  });
+
   it("aceita o código como o modelo costuma devolver", () => {
     const { vigia } = conversa("a Ana");
     for (const jeito of ["[NOME_1]", "NOME_1", "\\[NOME\\_1\\]", "[nome_1]"]) expect(vigia.devolver(`Oi, ${jeito}!`)).toBe("Oi, Ana!");
