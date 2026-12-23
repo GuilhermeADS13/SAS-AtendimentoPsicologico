@@ -57,18 +57,20 @@ const PALAVRAS_COMUNS = new Set(
  */
 const APELIDOS = new Map<string, RegExp>(
   Object.entries({
-    adri: /^adri/, ale: /^ale(?:x|ss)/, aninha: /^ana$/, bea: /^beatri/, bel: /^isab/, bela: /^isab/, beto: /berto$/,
-    bia: /^(?:beatri|bia)/, biel: /^gabriel$/, cadu: /^carlos$/, cami: /^cami/, carlinhos: /^carlos$/, carol: /^carol/,
-    chico: /^francisco$/, cris: /^ch?ris/, dani: /^dani/, debi: /^debora/, dri: /^adri/, drica: /^adri/, duda: /^eduard/,
-    dudu: /^eduardo$/, edu: /^eduard/, fabi: /^fabi/, fe: /^(?:fernand|fel?i)/, fer: /^fernand/, fran: /^franc/,
-    gabi: /^gabr/, gu: /^(?:gustavo|guilherme)$/, guga: /^gustavo$/, gui: /^guilherm/, guto: /^(?:augusto|gustavo)$/,
-    isa: /^isa/, jana: /^jana/, ju: /^ju/, juju: /^ju/, lari: /^lari/, lele: /^le(?:t|andr)/, lena: /lena$/, leo: /^leo/,
-    lipe: /lip+e$/, lu: /^lu/, lulu: /^lu/, maju: /^julia$/, malu: /^lu(?:i[sz]a|cia)$/, manu: /^e?manu/, mari: /^mari/,
-    marquinhos: /^marcos$/, mila: /mila$/, nanda: /nanda$/, nando: /nando$/, nati: /^nat/, naty: /^nat/, pati: /^patri/,
-    paty: /^patri/, paulinha: /^paula$/, paulinho: /^paulo$/, pedrinho: /^pedro$/, rafa: /^rafa/, rick: /^(?:ricardo|henrique)$/,
-    sil: /^sil/, tati: /^tati/, taty: /^tati/, teo: /^th?eo/, tiao: /^sebastiao$/, tina: /tina$/, tonho: /^anton/,
-    toni: /^anton/, toninho: /^anton/, vic: /^vi[ct]/, vini: /^vini/, vivi: /^vi[tv]/, xande: /^alexandre$/, ze: /^jose$/,
-    zeca: /^jose$/,
+    adri: /^adri/, ale: /^ale(?:x|ss)/, aninha: /^ana$/, babi: /^barbara$/, bea: /^beatri/, bel: /^isab/,
+    bela: /^isab/, beto: /berto$/, bia: /^(?:beatri|bia)/, biel: /^gabriel$/, bru: /^brun/, cadu: /^carlos$/,
+    cami: /^cami/, carlinhos: /^carlos$/, carol: /^carol/, chico: /^francisco$/, cris: /^ch?ris/, dani: /^dani/,
+    debi: /^debora/, dede: /^andre/, dri: /^adri/, drica: /^adri/, duda: /^eduard/, dudu: /^eduardo$/, edu: /^eduard/,
+    fabi: /^fabi/, fe: /^(?:fernand|fel?i)/, fer: /^fernand/, fran: /^franc/, gabi: /^gabr/, gi: /^gi/,
+    gu: /^(?:gustavo|guilherme)$/, guga: /^gustavo$/, gui: /^guilherm/, guto: /^(?:augusto|gustavo)$/, isa: /^isa/,
+    jana: /^jana/, jess: /^jess/, ju: /^ju/, juju: /^ju/, kaka: /^[ck]ar/, lari: /^lari/, lau: /^laur/,
+    lele: /^le(?:t|andr)/, lena: /lena$/, leo: /^leo/, leti: /^let/, lili: /^lil/, lipe: /lip+e$/, lu: /^lu/,
+    lulu: /^lu/, maju: /^julia$/, malu: /^lu(?:i[sz]a|cia)$/, manu: /^e?manu/, mari: /^mari/, marquinhos: /^marcos$/,
+    mila: /mila$/, nanda: /nanda$/, nando: /nando$/, nati: /^nat/, naty: /^nat/, pati: /^patri/, paty: /^patri/,
+    paulinha: /^paula$/, paulinho: /^paulo$/, pedrinho: /^pedro$/, pri: /^pri/, rafa: /^rafa/,
+    rick: /^(?:ricardo|henrique)$/, sil: /^sil/, tati: /^tati/, taty: /^tati/, teo: /^th?eo/, tiao: /^sebastiao$/,
+    tina: /tina$/, tonho: /^anton/, toni: /^anton/, toninho: /^anton/, vic: /^vi[ct]/, vini: /^vini/, vivi: /^vi[tv]/,
+    xande: /^alexandre$/, ze: /^jose$/, zeca: /^jose$/,
   }),
 );
 

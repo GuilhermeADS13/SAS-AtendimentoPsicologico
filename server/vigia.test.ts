@@ -79,6 +79,9 @@ describe("nomes na conversa", () => {
       ["o Zé pediu à tarde", "José", "o [NOME_1] pediu à tarde"],
       ["a Ju e a rafa", "Juliana", "a [NOME_1] e a rafa"],
       ["a carol pediu recibo", "Caroline", "a [NOME_1] pediu recibo"],
+      ["a babi faltou", "Bárbara", "a [NOME_1] faltou"],
+      ["a pri e a Gi", "Priscila", "a [NOME_1] e a Gi"],
+      ["a vivi confirmou?", "Viviane", "a [NOME_1] confirmou?"],
     ])("%s (%s)", (texto, nome, esperado) => {
       const v = vigia(nome);
       const saida = v.trocarNaConversa(texto);
