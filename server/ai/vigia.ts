@@ -39,8 +39,9 @@ const PARTICULAS = new Set(["da", "de", "do", "das", "dos", "e", "di", "del", "v
  * Palavras que uma conversa de agenda usa e que também são nome ("passos", "dias") ou
  * o começo de um ("Gera" de Geraldo, SAMU de Samuel). Na conversa, só contam como nome
  * com inicial maiúscula ou logo depois de outra palavra de nome, e nunca como apelido.
- * Sem acento. Lista curta de propósito: palavra trocada a mais volta na resposta; nome
- * que passa não volta. Por isso "clara", "rosa" e "vitoria" não estão aqui.
+ * Sem acento. Lista curta de propósito: palavra trocada a mais só atrapalha a frase (se
+ * a Luma a repetir, sai o nome do cadastro); nome que passa já chegou à IA. Por isso
+ * "clara", "rosa" e "vitoria" não estão aqui.
  */
 const PALAVRAS_COMUNS = new Set(
   (
