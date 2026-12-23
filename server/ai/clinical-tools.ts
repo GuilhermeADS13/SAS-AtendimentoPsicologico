@@ -83,6 +83,18 @@ function fmtSP(d: Date, full = true): string {
     : { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 }
 
+/**
+ * Com o nome em código, "Ana" é o mesmo [NOME_1] nas duas Anas, e o modelo juntava as
+ * duas numa pessoa só. O aviso vai junto dos dados porque, no prompt, ele não seguia.
+ */
+function avisoDeNomeRepetido(lista: Array<{ paciente: string }>): { aviso?: string } {
+  const nomes = new Set(lista.map(({ paciente }) => paciente.toLowerCase()));
+  const primeiros = new Set(Array.from(nomes, nome => nome.split(/\s+/)[0]));
+  return primeiros.size < nomes.size
+    ? { aviso: "Há pacientes DIFERENTES com o mesmo primeiro nome. Diga sempre o nome completo de cada um." }
+    : {};
+}
+
 /** Devolve o horário conflitante (não cancelado) da terapeuta, ou null. Ignora `ignorarId`. */
 export async function horarioEmConflito(
   db: Db, therapistId: number, inicio: Date, durationMin: number, ignorarId?: number,
@@ -263,6 +275,7 @@ export async function readTherapistAgenda(ctx: AiAccessContext, dbOverride?: Db)
 
   return {
     agora: `${fmtSP(agora)} (horário de Brasília)`,
+    ...avisoDeNomeRepetido(consultas),
     proximaConsulta: consultas[0] ?? null,
     totalProximas: consultas.length,
     naoConfirmadas: consultas.filter(c => !c.confirmadaPeloPaciente).length,
@@ -357,7 +370,7 @@ export async function readPacientesSemRetorno(ctx: AiAccessContext, diasSemConta
     }];
   }).sort((a, b) => (b.diasSemConsulta ?? Infinity) - (a.diasSemConsulta ?? Infinity));
 
-  return { diasSemContato, total: semRetorno.length, pacientes: semRetorno };
+  return { diasSemContato, total: semRetorno.length, ...avisoDeNomeRepetido(semRetorno), pacientes: semRetorno };
 }
 
 /**
@@ -398,17 +411,19 @@ export async function readPendenciasFinanceiras(ctx: AiAccessContext, dbOverride
     .limit(50);
 
   const total = Number(totais?.quantidade ?? 0);
+  const consultas = rows.map(({ scheduledAt, price, firstName, lastName, ...rest }) => ({
+    ...rest,
+    horario: fmtSP(scheduledAt),
+    paciente: `${firstName} ${lastName}`.trim(),
+    valor: price != null ? formatarBRL(price) : "não definido",
+  }));
   return {
     total,
     totalAReceber: formatarBRL(Number(totais?.centavos ?? 0)),
     semValorDefinido: Number(totais?.semValor ?? 0),
     ...(total > rows.length ? { observacao: `A lista mostra as ${rows.length} mais antigas; os totais contam todas as ${total}.` } : {}),
-    consultas: rows.map(({ scheduledAt, price, firstName, lastName, ...rest }) => ({
-      ...rest,
-      horario: fmtSP(scheduledAt),
-      paciente: `${firstName} ${lastName}`.trim(),
-      valor: price != null ? formatarBRL(price) : "não definido",
-    })),
+    ...avisoDeNomeRepetido(consultas),
+    consultas,
   };
 }
 
@@ -457,6 +472,7 @@ export async function readProntuariosIncompletos(ctx: AiAccessContext, dbOverrid
     total: incompletos.length,
     totalAtivos: rows.length,
     exigencia: "Resolução CFP nº 001/2009",
+    ...avisoDeNomeRepetido(incompletos),
     pacientes: incompletos,
   };
 }
