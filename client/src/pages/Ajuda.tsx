@@ -842,7 +842,8 @@ const DUVIDAS_PSICOLOGA: Duvida[] = [
           retirados.
         </li>
         <li>
-          Um apelido diferente do nome, ou alguém que não está no cadastro, pode passar. Na
+          Ele reconhece os apelidos mais comuns, como Bia e Gabi. Outro apelido, ou alguém
+          que não está no cadastro, pode passar. Na
           conversa, prefira o nome como está na ficha.
         </li>
         <li>

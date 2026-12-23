@@ -203,7 +203,7 @@ export default function Privacidade() {
                 Antes do envio, o <strong>Vigia</strong> troca por códigos os nomes dos pacientes
                 cadastrados pela psicóloga e retira CPF, CNPJ, cartão, chave Pix, CEP, e-mail e
                 telefone digitados na conversa. O nome volta na resposta, já no nosso servidor. Um
-                nome fora do cadastro, ou um apelido, pode não ser reconhecido.
+                nome fora do cadastro, ou um apelido pouco comum, pode não ser reconhecido.
               </li>
               <li>
                 No modo de apoio do paciente, as respostas são prontas, do próprio sistema:

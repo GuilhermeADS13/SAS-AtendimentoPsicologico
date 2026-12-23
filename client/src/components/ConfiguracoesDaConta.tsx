@@ -351,7 +351,7 @@ export function VigiaDaLumaCard() {
             </>
           )}
           <p className="text-xs leading-relaxed text-muted-foreground">
-            O Vigia reconhece os pacientes do seu cadastro. Apelido diferente do nome, ou alguém que não está cadastrado,
+            O Vigia reconhece os pacientes do seu cadastro e os apelidos mais comuns. Outro apelido, ou alguém que não está cadastrado,
             pode passar: na conversa, prefira o nome como está na ficha.
           </p>
         </Linha>

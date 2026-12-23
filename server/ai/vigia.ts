@@ -11,7 +11,7 @@
  * histórico, resultado das ferramentas e a chamada forçada de agenda.
  *
  * Limite conhecido: só reconhece os pacientes cadastrados DELA. Um nome de fora do
- * cadastro, ou um apelido que não é o começo do nome ("Bia" para Beatriz), passa.
+ * cadastro, ou um apelido que não está em APELIDOS nem é o começo do nome, passa.
  */
 import { eq } from "drizzle-orm";
 import { patients } from "../../drizzle/schema";
@@ -36,23 +36,40 @@ const INICIAL_MAIUSCULA = new RegExp("^\\p{Lu}", "u");
 const PARTICULAS = new Set(["da", "de", "do", "das", "dos", "e", "di", "del", "van", "von"]);
 
 /**
- * Nomes que também são palavra do dia a dia ("passos", "leite"), e palavras que são o
- * começo de algum nome ("Gera" de Geraldo, "mais" de Maísa). Na conversa, só contam
- * como nome com inicial maiúscula ou logo depois de outra palavra de nome, e nunca
- * como apelido. Sem acento. Nome que não está aqui sai sempre: na dúvida, protege.
+ * Palavras que uma conversa de agenda usa e que também são nome ("passos", "dias") ou
+ * o começo de um ("Gera" de Geraldo, SAMU de Samuel). Na conversa, só contam como nome
+ * com inicial maiúscula ou logo depois de outra palavra de nome, e nunca como apelido.
+ * Sem acento. Lista curta de propósito: palavra trocada a mais volta na resposta; nome
+ * que passa não volta. Por isso "clara", "rosa" e "vitoria" não estão aqui.
  */
 const PALAVRAS_COMUNS = new Set(
   (
-    "abra abril adia alegre alegria ali alma amada amado anjos aurora barra barros bela belo bento bom branco bravo " +
-    "calado caldas caminha campo campos caro casa chaves clara conceicao costa cruz dara deus dia dias domingos dores " +
-    "edite esperanca esta estar este estrela feliz fiel filho flor flora flores fonte fontes forte fortes franca " +
-    "franco gentil gera gloria graca grande guerra guia hora ida iris jardim jesus junior justo leal leia leite lemos " +
-    "lia libera linda lua luna luz machado maio mais mar marca marcar marco margarida marque mata mel monte moreno " +
-    "nascimento natal neto nobre novo ouro paixao para parente passos pastor paz pedra pena pequeno pessoa pinto " +
-    "ponte porto prado prata preto primo quadros ramos real reis rios rocha rosa rosario sala sales salva santo " +
-    "santos sara segundo sera serena serra sobrinho socorro sol tais terceiro terra vale veio velho verde vila " +
-    "violeta vitoria"
+    "abra abril adia bela belo bom branco campo campos caro casa chaves dia dias domingos dores esta estar este feliz " +
+    "filho fonte fontes forte fortes gera grande guia hora junior libera maio mais marca marcar marco marque " +
+    "nascimento natal neto novo para parente passos pena pequeno pessoa primo quadros real sala salva samu segundo " +
+    "sera sobrinho terceiro vale veio velho"
   ).split(" "),
+);
+
+/**
+ * Apelido → os primeiros nomes a que ele serve, tudo sem acento. Contam também em
+ * minúscula ("a gabi faltou"); os de duas letras, só com maiúscula ("a Ju").
+ */
+const APELIDOS = new Map<string, RegExp>(
+  Object.entries({
+    adri: /^adri/, ale: /^ale(?:x|ss)/, aninha: /^ana$/, bea: /^beatri/, bel: /^isab/, bela: /^isab/, beto: /berto$/,
+    bia: /^(?:beatri|bia)/, biel: /^gabriel$/, cadu: /^carlos$/, cami: /^cami/, carlinhos: /^carlos$/, carol: /^carol/,
+    chico: /^francisco$/, cris: /^ch?ris/, dani: /^dani/, debi: /^debora/, dri: /^adri/, drica: /^adri/, duda: /^eduard/,
+    dudu: /^eduardo$/, edu: /^eduard/, fabi: /^fabi/, fe: /^(?:fernand|fel?i)/, fer: /^fernand/, fran: /^franc/,
+    gabi: /^gabr/, gu: /^(?:gustavo|guilherme)$/, guga: /^gustavo$/, gui: /^guilherm/, guto: /^(?:augusto|gustavo)$/,
+    isa: /^isa/, jana: /^jana/, ju: /^ju/, juju: /^ju/, lari: /^lari/, lele: /^le(?:t|andr)/, lena: /lena$/, leo: /^leo/,
+    lipe: /lip+e$/, lu: /^lu/, lulu: /^lu/, maju: /^julia$/, malu: /^lu(?:i[sz]a|cia)$/, manu: /^e?manu/, mari: /^mari/,
+    marquinhos: /^marcos$/, mila: /mila$/, nanda: /nanda$/, nando: /nando$/, nati: /^nat/, naty: /^nat/, pati: /^patri/,
+    paty: /^patri/, paulinha: /^paula$/, paulinho: /^paulo$/, pedrinho: /^pedro$/, rafa: /^rafa/, rick: /^(?:ricardo|henrique)$/,
+    sil: /^sil/, tati: /^tati/, taty: /^tati/, teo: /^th?eo/, tiao: /^sebastiao$/, tina: /tina$/, tonho: /^anton/,
+    toni: /^anton/, toninho: /^anton/, vic: /^vi[ct]/, vini: /^vini/, vivi: /^vi[tv]/, xande: /^alexandre$/, ze: /^jose$/,
+    zeca: /^jose$/,
+  }),
 );
 
 const semAcento = (t: string) => t.normalize("NFD").replace(ACENTO, "").toLowerCase();
@@ -75,6 +92,8 @@ export class Vigia {
   /** Palavra sem acento → como está no cadastro. */
   private readonly palavras = new Map<string, string>();
   private readonly primeirosNomes = new Set<string>();
+  /** A palavra que vem depois de "Luma" no nome de uma paciente com esse nome. */
+  private readonly depoisDeLuma = new Set<string>();
   private readonly nomesCompletos: RegExp | null;
   private readonly codigos = new Map<string, string>();
   private readonly originais: string[] = [];
@@ -92,6 +111,8 @@ export class Vigia {
       }
       // Como as ferramentas e o prompt montam o nome; a 2ª forma é a de dentro de um JSON.
       const completo = `${firstName} ${lastName}`.trim();
+      const [primeira, segunda] = (completo.match(PALAVRA) ?? []).map(semAcento);
+      if (primeira === "luma" && segunda) this.depoisDeLuma.add(segunda);
       if (completo) completos.add(completo).add(JSON.stringify(completo).slice(1, -1));
     }
     const alternativas = Array.from(completos).sort((a, b) => b.length - a.length).map(escaparRegex);
@@ -137,7 +158,10 @@ export class Vigia {
     return this.trocarNomeCompleto(texto).replace(PALAVRA, (palavra) => {
       const chave = semAcento(palavra);
       const codigo = this.codigos.get(chave);
-      const ehNome = INICIAL_MAIUSCULA.test(palavra) && minuscula(palavra) === minuscula(this.palavras.get(chave) ?? palavra);
+      // `devolver` põe a forma do cadastro, que pode estar em minúsculas (planilha importada).
+      const ehNome = PALAVRAS_COMUNS.has(chave)
+        ? this.comumComoNome(palavra, chave)
+        : INICIAL_MAIUSCULA.test(palavra) || palavra === this.palavras.get(chave);
       return codigo && ehNome ? codigo : palavra;
     });
   }
@@ -160,22 +184,31 @@ export class Vigia {
   /** "Luma, marque a Ana" fala com a assistente, mesmo se ela atende uma Luma. */
   private ehAAssistente(texto: string, inicio: number, fim: number): boolean {
     const seguinte = PALAVRA_SEGUINTE.exec(texto.slice(fim))?.[1];
-    const comSobrenome = seguinte != null && this.palavras.has(semAcento(seguinte));
+    const comSobrenome = seguinte != null && this.depoisDeLuma.has(semAcento(seguinte));
     return !comSobrenome && !ANTES_DE_PACIENTE.test(texto.slice(0, inicio));
+  }
+
+  /** Palavra comum usada como nome: maiúscula, com o acento do cadastro ou sem ("Março" não é o Marco). */
+  private comumComoNome(palavra: string, chave: string): boolean {
+    const original = this.palavras.get(chave) ?? palavra;
+    return INICIAL_MAIUSCULA.test(palavra) && [minuscula(original), chave].includes(minuscula(palavra));
   }
 
   private codigoNaConversa(palavra: string, chave: string, colada: boolean): string | null {
     const original = this.palavras.get(chave);
     const comum = PALAVRAS_COMUNS.has(chave);
     if (original) {
-      // "Março" não é o Marco: palavra comum precisa bater também no acento.
-      const ehNome = !comum || colada || (INICIAL_MAIUSCULA.test(palavra) && minuscula(palavra) === minuscula(original));
+      const ehNome = !comum || colada || this.comumComoNome(palavra, chave);
       return ehNome ? this.codigo(chave, original) : null;
     }
-    // Apelido que é o começo de um primeiro nome ("Carol"). Se serve para mais de um
-    // paciente, ganha código próprio: não vai à IA e a Luma pergunta de quem se trata.
-    if (comum || chave.length < 4 || !INICIAL_MAIUSCULA.test(palavra)) return null;
-    const nomes = Array.from(this.primeirosNomes).filter((n) => n.startsWith(chave));
+    // Apelido conhecido, ou o começo de um primeiro nome ("Rena" de Renata, só com
+    // maiúscula). Se serve para mais de um paciente, ganha código próprio: não vai à IA
+    // e a Luma pergunta de quem se trata.
+    const apelido = APELIDOS.get(chave);
+    const curto = apelido ? chave.length < 3 : chave.length < 4;
+    const maiuscula = INICIAL_MAIUSCULA.test(palavra);
+    if (apelido ? (comum || curto) && !maiuscula : comum || curto || !maiuscula) return null;
+    const nomes = Array.from(this.primeirosNomes).filter((n) => (apelido ? apelido.test(n) : n.startsWith(chave)));
     if (!nomes.length) return null;
     return nomes.length === 1 ? this.codigo(nomes[0], this.palavras.get(nomes[0])!) : this.codigo(chave, palavra);
   }
