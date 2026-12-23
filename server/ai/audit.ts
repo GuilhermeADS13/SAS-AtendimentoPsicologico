@@ -22,6 +22,8 @@ const ALLOWED_METADATA_KEYS = new Set([
   "sourceCount",
   "safetyIntercepted",
   "latencyMs",
+  // Tipos de dado que o Vigia protegeu ("name,cpf"). Nunca o valor.
+  "protegidos",
 ]);
 
 function minimizeMetadata(metadata?: AuditEvent["metadata"]) {

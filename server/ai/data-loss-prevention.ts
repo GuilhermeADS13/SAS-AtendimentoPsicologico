@@ -1,45 +1,80 @@
-type SensitiveMatch = "cpf" | "email" | "phone" | "secret";
+import { cnpjValido } from "../../shared/pix";
+import type { DadoProtegido } from "../../shared/vigia";
 
-const PATTERNS: Array<[SensitiveMatch, RegExp]> = [
-  ["cpf", /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g],
-  ["email", /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi],
-  ["phone", /(?<!\d)(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}[-\s]?\d{4}(?!\d)/g],
-  ["secret", /\b(?:sk|sb_secret|ghp|glpat|gsk)_[A-Za-z0-9_-]{8,}\b/g],
-];
+type SensitiveMatch = Exclude<DadoProtegido, "name">;
 
-export function detectSensitiveIdentifiers(value: string): SensitiveMatch[] {
-  return PATTERNS.filter(([, pattern]) => {
-    // As regexes têm flag /g (necessária para o replace-all de redactForTelemetry),
-    // e um regex global GUARDA o lastIndex entre chamadas. Usar .test() no objeto
-    // compartilhado faria a próxima chamada começar de uma posição adiantada e dar
-    // FALSO NEGATIVO intermitente — num módulo de prevenção de vazamento, isso
-    // deixaria CPF/e-mail/segredo passarem sem detecção. Testa num clone sem /g.
-    const probe = new RegExp(pattern.source, pattern.flags.replace("g", ""));
-    return probe.test(value);
-  }).map(([kind]) => kind);
+/** Cartão de pagamento: 13 a 19 dígitos que fecham a soma de Luhn. */
+function cartaoValido(trecho: string): boolean {
+  const digitos = Array.from(trecho.replace(/\D/g, ""), Number).reverse();
+  const soma = digitos.reduce((s, d, i) => s + (i % 2 ? (d * 2 > 9 ? d * 2 - 9 : d * 2) : d), 0);
+  return soma > 0 && soma % 10 === 0;
 }
+
+/**
+ * Na ORDEM em que saem do texto: chave e e-mail primeiro (os dígitos de dentro deles
+ * passariam por telefone); CNPJ e cartão antes de CPF e telefone. O terceiro item
+ * confere o trecho quando o formato sozinho pegaria número que não é dado pessoal.
+ */
+const PATTERNS: Array<[SensitiveMatch, RegExp, ((trecho: string) => boolean)?]> = [
+  ["secret", /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{16,}|(?:sk|sb_secret|ghp|glpat|gsk)_[A-Za-z0-9_-]{8,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{35})/g],
+  ["email", /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi],
+  ["pix", /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi],
+  ["cnpj", /\b[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2}\b/gi],
+  ["cnpj", /\b[0-9A-Z]{12}\d{2}\b/g, cnpjValido],
+  ["card", /(?<!\d)(?:\d{4}([ -]?)\d{4}\1\d{4}\1\d{4}(?:\1\d{1,3})?|\d{4}([ -])\d{6}\2\d{5}|\d{13,19})(?!\d)/g, cartaoValido],
+  ["cpf", /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g],
+  ["cep", /(?<!\d)\d{5}-\d{3}(?!\d)/g],
+  ["phone", /(?<!\d)(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}[-\s]?\d{4}(?!\d)/g],
+];
 
 /** O que entra no lugar de cada dado em mascararParaIA: a Luma sabe que havia algo ali. */
 const NO_LUGAR: Record<SensitiveMatch, string> = {
   cpf: "[CPF retirado]",
+  cnpj: "[CNPJ retirado]",
+  card: "[cartão retirado]",
+  pix: "[chave Pix retirada]",
+  cep: "[CEP retirado]",
   email: "[e-mail retirado]",
   phone: "[telefone retirado]",
   secret: "[chave retirada]",
 };
 
 /**
- * Tira CPF, e-mail, telefone e chaves do texto ANTES de ir ao provedor de IA (fora
+ * Troca cada dado pelo texto de `noLugar`, um tipo por vez: o que já saiu não é
+ * contado de novo por outro padrão. `replace` com regex /g sempre começa do zero;
+ * `.test()` guardaria o lastIndex entre chamadas e deixaria dado passar.
+ */
+function retirar(value: string, noLugar: (tipo: SensitiveMatch) => string) {
+  const tipos = new Set<SensitiveMatch>();
+  const texto = PATTERNS.reduce(
+    (atual, [tipo, padrao, confere]) =>
+      atual.replace(padrao, (trecho) => {
+        if (confere && !confere(trecho)) return trecho;
+        tipos.add(tipo);
+        return noLugar(tipo);
+      }),
+    value,
+  );
+  return { texto, tipos: Array.from(tipos) };
+}
+
+/** Que tipos de dado pessoal há no texto. Nunca devolve o valor. */
+export function tiposDeDadoPessoal(value: string): SensitiveMatch[] {
+  return retirar(value, (tipo) => NO_LUGAR[tipo]).tipos;
+}
+
+/**
+ * Tira documentos, contatos e chaves do texto ANTES de ir ao provedor de IA (fora
  * do Brasil). Nenhuma função da Luma precisa deles: a agenda trabalha com o nome do
- * paciente, a data e o valor. O original continua no histórico, no nosso banco.
+ * paciente (que vai trocado por código, ver vigia.ts), a data e o valor. O original
+ * continua no histórico, no nosso banco.
  */
 export function mascararParaIA(value: string): string {
-  // Chave e e-mail primeiro: os dígitos de dentro deles passariam por telefone.
-  const ordem: SensitiveMatch[] = ["secret", "email", "cpf", "phone"];
-  return ordem.reduce((current, kind) => current.replace(PATTERNS.find(([k]) => k === kind)![1], NO_LUGAR[kind]), value);
+  return retirar(value, (tipo) => NO_LUGAR[tipo]).texto;
 }
 
 export function redactForTelemetry(value: string): string {
-  return PATTERNS.reduce((current, [, pattern]) => current.replace(pattern, "[REDACTED]"), value);
+  return retirar(value, () => "[REDACTED]").texto;
 }
 
 export function minimizeTelemetryMetadata(metadata: Record<string, string | number | boolean | null>) {

@@ -284,6 +284,7 @@ export default function Luma() {
         role: "assistant",
         content: result.content,
         sources: result.sources,
+        protegidos: result.protegidos,
       }]);
       if (result.pendingAction) setPendingAction(result.pendingAction);
       // Sem proposta pendente para confirmar, oferece o "e agora?" da terapeuta —

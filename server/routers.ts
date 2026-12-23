@@ -8,7 +8,7 @@ import { publicProcedure, contaProcedure, protectedProcedure, therapistProcedure
 import { z } from "zod";
 import { STUN_PADRAO, iceServersParaChamada } from "./turn";
 import { getDb } from "./db";
-import { aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas, convitesEnviados, feedbacks, avisosDoAdmin } from "../drizzle/schema";
+import { aiAuditEvents, aiConversations, aiMemories, aiMessages, aiMessageFeedback, patients, listaDeEspera, appointments, appointmentParticipants, sessions, documents, therapists, sessionNotes, videoCalls, notifications, therapistRequests, users, chatMessages, assinaturas, convitesEnviados, feedbacks, avisosDoAdmin } from "../drizzle/schema";
 import { signDocumentUrl, downloadDocumentFile, apagarArquivoDoDocumento, removeDocumentFile as removeStorageFile, assinarFotos } from "./storage";
 import { conferirArquivoEnviado } from "./espacoDeArquivos";
 import { extractClinicalDocument, textoSemCortes } from "./ai/document-ingestion";
@@ -24,6 +24,7 @@ import {
 } from "./aparelhos";
 import { nomeDoNavegador } from "../shared/navegador";
 import { TIPOS_DE_AVISO, avisosComPadrao } from "../shared/avisosPorEmail";
+import { resumirProtecoes } from "../shared/vigia";
 import { sendEmail } from "./mailer";
 import { celularDaConta, completarCadastroNaConta, gerarLinkDeCadastro, gerarLinkDeRecuperacao, trocarEmailSupabase } from "./supabaseAdmin";
 import { registrarPedidoDoCadastro } from "./pedidoProfissional";
@@ -74,7 +75,7 @@ import { TRPCError } from "@trpc/server";
 import { ANOTACOES_RETIRADAS, runOpenSourceAgent, trazAnotacoesClinicas, ultimaFalaTrazAnotacoes } from "./ai/llm";
 import { relatorioDaPsicologa } from "./relatorioDeGestao";
 import { answerSiteHelp } from "./ai/site-help";
-import { mascararParaIA } from "./ai/data-loss-prevention";
+import { mascararParaIA, tiposDeDadoPessoal } from "./ai/data-loss-prevention";
 import { comAgendaTravada, executarAcaoAgenda, horarioEmConflito, mudancaDeSituacaoPermitida, resolveAiAccessContext } from "./ai/clinical-tools";
 import { confirmPendingActionByHuman, revokePendingAction } from "./ai/action-confirmation";
 import { recordAiAuditEvent } from "./ai/audit";
@@ -588,6 +589,8 @@ export const appRouter = router({
             conversationId: input.conversationId,
             messageId: replay[0].id,
             persisted: true,
+            pendingAction: undefined,
+            protegidos: undefined,
           };
           // HISTÓRICO VEM DO BANCO, nunca do cliente. Antes o agente recebia o array
           // `messages` que o navegador mandava — inclusive falas com role
@@ -600,8 +603,9 @@ export const appRouter = router({
             .limit(LUMA_HISTORICO_MAX);
           historicoDoBanco = montarHistoricoDoBanco(persistidas.reverse());
         }
-        // CPF, e-mail, telefone e chaves não saem para o provedor de IA (ver
-        // mascararParaIA); o histórico no banco guarda o texto original.
+        // Documentos, contatos e chaves não saem para o provedor de IA (ver
+        // mascararParaIA), e o nome dos pacientes vai trocado por código (ver Vigia,
+        // em runOpenSourceAgent); o histórico no banco guarda o texto original.
         const mensagensDoAgente = montarHistoricoDoBanco([
           ...historicoDoBanco,
           { role: "user", content: latestUserMessage.content },
@@ -660,6 +664,9 @@ export const appRouter = router({
           }).catch((e) => console.error("[luma] falha ao registrar pergunta que falhou:", e));
           throw erro;
         });
+
+        // Resposta pronta (crise, relatório) não foi à IA: não há o que mostrar.
+        const protegidos = response.protegidos && [...response.protegidos, ...tiposDeDadoPessoal(latestUserMessage.content)];
 
         // Com a resposta em mãos, persiste tudo. Criação de conversa idempotente:
         // onConflictDoNothing + reselect no índice (userId, clientRequestId) evita
@@ -725,9 +732,14 @@ export const appRouter = router({
           action: response.model === "clinical-safety-policy" ? "crisis_intercepted" : "agent_response_created",
           resourceType: "ai_message",
           resourceId: persistedAssistant.id,
-          metadata: { model: response.model, safetyIntercepted: response.model === "clinical-safety-policy", patientScope: scopedPatientId ?? null },
+          metadata: {
+            model: response.model,
+            safetyIntercepted: response.model === "clinical-safety-policy",
+            patientScope: scopedPatientId ?? null,
+            ...(protegidos ? { protegidos: protegidos.join(",") } : {}),
+          },
         });
-        return { ...response, conversationId, messageId: persistedAssistant.id, persisted: true };
+        return { ...response, protegidos, conversationId, messageId: persistedAssistant.id, persisted: true };
       }),
 
     feedback: therapistProcedure
@@ -871,6 +883,18 @@ export const appRouter = router({
         if (accessContext.therapistId) revokePendingAction(input.code, accessContext.therapistId);
         return { success: true as const };
       }),
+
+    /** Configurações: o que o Vigia protegeu nas perguntas dela à Luma, nos últimos 30 dias. */
+    resumoDoVigia: therapistProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return resumirProtecoes([]);
+      const registros = await db.select({ metadata: aiAuditEvents.metadata }).from(aiAuditEvents).where(and(
+        eq(aiAuditEvents.userId, ctx.user.id),
+        eq(aiAuditEvents.action, "agent_response_created"),
+        gte(aiAuditEvents.createdAt, new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)),
+      ));
+      return resumirProtecoes(registros.map((r) => r.metadata));
+    }),
   }),
 
   auth: router({

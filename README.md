@@ -68,7 +68,9 @@ mensal ou anual. **14 dias grátis**, contados a partir do primeiro paciente. De
   anotações nem documentos de pacientes
 - **Nunca dá conselho clínico ou diagnóstico**; sinais de crise acionam resposta fixa com
   **CVV 188** e **SAMU 192**, sem passar pelo modelo
-- **CPF, e-mail, telefone e chaves saem do texto** antes de ir ao provedor de IA
+- **Vigia**: antes de a pergunta ir ao provedor de IA, o nome dos pacientes cadastrados vira
+  código (`[NOME_1]`) e volta na resposta; CPF, CNPJ, cartão, chave Pix, CEP, e-mail, telefone
+  e chaves saem do texto. A psicóloga vê o que foi protegido em cada resposta e em Configurações
 - **Failover**: se o provedor principal fica sem cota (429), a conversa segue num backup
 
 ### 👤 Cadastro e papéis

@@ -22,6 +22,7 @@ import {
 import { remocaoDoAparelho, saidaDaSessao } from "@/lib/remocaoDeAparelho";
 import { formatarDataHora } from "@shared/datas";
 import { palavrasDoGenero } from "@shared/genero";
+import { ROTULO_DO_DADO } from "@shared/vigia";
 import { AVISOS_DA_PSICOLOGA, TIPOS_DE_AVISO, type AvisosPorEmail } from "@shared/avisosPorEmail";
 
 /**
@@ -310,6 +311,51 @@ export function SegurancaDaConta({ confirmaAparelho }: { confirmaAparelho: boole
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </Card>
+  );
+}
+
+/** Vigia: o que fica de fora do que a Luma manda para a IA (server/ai/vigia.ts). Só da psicóloga. */
+export function VigiaDaLumaCard() {
+  const { data: resumo, isLoading, isError } = trpc.ai.resumoDoVigia.useQuery();
+  return (
+    <Card data-tour="config-vigia">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <ShieldCheck className="w-5 h-5 text-primary" />
+          Vigia da Luma
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">
+        <Linha
+          titulo="Seus pacientes, sem nome na IA"
+          descricao="A Luma usa um provedor de IA nos EUA. Antes de cada pergunta sair, o Vigia troca por códigos o nome dos pacientes do seu cadastro e retira CPF, CNPJ, cartão, chave Pix, CEP, telefone e e-mail. Na resposta, o nome volta. Está sempre ligado, em todos os planos."
+        >
+          {isLoading ? (
+            <p className="text-sm text-muted-foreground">Carregando...</p>
+          ) : isError || !resumo ? (
+            <p className="text-sm text-muted-foreground">Não foi possível carregar o resumo agora. A proteção continua ligada.</p>
+          ) : resumo.porTipo.length === 0 ? (
+            <p className="text-sm italic text-muted-foreground">Nenhum dado precisou de proteção nos últimos 30 dias.</p>
+          ) : (
+            <>
+              <p className="text-sm text-foreground">Nos últimos 30 dias, em quantas perguntas à Luma o Vigia agiu:</p>
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {resumo.porTipo.map(({ tipo, perguntas }) => (
+                  <li key={tipo} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                    <span className="text-foreground first-letter:uppercase">{ROTULO_DO_DADO[tipo]}</span>
+                    <span className="tabular-nums text-muted-foreground">{perguntas === 1 ? "1 pergunta" : `${perguntas} perguntas`}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            O Vigia reconhece os pacientes do seu cadastro. Apelido diferente do nome, ou alguém que não está cadastrado,
+            pode passar: na conversa, prefira o nome como está na ficha.
+          </p>
+        </Linha>
+      </CardContent>
     </Card>
   );
 }

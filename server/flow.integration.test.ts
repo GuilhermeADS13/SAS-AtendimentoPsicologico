@@ -179,6 +179,21 @@ describe.runIf(RUN)("fluxo de integração (Postgres real)", () => {
     ]);
   });
 
+  it("Vigia: a resposta diz o que foi protegido e o resumo conta a pergunta, sem guardar o valor", async () => {
+    vi.mocked(runOpenSourceAgent).mockResolvedValueOnce({ content: "Certo.", model: "duble", sources: [], protegidos: ["name"] });
+    const antes = await caller.ai.resumoDoVigia();
+    const resposta = await caller.ai.chat({
+      messages: [{ role: "user", content: "o CPF dela é 529.982.247-25" }],
+      patientId,
+      requestId: "integracao-luma-0004-dddddddd",
+    });
+    expect(resposta.protegidos).toEqual(["name", "cpf"]);
+    expect(agenteDuble.chamadas.flat().map((m) => m.content).join(" ")).not.toContain("529");
+    const depois = await caller.ai.resumoDoVigia();
+    expect(depois.perguntas).toBe(antes.perguntas + 1);
+    expect(depois.porTipo).toEqual([{ tipo: "name", perguntas: 1 }, { tipo: "cpf", perguntas: 1 }]);
+  });
+
   it("Luma: pergunta que falha no provedor não gasta a cota, mas conta no teto de falhas", async () => {
     const db = await getDb();
     const perguntasAntes = await perguntasDaLumaHoje(db!, TEST_USER_ID);

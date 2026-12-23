@@ -66,7 +66,7 @@ function cpfValido(cpf: string): boolean {
  * desde julho de 2026 (12 letras/números + 2 dígitos): cada caractere vale o
  * código ASCII menos 48 — para os números, é o próprio número.
  */
-function cnpjValido(cnpj: string): boolean {
+export function cnpjValido(cnpj: string): boolean {
   if (!/^[0-9A-Z]{12}\d{2}$/.test(cnpj) || /^(\d)\1{13}$/.test(cnpj)) return false;
   const dv = (n: number) => {
     let soma = 0;

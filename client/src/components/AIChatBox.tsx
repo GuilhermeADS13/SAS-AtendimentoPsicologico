@@ -4,10 +4,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { LumaOwlIcon } from "@/components/Logo";
 import { LumaAnimada, type EstadoDaLuma } from "@/components/LumaAnimada";
-import { AlertCircle, Loader2, Send, User, Sparkles, ThumbsUp, ThumbsDown, RotateCcw, CalendarClock, Check, ChevronRight, X } from "lucide-react";
+import { AlertCircle, Loader2, Send, User, Sparkles, ThumbsUp, ThumbsDown, RotateCcw, ShieldCheck, CalendarClock, Check, ChevronRight, X } from "lucide-react";
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Streamdown } from "streamdown";
 import { PLUGINS_REHYPE_SEGUROS } from "@/lib/markdownSeguro";
+import { fraseDoVigia, type DadoProtegido } from "@shared/vigia";
 
 /**
  * Message type matching server-side LLM Message interface
@@ -25,6 +26,8 @@ export type Message = {
   role: "system" | "user" | "assistant";
   content: string;
   sources?: MessageSource[];
+  /** O que o Vigia trocou antes de a pergunta ir à IA. Só na resposta que acabou de chegar. */
+  protegidos?: DadoProtegido[];
   /** A resposta é um aviso de falha: o balão ganha um ícone, além do texto. */
   erro?: boolean;
 };
@@ -515,6 +518,7 @@ export function AIChatBox({
                 pessoa precisar procurar (auditoria de 07/12/2026, P3). */}
             <div className="flex flex-col space-y-4 p-4" aria-live="polite" aria-relevant="additions">
               {displayMessages.map((message, index) => {
+                const avisoDoVigia = fraseDoVigia(message.protegidos ?? []);
                 // O espaço que deixa a última resposta subir para o topo da tela NÃO
                 // fica mais na própria mensagem: ali ele empurrava o menu "E agora?"
                 // uma tela inteira para baixo, longe da resposta. Virou um espaçador
@@ -580,6 +584,12 @@ export function AIChatBox({
                               <Streamdown rehypePlugins={PLUGINS_REHYPE_SEGUROS}>{message.content}</Streamdown>
                             </div>
                           </div>
+                          {avisoDoVigia && (
+                            <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+                              <ShieldCheck aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+                              {avisoDoVigia}
+                            </p>
+                          )}
                           {message.sources && message.sources.length > 0 && (
                             <details className="mt-3 border-t border-border/60 pt-2 text-xs">
                               <summary className="cursor-pointer font-medium text-muted-foreground">Fontes autorizadas ({message.sources.length})</summary>

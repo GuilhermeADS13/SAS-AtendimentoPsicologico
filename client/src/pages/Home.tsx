@@ -137,6 +137,7 @@ const LUMA_FAZ = [
 
 const LUMA_NAO_FAZ = [
   "Não lê prontuários, sessões nem documentos.",
+  "Não manda à IA o nome dos pacientes do seu cadastro: o Vigia troca por códigos.",
   "Nada muda na agenda sem o seu clique em Confirmar.",
   "Não diagnostica e não prescreve.",
 ];

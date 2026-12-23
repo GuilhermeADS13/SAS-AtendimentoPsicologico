@@ -427,6 +427,8 @@ export function respostaDaDemonstracao(caminho: string, entrada: unknown): unkno
     }
     case "me.avisosPorEmail":
       return avisosComPadrao(null) satisfies O["me"]["avisosPorEmail"];
+    case "ai.resumoDoVigia":
+      return { perguntas: 14, porTipo: [{ tipo: "name", perguntas: 12 }, { tipo: "cpf", perguntas: 1 }, { tipo: "phone", perguntas: 2 }] } satisfies O["ai"]["resumoDoVigia"];
     case "me.contato":
       return { email: usuaria.email ?? "", phone: "(81) 90000-0000" } satisfies O["me"]["contato"];
     case "ai.history":
