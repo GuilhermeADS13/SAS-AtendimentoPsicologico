@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  detectSensitiveIdentifiers,
+  tiposDeDadoPessoal,
   mascararParaIA,
   minimizeTelemetryMetadata,
   redactForTelemetry,
@@ -8,7 +8,7 @@ import {
 
 describe("DLP e minimização de telemetria", () => {
   it("detecta identificadores comuns sem salvar o valor original", () => {
-    const kinds = detectSensitiveIdentifiers("CPF 123.456.789-09, contato teste@example.com e telefone (11) 99999-9999");
+    const kinds = tiposDeDadoPessoal("CPF 123.456.789-09, contato teste@example.com e telefone (11) 99999-9999");
     expect(kinds).toEqual(expect.arrayContaining(["cpf", "email", "phone"]));
     expect(kinds).toHaveLength(3);
   });
@@ -17,11 +17,11 @@ describe("DLP e minimização de telemetria", () => {
     // O bug: regex global compartilhado guarda lastIndex entre chamadas, então a
     // 2ª/3ª detecção começava adiantada e dava falso negativo. Cada chamada tem
     // que ser independente.
-    expect(detectSensitiveIdentifiers("cpf 123.456.789-09")).toContain("cpf");
-    expect(detectSensitiveIdentifiers("111.222.333-44")).toContain("cpf");
-    expect(detectSensitiveIdentifiers("222.333.444-55")).toContain("cpf");
-    expect(detectSensitiveIdentifiers("outro@dominio.com")).toContain("email");
-    expect(detectSensitiveIdentifiers("mais.um@teste.com")).toContain("email");
+    expect(tiposDeDadoPessoal("cpf 123.456.789-09")).toContain("cpf");
+    expect(tiposDeDadoPessoal("111.222.333-44")).toContain("cpf");
+    expect(tiposDeDadoPessoal("222.333.444-55")).toContain("cpf");
+    expect(tiposDeDadoPessoal("outro@dominio.com")).toContain("email");
+    expect(tiposDeDadoPessoal("mais.um@teste.com")).toContain("email");
   });
 
   it("mascara segredos conhecidos", () => {

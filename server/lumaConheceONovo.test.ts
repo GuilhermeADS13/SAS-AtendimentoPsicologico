@@ -28,6 +28,7 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
     ["lembretes de amanhã", /Lembretes de amanhã/],
     ["férias", /'Férias' marca folgas e férias/],
     ["indique colegas", /Indique colegas \(no menu aparece .*; o link da profissional/],
+    ["o Vigia", /'Vigia da Luma' mostra o que foi protegido/],
     ["gênero no perfil", /Como o sistema se refere a você/],
   ])("%s", (_nome, texto) => {
     expect(mapa).toMatch(texto);
@@ -58,6 +59,7 @@ describe("Luma da psicóloga conhece as funções de novembro", () => {
   it("as perguntas sobre elas trazem o mapa", () => {
     for (const pergunta of [
       "como gero o recibo?",
+      "o que é o Vigia?",
       "tem lista de espera?",
       "como importo a planilha?",
       "como instalo o app?",

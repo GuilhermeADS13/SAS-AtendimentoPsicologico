@@ -38,7 +38,7 @@ export default function Privacidade() {
               Política de Privacidade
             </h1>
             <p className="text-muted-foreground">
-              VozInterior — Atendimento Psicológico Online · atualizada em novembro de 2026
+              VozInterior — Atendimento Psicológico Online · atualizada em dezembro de 2026
             </p>
           </div>
 
@@ -187,8 +187,8 @@ export default function Privacidade() {
               também cuida da agenda (agendar, remarcar, cancelar, registrar pagamento) e
               ajuda com a <strong>estrutura</strong> do prontuário — modelos em branco e o
               que a norma do Conselho Federal de Psicologia pede. Para responder, a conversa
-              da psicóloga e os dados da agenda necessários (nome do paciente, data, horário
-              e valor da consulta) vão a um provedor de IA (<strong>Groq</strong>, nos EUA),
+              da psicóloga e os dados da agenda necessários (data, horário e valor da consulta,
+              com o nome do paciente trocado por um código) vão a um provedor de IA (<strong>Groq</strong>, nos EUA),
               que processa e devolve a resposta — uma <strong>transferência
               internacional</strong>.
             </p>
@@ -200,8 +200,10 @@ export default function Privacidade() {
                 reconhece, elas são retiradas antes do envio.
               </li>
               <li>
-                CPF, e-mail e telefone digitados na conversa são retirados antes do envio ao
-                provedor de IA.
+                Antes do envio, o <strong>Vigia</strong> troca por códigos os nomes dos pacientes
+                cadastrados pela psicóloga e retira CPF, CNPJ, cartão, chave Pix, CEP, e-mail e
+                telefone digitados na conversa. O nome volta na resposta, já no nosso servidor. Um
+                nome fora do cadastro, ou um apelido pouco comum, pode não ser reconhecido.
               </li>
               <li>
                 No modo de apoio do paciente, as respostas são prontas, do próprio sistema:
