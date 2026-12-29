@@ -214,6 +214,90 @@ describe("nomes na conversa", () => {
   });
 });
 
+describe("nome em outra forma e nome de fora do cadastro", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("outra grafia do nome do cadastro sai também, e volta como está no cadastro", () => {
+    const vigia = new Vigia([
+      { firstName: "Luiza", lastName: "Prado" },
+      { firstName: "Matheus", lastName: "Lima" },
+      { firstName: "Thaís", lastName: "Moura" },
+    ]);
+    expect(vigia.trocarNaConversa("a Luisa vem? e o Mateus? a Tais?")).toBe("a [NOME_1] vem? e o [NOME_2]? a [NOME_3]?");
+    expect(vigia.devolver("[NOME_1], [NOME_2] e [NOME_3]")).toBe("Luiza, Matheus e Thaís");
+  });
+
+  it("diminutivo e plural do nome do cadastro", () => {
+    const vigia = new Vigia([...PACIENTES, { firstName: "João", lastName: "Prado" }]);
+    expect(vigia.trocarNaConversa("o Joãozinho e a Rosinha vêm")).toBe("o [NOME_1] e a [NOME_2] vêm");
+    expect(vigia.trocarNaConversa("as duas Anas faltaram")).toBe("as duas [NOME_3] faltaram");
+  });
+
+  it.each([
+    ["a mãe da Ana, Cláudia, ligou", "a mãe da [NOME_1], [NOME_2], ligou"],
+    ["os irmãos João e Pedro vêm juntos", "os irmãos [NOME_1] e [NOME_2] vêm juntos"],
+    ["o ex-marido dela se chama Ricardo Prado", "o ex-marido dela se chama [NOME_1] [NOME_2]"],
+    ["marido: Ricardo", "marido: [NOME_1]"],
+    ["a mãe (Cláudia) vem", "a mãe ([NOME_1]) vem"],
+    ["dona Lúcia, a sogra, pagou", "dona [NOME_1], a sogra, pagou"],
+    ["MÃE CLÁUDIA LIGOU", "MÃE [NOME_1] LIGOU"],
+    ["a mãe dele, Dona Cida, ligou", "a mãe dele, Dona [NOME_1], ligou"],
+  ])("nome de parente que não é paciente: %s", (texto, esperado) => {
+    expect(new Vigia(PACIENTES).trocarNaConversa(texto)).toBe(esperado);
+  });
+
+  it("o parente sai nas outras mensagens e na ferramenta, e volta como ela escreveu", () => {
+    const vigia = new Vigia(PACIENTES);
+    vigia.trocarNaConversa("a mãe dela, Cláudia, ligou");
+    expect(vigia.trocarNaConversa("a Cláudia vem junto")).toBe("a [NOME_1] vem junto");
+    expect(vigia.trocarNaFerramenta('{"notes":"Cláudia vem junto"}')).toBe('{"notes":"[NOME_1] vem junto"}');
+    expect(vigia.devolver("Anotei que [NOME_1] vem junto.")).toBe("Anotei que Cláudia vem junto.");
+  });
+
+  it("o parente citado depois no histórico sai também na mensagem anterior", async () => {
+    let enviado = "";
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+      enviado = String(init?.body);
+      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Certo, [NOME_1] vem." } }] }), { status: 200 });
+    }));
+    const resposta = await new Vigia(PACIENTES).fetch("https://ia.exemplo/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ messages: [
+        { role: "system", content: "Você é a Luma." },
+        { role: "user", content: "a Cláudia vem junto?" },
+        { role: "assistant", content: "Quem é a Cláudia?" },
+        { role: "user", content: "a mãe dela, Cláudia" },
+      ] }),
+    });
+    expect(enviado).not.toContain("Cláudia");
+    expect((await resposta.json()).choices[0].message.content).toBe("Certo, Cláudia vem.");
+  });
+
+  it.each([
+    "Falei com a mãe. Depois ela ligou",
+    "mãe, Luma, marque a consulta",
+    "no Dia das Mães ela não vem",
+    "rezou o Pai Nosso",
+    "é filho único e a mãe solo trabalha",
+    "o filho quer Terapia Breve",
+    "a irmã mora em Santa Maria",
+    "falei com a mãe, Hoje ela vem",
+  ])("parentesco sem nome de pessoa fica igual: %s", (texto) => {
+    expect(new Vigia(PACIENTES).trocarNaConversa(texto)).toBe(texto);
+  });
+
+  it("começo de frase que também é começo de nome fica igual", () => {
+    const vigia = new Vigia([
+      { firstName: "Altair", lastName: "Souza" },
+      { firstName: "Vivaldo", lastName: "Lima" },
+      { firstName: "Quintino", lastName: "Reis" },
+    ]);
+    expect(vigia.trocarNaConversa("Alta da paciente na sexta")).toBe("Alta da paciente na sexta");
+    expect(vigia.trocarNaConversa("Viva, ela veio")).toBe("Viva, ela veio");
+    expect(vigia.trocarNaConversa("Quinta tem consulta")).toBe("Quinta tem consulta");
+  });
+});
+
 describe("o que sai pela rede, com o agente de verdade", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
