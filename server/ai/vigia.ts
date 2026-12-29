@@ -129,6 +129,27 @@ const AVISO_AO_MODELO =
 
 type Mensagem = { role?: string; content?: unknown; tool_calls?: Array<{ function?: { arguments?: string } }> };
 
+/**
+ * Texto em JSON (argumentos de ferramenta, resultado das leituras): troca dentro de cada
+ * string já decodificada. No JSON cru, a quebra de linha de uma observação é "\n", e o
+ * "n" gruda no nome seguinte ("nJoão"), que passaria inteiro; "Jo\u00e3o" também.
+ */
+function emCadaTexto(texto: string, troca: (t: string) => string): string {
+  let dados: unknown;
+  try {
+    dados = JSON.parse(texto);
+  } catch {
+    return troca(texto);
+  }
+  const percorrer = (valor: unknown): unknown => {
+    if (typeof valor === "string") return troca(valor);
+    if (Array.isArray(valor)) return valor.map(percorrer);
+    if (valor && typeof valor === "object") return Object.fromEntries(Object.entries(valor).map(([chave, v]) => [chave, percorrer(v)]));
+    return valor;
+  };
+  return JSON.stringify(percorrer(dados));
+}
+
 export class Vigia {
   /** Palavra sem acento → como está no cadastro. */
   private readonly palavras = new Map<string, string>();
@@ -321,10 +342,12 @@ export class Vigia {
     for (const m of corpo.messages) {
       m.content = trocar(m.content, (t) => {
         if (m.role === "user" || m.role === "assistant") return this.trocarNaConversa(t);
-        return m.role === "tool" ? this.trocarNaFerramenta(t) : this.trocarNomeCompleto(t);
+        return m.role === "tool" ? emCadaTexto(t, (s) => this.trocarNaFerramenta(s)) : this.trocarNomeCompleto(t);
       });
       for (const chamada of m.tool_calls ?? []) {
-        if (chamada.function?.arguments) chamada.function.arguments = this.trocarNaFerramenta(this.trocarNaConversa(chamada.function.arguments));
+        if (chamada.function?.arguments) {
+          chamada.function.arguments = emCadaTexto(chamada.function.arguments, (s) => this.trocarNaFerramenta(this.trocarNaConversa(s)));
+        }
       }
     }
     const sistema = corpo.messages.find((m) => m.role === "system");

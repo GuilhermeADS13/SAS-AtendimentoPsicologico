@@ -273,6 +273,27 @@ describe("nome em outra forma e nome de fora do cadastro", () => {
     expect((await resposta.json()).choices[0].message.content).toBe("Certo, Cláudia vem.");
   });
 
+  it("nome depois de quebra de linha ou com acento escapado, dentro de JSON, não passa", async () => {
+    let enviado = "";
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+      enviado = String(init?.body);
+      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Pronto." } }] }), { status: 200 });
+    }));
+    await new Vigia([{ firstName: "João", lastName: "Souza" }]).fetch("https://ia.exemplo/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ messages: [
+        { role: "user", content: "remarque a de amanhã" },
+        { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "propor_remarcacao", arguments: JSON.stringify({ notes: "Remarcar.\nJoão pediu" }) } }] },
+        { role: "tool", tool_call_id: "c1", content: JSON.stringify({ obs: "Remarcar.\tJoão Souza pediu" }) },
+        { role: "tool", tool_call_id: "c2", content: '{"obs":"Jo\\u00e3o Souza"}' },
+      ] }),
+    });
+    expect(enviado).not.toMatch(/Jo(ão|\\+u00e3o)|Souza/);
+    const [, chamada, leitura] = JSON.parse(enviado).messages;
+    expect(JSON.parse(chamada.tool_calls[0].function.arguments)).toEqual({ notes: "Remarcar.\n[NOME_1] pediu" });
+    expect(JSON.parse(leitura.content)).toEqual({ obs: "Remarcar.\t[NOME_1] [NOME_2] pediu" });
+  });
+
   it.each([
     "Falei com a mãe. Depois ela ligou",
     "mãe, Luma, marque a consulta",
