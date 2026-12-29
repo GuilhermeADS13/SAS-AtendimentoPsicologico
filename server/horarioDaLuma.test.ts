@@ -13,7 +13,7 @@ import {
   readProntuariosIncompletos,
   readTherapistAgenda,
 } from "./ai/clinical-tools";
-import { clinicalSystemPrompt } from "./ai/llm";
+import { clinicalSystemPrompt, linhaDeHoje } from "./ai/llm";
 
 const psicologa = { userId: 7, role: "therapist" as const, therapistId: 11 };
 
@@ -84,6 +84,15 @@ describe("horário que a Luma recebe", () => {
   });
 });
 
+describe("data de hoje", () => {
+  it("depois das 21h de Brasília, o dia ainda é o de Brasília, não o do UTC", () => {
+    const linha = linhaDeHoje(new Date("2026-12-30T01:30:00Z"));
+    expect(linha).toContain("terça-feira, 29 de dezembro de 2026");
+    expect(linha).toContain("22:30");
+    expect(linha).toContain("(horário de Brasília)");
+  });
+});
+
 describe("consulta de um paciente pelo nome", () => {
   const linha = (id: number, firstName: string, lastName: string) => ({ ...consulta(new Date("2027-12-28T17:00:00Z")), id, patientId: id, firstName, lastName });
 
@@ -105,6 +114,13 @@ describe("consulta de um paciente pelo nome", () => {
       readProntuariosIncompletos(psicologa, banco(pacientes)),
     ]);
     for (const lista of listas) expect(lista).toHaveProperty("aviso", expect.stringContaining("DIFERENTES"));
+  });
+
+  it("o aviso vale com acento diferente e para homônimas", async () => {
+    const comAcento = await readTherapistAgenda(psicologa, banco([linha(1, "José", "Silva"), linha(2, "Jose", "Lima")]));
+    expect(comAcento).toHaveProperty("aviso", expect.stringContaining("DIFERENTES"));
+    const homonimas = await readTherapistAgenda(psicologa, banco([linha(1, "Ana", "Souza"), linha(2, "Ana", "Souza")]));
+    expect(homonimas).toHaveProperty("aviso", expect.stringContaining("data da consulta"));
   });
 
   it("a mesma Ana em duas consultas não gera aviso", async () => {

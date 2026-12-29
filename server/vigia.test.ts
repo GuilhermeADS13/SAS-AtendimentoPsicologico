@@ -214,6 +214,169 @@ describe("nomes na conversa", () => {
   });
 });
 
+describe("nome em outra forma e nome de fora do cadastro", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("outra grafia do nome do cadastro sai também, e volta como está no cadastro", () => {
+    const vigia = new Vigia([
+      { firstName: "Luiza", lastName: "Prado" },
+      { firstName: "Matheus", lastName: "Lima" },
+      { firstName: "Thaís", lastName: "Moura" },
+    ]);
+    expect(vigia.trocarNaConversa("a Luisa vem? e o Mateus? a Tais?")).toBe("a [NOME_1] vem? e o [NOME_2]? a [NOME_3]?");
+    expect(vigia.devolver("[NOME_1], [NOME_2] e [NOME_3]")).toBe("Luiza, Matheus e Thaís");
+  });
+
+  it("diminutivo e plural do nome do cadastro", () => {
+    const vigia = new Vigia([...PACIENTES, { firstName: "João", lastName: "Prado" }]);
+    expect(vigia.trocarNaConversa("o Joãozinho e a Rosinha vêm")).toBe("o [NOME_1] e a [NOME_2] vêm");
+    expect(vigia.trocarNaConversa("as duas Anas faltaram")).toBe("as duas [NOME_3] faltaram");
+    expect(vigia.devolver("[NOME_3]")).toBe("Anas");
+    expect(new Vigia([{ firstName: "Luiz", lastName: "Reis" }]).trocarNaConversa("o Luizinho veio")).toBe("o [NOME_1] veio");
+  });
+
+  it("o plural ganha código próprio e volta como ela escreveu, não como outra pessoa", () => {
+    const vigia = new Vigia([{ firstName: "Luca", lastName: "Reis" }]);
+    expect(vigia.trocarNaConversa("o Lucas ligou e o Luca não")).toBe("o [NOME_1] ligou e o [NOME_2] não");
+    expect(vigia.devolver("[NOME_1] e [NOME_2]")).toBe("Lucas e Luca");
+  });
+
+  it.each([
+    [{ firstName: "Ella", lastName: "Reis" }, "Ela faltou ontem. Ela quer remarcar"],
+    [{ firstName: "João", lastName: "Filho" }, "Filhos moram com ela"],
+    [{ firstName: "Pedro", lastName: "Neto" }, "Netos vêm junto"],
+    [{ firstName: "Lia", lastName: "Costa" }, "Costas doendo"],
+  ])("pronome e palavra comum não viram outra grafia do paciente %o", (paciente, texto) => {
+    expect(new Vigia([paciente]).trocarNaConversa(texto)).toBe(texto);
+  });
+
+  it("palavra comum seguida do resto do nome é nome, também em minúsculas", () => {
+    const vigia = new Vigia(PACIENTES);
+    expect(vigia.trocarNaConversa("remarque o marco antonio para sexta")).toBe("remarque o [NOME_1] [NOME_2] para sexta");
+    expect(vigia.trocarNaConversa("marco a consulta de sexta")).toBe("marco a consulta de sexta");
+  });
+
+  it("a linha de baixo não continua o parentesco nem o nome", () => {
+    const vigia = new Vigia(PACIENTES);
+    expect(vigia.trocarNaConversa("ligar para a mãe\nRemarcar a Ana\nCobrar o Pix. Remarcar também o resto")).toBe(
+      "ligar para a mãe\nRemarcar a [NOME_1]\nCobrar o Pix. Remarcar também o resto",
+    );
+    expect(vigia.trocarNaConversa("Mãe: Cláudia\nTelefone: anotado")).toBe("Mãe: [NOME_2]\nTelefone: anotado");
+  });
+
+  it("sobrenome comum ligado ao nome por hífen ou sublinhado também sai", () => {
+    const vigia = new Vigia([{ firstName: "Ana", lastName: "Dias" }]);
+    expect(vigia.trocarNaConversa("o laudo-ana-dias.pdf e ana_dias")).toBe("o laudo-[NOME_1]-[NOME_2].pdf e [NOME_1]_[NOME_2]");
+    expect(vigia.trocarNaConversa("Ana - dias depois")).toBe("[NOME_1] - dias depois");
+  });
+
+  it("o pai Marco sai; o mês, com cedilha, fica", () => {
+    expect(new Vigia([{ firstName: "Ana", lastName: "Souza" }]).trocarNaConversa("o pai, Marco, ligou em março")).toBe(
+      "o pai, [NOME_1], ligou em março",
+    );
+  });
+
+  it.each([
+    ["a mãe da Ana, Cláudia, ligou", "a mãe da [NOME_1], [NOME_2], ligou"],
+    ["os irmãos João e Pedro vêm juntos", "os irmãos [NOME_1] e [NOME_2] vêm juntos"],
+    ["o ex-marido dela se chama Ricardo Prado", "o ex-marido dela se chama [NOME_1] [NOME_2]"],
+    ["marido: Ricardo", "marido: [NOME_1]"],
+    ["a mãe (Cláudia) vem", "a mãe ([NOME_1]) vem"],
+    ["dona Lúcia, a sogra, pagou", "dona [NOME_1], a sogra, pagou"],
+    ["MÃE CLÁUDIA LIGOU", "MÃE [NOME_1] LIGOU"],
+    ["a mãe dele, Dona Cida, ligou", "a mãe dele, Dona [NOME_1], ligou"],
+    ["a Cláudia, mãe da Ana, ligou", "a [NOME_1], mãe da [NOME_2], ligou"],
+    ["Cláudia (mãe) ligou", "[NOME_1] (mãe) ligou"],
+    ["a mãe dela é a Cláudia", "a mãe dela é a [NOME_1]"],
+    ["a mãe, Dra. Cláudia, ligou", "a mãe, Dra. [NOME_1], ligou"],
+    ["a mãe da Ana Clara Souza, Cláudia", "a mãe da [NOME_1] [NOME_2] [NOME_3], [NOME_4]"],
+    ["a mãe, Cláudia de Medeiros, ligou", "a mãe, [NOME_1] de [NOME_2], ligou"],
+    ["a mãe, Maria Cláudia Medeiros", "a mãe, [NOME_1] [NOME_2] [NOME_3]"],
+    ["os irmãos João, Pedro e Lucas vêm", "os irmãos [NOME_1], [NOME_2] e [NOME_3] vêm"],
+    ["pai: Ricardo e Consulta às 10h. Remarcar a Consulta", "pai: [NOME_1] e Consulta às 10h. Remarcar a Consulta"],
+  ])("nome de parente que não é paciente: %s", (texto, esperado) => {
+    expect(new Vigia(PACIENTES).trocarNaConversa(texto)).toBe(esperado);
+  });
+
+  it("o parente sai nas outras mensagens e na ferramenta, e volta como ela escreveu", () => {
+    const vigia = new Vigia(PACIENTES);
+    vigia.trocarNaConversa("a mãe dela, Cláudia, ligou");
+    expect(vigia.trocarNaConversa("a Cláudia vem junto")).toBe("a [NOME_1] vem junto");
+    expect(vigia.trocarNaFerramenta('{"notes":"Cláudia vem junto"}')).toBe('{"notes":"[NOME_1] vem junto"}');
+    expect(vigia.devolver("Anotei que [NOME_1] vem junto.")).toBe("Anotei que Cláudia vem junto.");
+  });
+
+  it("o parente citado depois no histórico sai também na mensagem anterior", async () => {
+    let enviado = "";
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+      enviado = String(init?.body);
+      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Certo, [NOME_1] vem." } }] }), { status: 200 });
+    }));
+    const resposta = await new Vigia(PACIENTES).fetch("https://ia.exemplo/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ messages: [
+        { role: "system", content: "Você é a Luma." },
+        { role: "user", content: "a Cláudia vem junto?" },
+        { role: "assistant", content: "Quem é a Cláudia?" },
+        { role: "user", content: "a mãe dela, Cláudia" },
+      ] }),
+    });
+    expect(enviado).not.toContain("Cláudia");
+    expect((await resposta.json()).choices[0].message.content).toBe("Certo, Cláudia vem.");
+  });
+
+  it("nome depois de quebra de linha ou com acento escapado, dentro de JSON, não passa", async () => {
+    let enviado = "";
+    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+      enviado = String(init?.body);
+      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Pronto." } }] }), { status: 200 });
+    }));
+    await new Vigia([{ firstName: "João", lastName: "Souza" }]).fetch("https://ia.exemplo/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ messages: [
+        { role: "user", content: "remarque a de amanhã" },
+        { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "propor_remarcacao", arguments: JSON.stringify({ notes: "Remarcar.\nJoão pediu" }) } }] },
+        { role: "tool", tool_call_id: "c1", content: JSON.stringify({ obs: "Remarcar.\tJoão Souza pediu" }) },
+        { role: "tool", tool_call_id: "c2", content: '{"obs":"Jo\\u00e3o Souza"}' },
+      ] }),
+    });
+    expect(enviado).not.toMatch(/Jo(ão|\\+u00e3o)|Souza/);
+    const [, chamada, leitura] = JSON.parse(enviado).messages;
+    expect(JSON.parse(chamada.tool_calls[0].function.arguments)).toEqual({ notes: "Remarcar.\n[NOME_1] pediu" });
+    expect(JSON.parse(leitura.content)).toEqual({ obs: "Remarcar.\t[NOME_1] [NOME_2] pediu" });
+  });
+
+  it.each([
+    "Falei com a mãe. Depois ela ligou",
+    "mãe, Luma, marque a consulta",
+    "no Dia das Mães ela não vem",
+    "rezou o Pai Nosso",
+    "é filho único e a mãe solo trabalha",
+    "o filho quer Terapia Breve",
+    "a irmã mora em Santa Maria",
+    "falei com a mãe, Hoje ela vem",
+    "a filha TDAH e o filho TEA. O que é TDAH?",
+    "Certo, a mãe confirmou",
+    "Remarcar, pai pediu",
+    "a consulta, mãe e filha juntas",
+    "Consulta (pai) às 14h",
+    "mandei o Contrato, mãe assina amanhã",
+  ])("parentesco sem nome de pessoa fica igual: %s", (texto) => {
+    expect(new Vigia(PACIENTES).trocarNaConversa(texto)).toBe(texto);
+  });
+
+  it("começo de frase que também é começo de nome fica igual", () => {
+    const vigia = new Vigia([
+      { firstName: "Altair", lastName: "Souza" },
+      { firstName: "Vivaldo", lastName: "Lima" },
+      { firstName: "Quintino", lastName: "Reis" },
+    ]);
+    expect(vigia.trocarNaConversa("Alta da paciente na sexta")).toBe("Alta da paciente na sexta");
+    expect(vigia.trocarNaConversa("Viva, ela veio")).toBe("Viva, ela veio");
+    expect(vigia.trocarNaConversa("Quinta tem consulta")).toBe("Quinta tem consulta");
+  });
+});
+
 describe("o que sai pela rede, com o agente de verdade", () => {
   afterEach(() => {
     vi.unstubAllGlobals();

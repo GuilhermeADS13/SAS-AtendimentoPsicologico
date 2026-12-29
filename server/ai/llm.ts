@@ -662,6 +662,15 @@ export function buildSoEstruturaResponse(emCrise: boolean, prontuarioLiberado = 
 }
 
 /**
+ * Data e hora de agora no horário de Brasília. Sem ela, "amanhã" ficava por conta do
+ * modelo, e depois das 21h o UTC já está no dia seguinte.
+ */
+export function linhaDeHoje(agora = new Date()): string {
+  const quando = agora.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "full", timeStyle: "short" });
+  return `\n\nAGORA: ${quando} (horário de Brasília). Conte "hoje", "amanhã" e os dias da semana a partir daqui.`;
+}
+
+/**
  * Fallback DETERMINÍSTICO para ações de agenda. Modelos agênticos (gpt-oss e afins)
  * às vezes DESCREVEM a ação em vez de CHAMAR a ferramenta — e sem a chamada nenhuma
  * proposta é emitida, então o botão de confirmação nunca aparece. Aqui reinvocamos o
@@ -886,6 +895,8 @@ export async function runOpenSourceAgent(
       systemPrompt += `\n\nFORMATO DE PRONTUÁRIO/ANOTAÇÃO DESTE PROFISSIONAL — quando montar um modelo em branco ou sugerir a estrutura de uma nota, SIGA esta estrutura/modelo do profissional, NUNCA o SOAP padrão. É só o FORMATO; NÃO invente dados clínicos a partir dele:\n${formato}`;
     }
   }
+  // No fim, porque muda a cada minuto: o começo do prompt segue igual e no cache da Groq.
+  if (toolsEnabled) systemPrompt += linhaDeHoje();
 
   // Failover: tenta cada provedor em ordem. Se o atual está sem cota (429/TPM) ou
   // fora do ar, cai para o próximo — que tem limite próprio. Só desiste quando a

@@ -83,15 +83,26 @@ function fmtSP(d: Date, full = true): string {
     : { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 }
 
+// `new RegExp`: o TypeScript do projeto recusa a flag "u" na forma literal.
+const ACENTO = new RegExp("\\p{M}", "gu");
+
 /**
  * Com o nome em código, "Ana" é o mesmo [NOME_1] nas duas Anas, e o modelo juntava as
  * duas numa pessoa só. O aviso vai junto dos dados porque, no prompt, ele não seguia.
+ * Sem acento, como no Vigia ("Taís" e "Tais" viram o mesmo código), e pelo número do
+ * paciente quando há: duas "Ana Lima" diferentes também contam.
  */
-function avisoDeNomeRepetido(lista: Array<{ paciente: string }>): { aviso?: string } {
-  const nomes = new Set(lista.map(({ paciente }) => paciente.toLowerCase()));
-  const primeiros = new Set(Array.from(nomes, nome => nome.split(/\s+/)[0]));
-  return primeiros.size < nomes.size
-    ? { aviso: "Há pacientes DIFERENTES com o mesmo primeiro nome. Diga sempre o nome completo de cada um." }
+function avisoDeNomeRepetido(lista: Array<{ paciente: string; patientId?: number }>): { aviso?: string } {
+  const pessoasPorPrimeiroNome = new Map<string, Set<string>>();
+  for (const { paciente, patientId } of lista) {
+    const nome = paciente.normalize("NFD").replace(ACENTO, "").toLowerCase().trim();
+    const primeiro = nome.split(/\s+/)[0];
+    const pessoas = pessoasPorPrimeiroNome.get(primeiro) ?? new Set<string>();
+    pessoas.add(patientId != null ? `#${patientId}` : nome);
+    pessoasPorPrimeiroNome.set(primeiro, pessoas);
+  }
+  return Array.from(pessoasPorPrimeiroNome.values()).some(pessoas => pessoas.size > 1)
+    ? { aviso: "Há pacientes DIFERENTES com o mesmo primeiro nome, às vezes com o nome inteiro igual. Diga sempre o nome completo de cada um e, se o nome completo for igual, também a data da consulta ou do cadastro." }
     : {};
 }
 
@@ -402,6 +413,7 @@ export async function readPendenciasFinanceiras(ctx: AiAccessContext, dbOverride
     id: appointments.id,
     scheduledAt: appointments.scheduledAt,
     price: appointments.price,
+    patientId: patients.id,
     firstName: patients.firstName,
     lastName: patients.lastName,
   }).from(appointments)
