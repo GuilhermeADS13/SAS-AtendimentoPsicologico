@@ -231,6 +231,43 @@ describe("nome em outra forma e nome de fora do cadastro", () => {
     const vigia = new Vigia([...PACIENTES, { firstName: "João", lastName: "Prado" }]);
     expect(vigia.trocarNaConversa("o Joãozinho e a Rosinha vêm")).toBe("o [NOME_1] e a [NOME_2] vêm");
     expect(vigia.trocarNaConversa("as duas Anas faltaram")).toBe("as duas [NOME_3] faltaram");
+    expect(vigia.devolver("[NOME_3]")).toBe("Anas");
+    expect(new Vigia([{ firstName: "Luiz", lastName: "Reis" }]).trocarNaConversa("o Luizinho veio")).toBe("o [NOME_1] veio");
+  });
+
+  it("o plural ganha código próprio e volta como ela escreveu, não como outra pessoa", () => {
+    const vigia = new Vigia([{ firstName: "Luca", lastName: "Reis" }]);
+    expect(vigia.trocarNaConversa("o Lucas ligou e o Luca não")).toBe("o [NOME_1] ligou e o [NOME_2] não");
+    expect(vigia.devolver("[NOME_1] e [NOME_2]")).toBe("Lucas e Luca");
+  });
+
+  it.each([
+    [{ firstName: "Ella", lastName: "Reis" }, "Ela faltou ontem. Ela quer remarcar"],
+    [{ firstName: "João", lastName: "Filho" }, "Filhos moram com ela"],
+    [{ firstName: "Pedro", lastName: "Neto" }, "Netos vêm junto"],
+    [{ firstName: "Lia", lastName: "Costa" }, "Costas doendo"],
+  ])("pronome e palavra comum não viram outra grafia do paciente %o", (paciente, texto) => {
+    expect(new Vigia([paciente]).trocarNaConversa(texto)).toBe(texto);
+  });
+
+  it("palavra comum seguida do resto do nome é nome, também em minúsculas", () => {
+    const vigia = new Vigia(PACIENTES);
+    expect(vigia.trocarNaConversa("remarque o marco antonio para sexta")).toBe("remarque o [NOME_1] [NOME_2] para sexta");
+    expect(vigia.trocarNaConversa("marco a consulta de sexta")).toBe("marco a consulta de sexta");
+  });
+
+  it("a linha de baixo não continua o parentesco nem o nome", () => {
+    const vigia = new Vigia(PACIENTES);
+    expect(vigia.trocarNaConversa("ligar para a mãe\nRemarcar a Ana\nCobrar o Pix. Remarcar também o resto")).toBe(
+      "ligar para a mãe\nRemarcar a [NOME_1]\nCobrar o Pix. Remarcar também o resto",
+    );
+    expect(vigia.trocarNaConversa("Mãe: Cláudia\nTelefone: anotado")).toBe("Mãe: [NOME_2]\nTelefone: anotado");
+  });
+
+  it("o pai Marco sai; o mês, com cedilha, fica", () => {
+    expect(new Vigia([{ firstName: "Ana", lastName: "Souza" }]).trocarNaConversa("o pai, Marco, ligou em março")).toBe(
+      "o pai, [NOME_1], ligou em março",
+    );
   });
 
   it.each([
@@ -242,6 +279,14 @@ describe("nome em outra forma e nome de fora do cadastro", () => {
     ["dona Lúcia, a sogra, pagou", "dona [NOME_1], a sogra, pagou"],
     ["MÃE CLÁUDIA LIGOU", "MÃE [NOME_1] LIGOU"],
     ["a mãe dele, Dona Cida, ligou", "a mãe dele, Dona [NOME_1], ligou"],
+    ["a Cláudia, mãe da Ana, ligou", "a [NOME_1], mãe da [NOME_2], ligou"],
+    ["Cláudia (mãe) ligou", "[NOME_1] (mãe) ligou"],
+    ["a mãe dela é a Cláudia", "a mãe dela é a [NOME_1]"],
+    ["a mãe, Dra. Cláudia, ligou", "a mãe, Dra. [NOME_1], ligou"],
+    ["a mãe da Ana Clara Souza, Cláudia", "a mãe da [NOME_1] [NOME_2] [NOME_3], [NOME_4]"],
+    ["a mãe, Cláudia de Medeiros, ligou", "a mãe, [NOME_1] de [NOME_2], ligou"],
+    ["a mãe, Maria Cláudia Medeiros", "a mãe, [NOME_1] [NOME_2] [NOME_3]"],
+    ["os irmãos João, Pedro e Lucas vêm", "os irmãos [NOME_1], [NOME_2] e [NOME_3] vêm"],
   ])("nome de parente que não é paciente: %s", (texto, esperado) => {
     expect(new Vigia(PACIENTES).trocarNaConversa(texto)).toBe(esperado);
   });
@@ -303,6 +348,10 @@ describe("nome em outra forma e nome de fora do cadastro", () => {
     "o filho quer Terapia Breve",
     "a irmã mora em Santa Maria",
     "falei com a mãe, Hoje ela vem",
+    "a filha TDAH e o filho TEA. O que é TDAH?",
+    "Certo, a mãe confirmou",
+    "Remarcar, pai pediu",
+    "a consulta, mãe e filha juntas",
   ])("parentesco sem nome de pessoa fica igual: %s", (texto) => {
     expect(new Vigia(PACIENTES).trocarNaConversa(texto)).toBe(texto);
   });

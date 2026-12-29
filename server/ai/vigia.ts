@@ -11,10 +11,11 @@
  * histórico, resultado das ferramentas e a chamada forçada de agenda.
  *
  * Reconhece os pacientes cadastrados DELA, também em outra grafia ("Luisa" de Luiza),
- * no diminutivo e no plural, e o nome que vem logo depois de um parentesco ("a mãe
- * dela, Cláudia"). Limite conhecido: nome de fora do cadastro sem parentesco antes
- * ("a Cláudia ligou"), escrito em minúsculas, ou apelido que não está em APELIDOS nem
- * é o começo do nome, passa.
+ * no diminutivo e no plural, e o nome de parente colado ao parentesco ("a mãe dela,
+ * Cláudia", "a Cláudia, mãe da Ana"). Limite conhecido: passa o nome de fora do
+ * cadastro sem parentesco ao lado ("a Cláudia ligou"), o escrito em minúsculas (também
+ * a outra grafia de um paciente: "tais" e "marinha" são palavras), o resto de um nome
+ * todo em maiúsculas e o apelido que não está em APELIDOS nem é o começo do nome.
  */
 import { eq } from "drizzle-orm";
 import { patients } from "../../drizzle/schema";
@@ -79,40 +80,69 @@ const APELIDOS = new Map<string, RegExp>(
 );
 
 /** "Joãozinho", "Rosinha", "Pedrinho": o fim do diminutivo e o que volta no lugar. */
-const DIMINUTIVOS: ReadonlyArray<readonly [string, string]> = [["zinho", ""], ["zinha", ""], ["inho", "o"], ["inha", "a"]];
+const DIMINUTIVOS: ReadonlyArray<readonly [string, string]> = [
+  ["zinho", ""], ["zinha", ""], ["inho", "o"], ["inha", "a"], ["inho", ""], ["inha", ""],
+];
 
 /** Grafias do mesmo nome: Luiza e Luisa, Matheus e Mateus, Thaís e Tais, Isabella e Isabela. */
 const fonetica = (chave: string) =>
   chave.replace(/th/g, "t").replace(/ph/g, "f").replace(/y/g, "i").replace(/z/g, "s").replace(/k/g, "c").replace(/w/g, "v").replace(/(.)\1+/g, "$1");
 
+/** Espaço na mesma linha: a palavra da linha de baixo ("Mãe: Cláudia\nTelefone") é outra coisa. */
+const ESPACO = "[^\\S\\r\\n]";
+const PALAVRA_MAIUSCULA = "\\p{Lu}[\\p{L}\\p{M}]*";
+const PARENTES =
+  "m[ãa]es?|pais?|filh[oa]s?|marido|espos[oa]|namorad[oa]|irm[ãa]o?s?|av[óôo]s?|ti[oa]s?|prim[oa]s?|" +
+  "companheir[oa]|noiv[oa]|madrasta|padrasto|entead[oa]s?|sogr[oa]|cunhad[oa]|genro|nora|respons[áa]vel|" +
+  "cuidador[a]?|acompanhante";
+
 /**
  * Parente ou acompanhante seguido do nome, que não está no cadastro: "a mãe da Ana,
- * Cláudia", "o ex-marido dela se chama Ricardo Prado", "marido: Ricardo", "dona Lúcia".
+ * Cláudia", "o ex-marido dela se chama Ricardo Prado", "marido: Ricardo", "dona Lúcia",
+ * "a mãe dela é a Cláudia", "Dra. Cláudia".
  * Só o parentesco ignora maiúsculas; o nome que vem depois precisa de inicial maiúscula.
  */
 const PARENTESCO = new RegExp(
-  "(?<![\\p{L}\\p{M}])(?:m[ãa]es?|pais?|filh[oa]s?|marido|espos[oa]|namorad[oa]|irm[ãa]o?s?|av[óôo]s?|ti[oa]s?|prim[oa]s?|" +
-    "companheir[oa]|noiv[oa]|madrasta|padrasto|entead[oa]s?|sogr[oa]|cunhad[oa]|genro|nora|respons[áa]vel|" +
-    "cuidador[a]?|acompanhante|dona|sra?\\.?)" +
-    "(?:\\s+(?:dele|dela|deles|delas|d[aoe]s?\\s+[\\p{L}\\p{M}]+))?" +
-    "(?:\\s+(?:se\\s+chama|chamad[oa]|de\\s+nome))?" +
-    "(?:\\s*[,:(\\-\\u2013]\\s*|\\s+)(?=\\S)",
+  `(?<![\\p{L}\\p{M}])(?:${PARENTES}|dona|sra?\\.?|dra?\\.?|doutora?)` +
+    `(?:${ESPACO}+(?:dele|dela|deles|delas|d[aoe]s?${ESPACO}+[\\p{L}\\p{M}]+))?` +
+    `(?:${ESPACO}+(?:se${ESPACO}+chama|chamad[oa]|de${ESPACO}+nome|é${ESPACO}+[ao]))?` +
+    `(?:${ESPACO}*[,:(\\-\\u2013]${ESPACO}*|${ESPACO}+)(?=\\S)`,
   "giu",
 );
-const NOME_DE_TERCEIRO = new RegExp("^(\\p{Lu}[\\p{L}\\p{M}]*)(?:(\\s+|\\s+e\\s+|\\s*,\\s*)(\\p{Lu}[\\p{L}\\p{M}]*))?", "u");
-/** Com maiúscula depois de um parentesco, mas não é nome ("Pai Nosso", "a mãe, Hoje..."). */
+/** O nome depois do parentesco: até 5 palavras com maiúscula ("Cláudia de Medeiros", "João, Pedro e Lucas"). */
+const NOME_DE_TERCEIRO = new RegExp(
+  `^${PALAVRA_MAIUSCULA}(?:(?:${ESPACO}+(?:(?:d[aeo]s?|e)${ESPACO}+)?|${ESPACO}*,${ESPACO}*)${PALAVRA_MAIUSCULA}){0,4}`,
+  "u",
+);
+/**
+ * O nome antes do parentesco: "a Cláudia, mãe da Ana", "a Cláudia, a mãe", "Cláudia (mãe)".
+ * Sem o artigo antes, "Certo, a mãe confirmou" seria nome. A maiúscula é conferida depois:
+ * com a flag "i", \p{Lu} aceita minúscula.
+ */
+const NOME_ANTES_DO_PARENTESCO = new RegExp(
+  `(?:(?<![\\p{L}\\p{M}])[ao]${ESPACO}+([\\p{L}\\p{M}]+(?:${ESPACO}+[\\p{L}\\p{M}]+)?)${ESPACO}*,${ESPACO}*(?:[ao]${ESPACO}+)?` +
+    `|([\\p{L}\\p{M}]+)${ESPACO}*\\(${ESPACO}*(?:[ao]${ESPACO}+)?)(?:${PARENTES})(?![\\p{L}\\p{M}])`,
+  "giu",
+);
+/**
+ * Com maiúscula perto de um parentesco, mas não é nome ("Pai Nosso", "a mãe, Hoje...",
+ * "o filho TEA"). Sem acento, menos "março", que sem a cedilha é o Marco. Limite: outra
+ * palavra com maiúscula depois da vírgula ("a mãe, Preciso remarcar") ainda vira código;
+ * atrapalha a frase, mas não vaza.
+ */
 const NAO_E_NOME = new Set(
   (
     "a o os as um uma e eu ela ele elas eles voce que quando mas depois antes tambem agora sim nao ok oi ola obrigado " +
     "obrigada nosso nossa dela dele dona senhor senhora doutor doutora dr dra luma vozinterior pix whatsapp hoje " +
-    "amanha ontem segunda terca quarta quinta sexta " +
-    "sabado domingo janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro"
+    "amanha ontem segunda terca quarta quinta sexta costas tdah tea toc tag tod cpf crp sus " +
+    "sabado domingo janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro"
   ).split(" "),
 );
 
 const semAcento = (t: string) => t.normalize("NFD").replace(ACENTO, "").toLowerCase();
 const minuscula = (t: string) => t.normalize("NFC").toLowerCase();
 const escaparRegex = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const naoENome = (palavra: string) => NAO_E_NOME.has(semAcento(palavra)) || NAO_E_NOME.has(minuscula(palavra));
 
 /** O que vem antes de "Luma" quando é uma paciente com esse nome ("remarque a Luma"). */
 const ANTES_DE_PACIENTE = new RegExp("(?<!\\p{L})(?:a|à|da|de|na|com|pra|para|e)\\s+$", "iu");
@@ -158,6 +188,8 @@ export class Vigia {
   /** Nome de parente ou acompanhante citado na conversa, sem acento → como ela escreveu. */
   private readonly terceiros = new Map<string, string>();
   private readonly primeirosNomes = new Set<string>();
+  /** Duas palavras seguidas de um nome, sem acento: "marco antonio" de Marco Antônio Lima. */
+  private readonly pares = new Set<string>();
   /** A palavra que vem depois de "Luma" no nome de uma paciente com esse nome. */
   private readonly depoisDeLuma = new Set<string>();
   private readonly nomesCompletos: RegExp | null;
@@ -178,8 +210,11 @@ export class Vigia {
       }
       // Como as ferramentas e o prompt montam o nome; a 2ª forma é a de dentro de um JSON.
       const completo = `${firstName} ${lastName}`.trim();
-      const [primeira, segunda] = (completo.match(PALAVRA) ?? []).map(semAcento);
+      const chaves = (completo.match(PALAVRA) ?? []).map(semAcento);
+      const [primeira, segunda] = chaves;
       if (primeira === "luma" && segunda) this.depoisDeLuma.add(segunda);
+      const semParticulas = chaves.filter((c) => !PARTICULAS.has(c));
+      for (let i = 1; i < semParticulas.length; i++) this.pares.add(`${semParticulas[i - 1]} ${semParticulas[i]}`);
       if (completo) completos.add(completo).add(JSON.stringify(completo).slice(1, -1));
     }
     const alternativas = Array.from(completos).sort((a, b) => b.length - a.length).map(escaparRegex);
@@ -242,37 +277,44 @@ export class Vigia {
       const chave = semAcento(palavra);
       if (chave === "luma" && this.ehAAssistente(texto, posicao, posicao + palavra.length)) return palavra;
       const colada = fimDoNomeAnterior >= 0 && /^\s+$/.test(texto.slice(fimDoNomeAnterior, posicao));
-      const codigo = this.codigoNaConversa(palavra, chave, colada);
+      // "remarque o marco antonio": palavra comum seguida da que vem depois dela no nome.
+      const seguinte = PALAVRAS_COMUNS.has(chave) ? PALAVRA_SEGUINTE.exec(texto.slice(posicao + palavra.length))?.[1] : undefined;
+      const antesDoPar = seguinte != null && this.pares.has(`${chave} ${semAcento(seguinte)}`);
+      const codigo = this.codigoNaConversa(palavra, chave, colada || antesDoPar);
       // "Maria da Silva": a partícula não interrompe o nome.
       if (codigo || (colada && PARTICULAS.has(chave))) fimDoNomeAnterior = posicao + palavra.length;
       return codigo ?? palavra;
     });
   }
 
-  /** Guarda o nome que vem depois de um parentesco, para ele sair como código no pedido todo. */
+  /** Guarda o nome de parente ou acompanhante, para ele sair como código no pedido todo. */
   private registrarTerceiros(texto: string): void {
-    for (const achado of Array.from(texto.matchAll(PARENTESCO))) {
-      const nome = NOME_DE_TERCEIRO.exec(texto.slice((achado.index ?? 0) + achado[0].length));
-      if (!nome) continue;
-      const [, primeiro, , segundo] = nome;
-      // "MÃE CLÁUDIA LIGOU": em maiúsculas não dá para saber onde o nome acaba.
-      const emMaiusculas = primeiro.length > 1 && primeiro === primeiro.toUpperCase();
-      for (const palavra of emMaiusculas ? [primeiro] : [primeiro, segundo]) {
-        if (!palavra) continue;
+    const nomes = [
+      ...Array.from(texto.matchAll(PARENTESCO), (a) => NOME_DE_TERCEIRO.exec(texto.slice((a.index ?? 0) + a[0].length))?.[0]),
+      ...Array.from(texto.matchAll(NOME_ANTES_DO_PARENTESCO), (a) => a[1] ?? a[2]),
+    ];
+    for (const nome of nomes) {
+      const palavras = nome?.match(PALAVRA) ?? [];
+      const [primeira = ""] = palavras;
+      // "MÃE CLÁUDIA MEDEIROS LIGOU": em maiúsculas não dá para saber onde o nome acaba.
+      const emMaiusculas = primeira.length > 1 && primeira === primeira.toUpperCase();
+      for (const palavra of emMaiusculas ? [primeira] : palavras) {
         const chave = semAcento(palavra);
-        if (chave.length < 2 || NAO_E_NOME.has(chave) || PARTICULAS.has(chave)) break;
+        if (PARTICULAS.has(chave)) continue;
+        if (chave.length < 2 || !INICIAL_MAIUSCULA.test(palavra) || naoENome(palavra)) break;
         // Nome que também é de paciente já sai pela regra do cadastro.
         if (!this.palavras.has(chave) && !this.terceiros.has(chave)) this.terceiros.set(chave, palavra);
       }
     }
   }
 
-  /** Outra grafia, diminutivo ou plural de uma palavra do cadastro ("Luisa", "Joãozinho", "as Anas"). */
+  /** Outra grafia ou diminutivo de uma palavra do cadastro ("Luisa", "Joãozinho"). */
   private variante(chave: string): string | undefined {
-    const candidatas = [chave, chave.endsWith("s") ? chave.slice(0, -1) : ""];
+    const candidatas = [chave];
     for (const [fim, volta] of DIMINUTIVOS) if (chave.endsWith(fim)) candidatas.push(chave.slice(0, -fim.length) + volta);
     for (const candidata of candidatas) {
-      if (candidata.length < 3) continue;
+      // "Filhinho" não é o sobrenome Filho.
+      if (candidata.length < 3 || PALAVRAS_COMUNS.has(candidata)) continue;
       const achada = this.palavras.has(candidata) ? candidata : this.porFonetica.get(fonetica(candidata));
       if (achada) return achada;
     }
@@ -302,8 +344,13 @@ export class Vigia {
     const maiuscula = INICIAL_MAIUSCULA.test(palavra);
     const terceiro = this.terceiros.get(chave);
     if (terceiro) return maiuscula ? this.codigo(chave, terceiro) : null;
-    const variante = !comum && maiuscula ? this.variante(chave) : undefined;
-    if (variante) return this.codigo(variante, this.palavras.get(variante)!);
+    if (!comum && maiuscula && !naoENome(palavra)) {
+      const variante = this.variante(chave);
+      if (variante) return this.codigo(variante, this.palavras.get(variante)!);
+      // "as duas Anas": código próprio, com a palavra como ela escreveu ("Marcos" não é o Marco).
+      const singular = chave.endsWith("s") ? chave.slice(0, -1) : "";
+      if (singular.length >= 3 && !PALAVRAS_COMUNS.has(singular) && this.palavras.has(singular)) return this.codigo(chave, palavra);
+    }
     // Apelido conhecido, ou o começo de um primeiro nome ("Rena" de Renata, só com
     // maiúscula). Se serve para mais de um paciente, ganha código próprio: não vai à IA
     // e a Luma pergunta de quem se trata.
@@ -332,6 +379,8 @@ export class Vigia {
       return content.map((parte) => (typeof parte?.text === "string" ? { ...parte, text: troca(parte.text) } : parte));
     };
     // Antes de trocar: o parente citado numa mensagem sai também nas outras do histórico.
+    // Só a conversa: nenhuma ferramenta devolve texto livre além da observação que ela
+    // mesma ditou, que já passou por aqui. Se uma passar a devolver, ler aqui também.
     for (const m of corpo.messages) {
       if (m.role !== "user" && m.role !== "assistant") continue;
       trocar(m.content, (t) => {

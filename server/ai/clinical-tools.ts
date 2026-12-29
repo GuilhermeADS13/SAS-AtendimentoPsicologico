@@ -102,7 +102,7 @@ function avisoDeNomeRepetido(lista: Array<{ paciente: string; patientId?: number
     pessoasPorPrimeiroNome.set(primeiro, pessoas);
   }
   return Array.from(pessoasPorPrimeiroNome.values()).some(pessoas => pessoas.size > 1)
-    ? { aviso: "Há pacientes DIFERENTES com o mesmo primeiro nome, às vezes com o nome inteiro igual. Diga sempre o nome completo de cada um e, se o nome completo for igual, também a data da consulta." }
+    ? { aviso: "Há pacientes DIFERENTES com o mesmo primeiro nome, às vezes com o nome inteiro igual. Diga sempre o nome completo de cada um e, se o nome completo for igual, também a data da consulta ou do cadastro." }
     : {};
 }
 
