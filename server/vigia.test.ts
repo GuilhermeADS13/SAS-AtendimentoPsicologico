@@ -287,6 +287,7 @@ describe("nome em outra forma e nome de fora do cadastro", () => {
     ["a mãe, Cláudia de Medeiros, ligou", "a mãe, [NOME_1] de [NOME_2], ligou"],
     ["a mãe, Maria Cláudia Medeiros", "a mãe, [NOME_1] [NOME_2] [NOME_3]"],
     ["os irmãos João, Pedro e Lucas vêm", "os irmãos [NOME_1], [NOME_2] e [NOME_3] vêm"],
+    ["pai: Ricardo e Consulta às 10h. Remarcar a Consulta", "pai: [NOME_1] e Consulta às 10h. Remarcar a Consulta"],
   ])("nome de parente que não é paciente: %s", (texto, esperado) => {
     expect(new Vigia(PACIENTES).trocarNaConversa(texto)).toBe(esperado);
   });
@@ -352,6 +353,8 @@ describe("nome em outra forma e nome de fora do cadastro", () => {
     "Certo, a mãe confirmou",
     "Remarcar, pai pediu",
     "a consulta, mãe e filha juntas",
+    "Consulta (pai) às 14h",
+    "mandei o Contrato, mãe assina amanhã",
   ])("parentesco sem nome de pessoa fica igual: %s", (texto) => {
     expect(new Vigia(PACIENTES).trocarNaConversa(texto)).toBe(texto);
   });

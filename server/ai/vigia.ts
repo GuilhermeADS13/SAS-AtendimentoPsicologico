@@ -135,6 +135,8 @@ const NAO_E_NOME = new Set(
     "a o os as um uma e eu ela ele elas eles voce que quando mas depois antes tambem agora sim nao ok oi ola obrigado " +
     "obrigada nosso nossa dela dele dona senhor senhora doutor doutora dr dra luma vozinterior pix whatsapp hoje " +
     "amanha ontem segunda terca quarta quinta sexta costas tdah tea toc tag tod cpf crp sus " +
+    "marcar remarcar desmarcar agendar cancelar confirmar cobrar avisar ligar enviar preciso consulta sessao agenda " +
+    "contrato recibo financeiro prontuario telefone " +
     "sabado domingo janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro"
   ).split(" "),
 );
