@@ -278,7 +278,8 @@ export class Vigia {
     return texto.replace(PALAVRA, (palavra, posicao: number) => {
       const chave = semAcento(palavra);
       if (chave === "luma" && this.ehAAssistente(texto, posicao, posicao + palavra.length)) return palavra;
-      const colada = fimDoNomeAnterior >= 0 && /^\s+$/.test(texto.slice(fimDoNomeAnterior, posicao));
+      // "laudo-ana-dias.pdf", "ana_dias": hífen ou sublinhado sozinho também cola no nome.
+      const colada = fimDoNomeAnterior >= 0 && /^(?:\s+|[_-])$/.test(texto.slice(fimDoNomeAnterior, posicao));
       // "remarque o marco antonio": palavra comum seguida da que vem depois dela no nome.
       const seguinte = PALAVRAS_COMUNS.has(chave) ? PALAVRA_SEGUINTE.exec(texto.slice(posicao + palavra.length))?.[1] : undefined;
       const antesDoPar = seguinte != null && this.pares.has(`${chave} ${semAcento(seguinte)}`);

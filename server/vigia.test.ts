@@ -264,6 +264,12 @@ describe("nome em outra forma e nome de fora do cadastro", () => {
     expect(vigia.trocarNaConversa("Mãe: Cláudia\nTelefone: anotado")).toBe("Mãe: [NOME_2]\nTelefone: anotado");
   });
 
+  it("sobrenome comum ligado ao nome por hífen ou sublinhado também sai", () => {
+    const vigia = new Vigia([{ firstName: "Ana", lastName: "Dias" }]);
+    expect(vigia.trocarNaConversa("o laudo-ana-dias.pdf e ana_dias")).toBe("o laudo-[NOME_1]-[NOME_2].pdf e [NOME_1]_[NOME_2]");
+    expect(vigia.trocarNaConversa("Ana - dias depois")).toBe("[NOME_1] - dias depois");
+  });
+
   it("o pai Marco sai; o mês, com cedilha, fica", () => {
     expect(new Vigia([{ firstName: "Ana", lastName: "Souza" }]).trocarNaConversa("o pai, Marco, ligou em março")).toBe(
       "o pai, [NOME_1], ligou em março",
