@@ -377,6 +377,128 @@ describe("nome em outra forma e nome de fora do cadastro", () => {
   });
 });
 
+/** Auditoria de 02/01/2027: o que ainda escapava, um teste por item. */
+describe("auditoria: texto nosso, ferramentas e JSON", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Manda um pedido pelo Vigia e devolve o corpo que saiu e a mensagem que voltou. */
+  async function passar(vigia: Vigia, messages: unknown[], volta: Record<string, unknown> = { content: "Pronto." }) {
+    let enviado = "";
+    vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
+      enviado = String(init?.body);
+      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", ...volta } }] }), { status: 200 });
+    });
+    const resposta = await vigia.fetch("https://ia.exemplo/v1/chat/completions", { method: "POST", body: JSON.stringify({ messages }) });
+    return { enviado, messages: JSON.parse(enviado).messages, mensagem: (await resposta.json()).choices[0].message };
+  }
+
+  it("nome como chave do JSON também sai", async () => {
+    const { enviado, messages } = await passar(new Vigia(PACIENTES), [
+      { role: "tool", tool_call_id: "c1", content: JSON.stringify({ "Ana Souza": { consultas: 2 }, total: 1 }) },
+    ]);
+    expect(enviado).not.toMatch(/Ana|Souza/);
+    expect(JSON.parse(messages[0].content)).toEqual({ "[NOME_1] [NOME_2]": { consultas: 2 }, total: 1 });
+  });
+
+  it("nome em JSON guardado dentro de outro JSON também sai", async () => {
+    const dentro = JSON.stringify({ obs: "Retorno\nAna Souza", paciente: "Ana Souza" });
+    const { enviado, messages } = await passar(new Vigia(PACIENTES), [
+      { role: "tool", tool_call_id: "c1", content: JSON.stringify({ dados: dentro.replace("Ana Souza", "\\u0041na Souza") }) },
+    ]);
+    expect(enviado).not.toMatch(/Ana|u0041na|Souza/);
+    expect(JSON.parse(JSON.parse(messages[0].content).dados)).toEqual({ obs: "Retorno\n[NOME_1] [NOME_2]", paciente: "[NOME_1] [NOME_2]" });
+  });
+
+  it("texto de ferramenta que só parece JSON não é reescrito", async () => {
+    const { messages } = await passar(new Vigia(PACIENTES), [
+      { role: "tool", tool_call_id: "c1", content: "1.0" },
+      { role: "tool", tool_call_id: "c2", content: JSON.stringify({ versao: "1.0", codigo: "00123" }) },
+    ]);
+    expect(messages[0].content).toBe("1.0");
+    expect(JSON.parse(messages[1].content)).toEqual({ versao: "1.0", codigo: "00123" });
+  });
+
+  it("nome completo no texto nosso sai em maiúsculas, sem acento e sem a partícula", () => {
+    const vigia = new Vigia(PACIENTES);
+    expect(vigia.trocarNomeCompleto("Paciente: ANA SOUZA. Outro: marco antonio lima. E Caroline Silva.")).toBe(
+      "Paciente: [NOME_1] [NOME_2]. Outro: [NOME_3] [NOME_4] [NOME_5]. E [NOME_6] [NOME_7].",
+    );
+    expect(vigia.trocarNomeCompleto("Sobre a Ana\nSouza é outra linha")).toBe("Sobre a Ana\nSouza é outra linha");
+  });
+
+  it("nome de uma palavra só não troca a mesma palavra do nosso texto", () => {
+    const vigia = new Vigia([{ firstName: "Luma", lastName: "" }, { firstName: "Marco", lastName: "" }]);
+    expect(vigia.trocarNomeCompleto("Você é a Luma. Hoje é 2 de março; eu marco. Paciente: Marco")).toBe(
+      "Você é a Luma. Hoje é 2 de março; eu marco. Paciente: [NOME_1]",
+    );
+    expect(new Vigia([{ firstName: "Paciente", lastName: "1" }]).trocarNomeCompleto("Paciente sem consulta")).toBe("Paciente sem consulta");
+  });
+
+  it("primeiro nome, apelido ou outra grafia na ferramenta saem mesmo sem terem aparecido antes", () => {
+    expect(new Vigia(PACIENTES).trocarNaFerramenta("Paciente: Ana")).toBe("Paciente: [NOME_1]");
+    expect(new Vigia(PACIENTES).trocarNaFerramenta("PACIENTE ANA, há 30 dias sem vir")).toBe("PACIENTE [NOME_1], há 30 dias sem vir");
+    expect(new Vigia(PACIENTES).trocarNaFerramenta("Carol e Rosinha confirmaram")).toBe("[NOME_1] e [NOME_2] confirmaram");
+  });
+
+  it("código inventado pelo modelo não chega à tela quando nenhum nome foi trocado", async () => {
+    const vigia = new Vigia(PACIENTES);
+    const { mensagem } = await passar(vigia, [{ role: "user", content: "quem eu atendo hoje?" }], { content: "Você atende [NOME_1] às 14h." });
+    expect(vigia.trocouNomes).toBe(false);
+    expect(mensagem.content).toBe("Você atende paciente às 14h.");
+  });
+
+  it("resposta em partes também volta com o nome", async () => {
+    const { mensagem } = await passar(new Vigia(PACIENTES), [{ role: "user", content: "a Ana vem?" }], {
+      content: [{ type: "text", text: "[NOME_1] vem às 14h." }],
+    });
+    expect(mensagem.content).toEqual([{ type: "text", text: "Ana vem às 14h." }]);
+  });
+
+  it("documento, contato e chave saem também do prompt, da ferramenta e dos argumentos", async () => {
+    const { enviado, messages } = await passar(new Vigia(PACIENTES), [
+      { role: "system", content: "Modelo dela: CPF 529.982.247-25" },
+      { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "agendar_consulta", arguments: JSON.stringify({ notes: "ligar no (81) 98765-4321" }) } }] },
+      { role: "tool", tool_call_id: "c1", content: JSON.stringify({ obs: "recibo para ana.souza@exemplo.com", patientId: 7 }) },
+    ]);
+    expect(enviado).not.toMatch(/529\.982|98765|exemplo\.com/);
+    expect(messages[0].content).toBe("Modelo dela: CPF [CPF retirado]");
+    expect(JSON.parse(messages[1].tool_calls[0].function.arguments)).toEqual({ notes: "ligar no [telefone retirado]" });
+    expect(JSON.parse(messages[2].content)).toEqual({ obs: "recibo para [e-mail retirado]", patientId: 7 });
+  });
+});
+
+describe("auditoria: parentes e grafias parecidas", () => {
+  it("grafia que serve para duas pacientes não volta como uma delas", () => {
+    const luizas = () => new Vigia([{ firstName: "Luiza", lastName: "Prado" }, { firstName: "Luisa", lastName: "Reis" }]);
+    for (const texto of ["a Luizinha ligou", "a Luisinha ligou", "a Luiz ligou"]) {
+      const vigia = luizas();
+      expect(vigia.trocarNaConversa(texto)).toBe("a [NOME_1] ligou");
+      expect(vigia.devolver("a [NOME_1] ligou")).toBe(texto);
+    }
+    const exata = luizas();
+    exata.trocarNaConversa("a Luisa e a Luiza");
+    expect(exata.devolver("[NOME_1] e [NOME_2]"), "escrita igual ao cadastro é a própria").toBe("Luisa e Luiza");
+
+    const anas = new Vigia([{ firstName: "Ana", lastName: "Prado" }, { firstName: "Anna", lastName: "Reis" }]);
+    anas.trocarNaConversa("a aninha ligou");
+    expect(anas.devolver("[NOME_1]")).toBe("aninha");
+  });
+
+  it.each([
+    ["MÃE CLÁUDIA MEDEIROS LIGOU", "MÃE [NOME_1] [NOME_2] LIGOU"],
+    ["A MÃE, CLÁUDIA DE MEDEIROS, QUER REMARCAR", "A MÃE, [NOME_1] DE [NOME_2], QUER REMARCAR"],
+    ["PAI RICARDO PRADO VEM COM ELA", "PAI [NOME_1] [NOME_2] VEM COM ELA"],
+    ["a Cláudia Regina Medeiros, mãe da Ana, ligou", "a [NOME_1] [NOME_2] [NOME_3], mãe da [NOME_4], ligou"],
+    ["a consulta da Cláudia Regina de Medeiros, mãe da Ana", "a consulta da [NOME_1] [NOME_2] de [NOME_3], mãe da [NOME_4]"],
+    ["Cláudia Medeiros (mãe) ligou", "[NOME_1] [NOME_2] (mãe) ligou"],
+    ["a mãe, Senhora Cláudia, ligou", "a mãe, Senhora [NOME_1], ligou"],
+    ["o pai, Sr. Ricardo, ligou", "o pai, Sr. [NOME_1], ligou"],
+    ["a mãe, Cláudia Ligou Ontem", "a mãe, [NOME_1] Ligou Ontem"],
+  ])("%s", (texto, esperado) => {
+    expect(new Vigia(PACIENTES).trocarNaConversa(texto)).toBe(esperado);
+  });
+});
+
 describe("o que sai pela rede, com o agente de verdade", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -442,6 +564,31 @@ describe("o que sai pela rede, com o agente de verdade", () => {
     const resposta = await runOpenSourceAgent([{ role: "user", content: "onde vejo a agenda?" }], psicologa, banco() as never);
     expect(pedidos[0]).not.toContain("NOME_");
     expect(resposta.protegidos).toEqual([]);
+  });
+
+  it.each([
+    ["admin sem perfil de psicóloga", { userId: 1, role: "admin" as const }],
+    ["psicóloga sem cadastro ligado", { userId: 7, role: "therapist" as const, therapistId: null }],
+  ])("%s: sem a lista de pacientes, a pergunta não sai", async (_caso, acesso) => {
+    const pedidos = provedor([{ role: "assistant", content: "Não devia responder." }]);
+    const resposta = await runOpenSourceAgent([{ role: "user", content: "como cobro a Ana Souza?" }], acesso, banco() as never);
+    expect(pedidos).toEqual([]);
+    expect(resposta.content).toMatch(/cadastro de psicóloga/);
+    expect(resposta.protegidos).toBeUndefined();
+  });
+
+  it("nome de exemplo no modelo de prontuário dela também sai", async () => {
+    const pedidos = provedor([{ role: "assistant", content: "Segue o modelo em branco." }]);
+    const comModelo = banco();
+    const select = comModelo.select;
+    comModelo.select = (campos = {}) =>
+      "modelo" in campos
+        ? ({ from: () => ({ where: () => ({ limit: async () => [{ modelo: "EVOLUÇÃO\nPaciente: Ana\nMãe: Cláudia\nResponsável: Nome completo", templates: [] }] }) }) } as never)
+        : select(campos);
+    await runOpenSourceAgent([{ role: "user", content: "monte um modelo de prontuário em branco" }], psicologa, comModelo as never);
+    expect(pedidos[0], "o modelo foi no pedido").toContain("EVOLUÇÃO");
+    expect(pedidos[0]).toContain("Responsável: Nome completo");
+    expect(pedidos[0]).not.toMatch(/Paciente: Ana|Cláudia/);
   });
 
   it("se o pedido mudar de formato, a Luma para em vez de deixar o nome passar", async () => {

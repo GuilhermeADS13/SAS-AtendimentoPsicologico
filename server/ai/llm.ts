@@ -840,6 +840,17 @@ export async function runOpenSourceAgent(
     return { content: relatorioEmTexto(await relatorioDaPsicologa(db, ctx.therapistId)), model: "relatorio-da-clinica", sources: [] };
   }
 
+  // Sem psicóloga vinculada não há lista de pacientes, e sem a lista o Vigia não sabe o
+  // que trocar: o nome escrito na pergunta iria inteiro ao provedor. Então nada sai.
+  if (ctx.therapistId == null) {
+    recordAgentRequest(Date.now() - startedAt, "success");
+    return {
+      content: "Esta conta não está ligada a um cadastro de psicóloga, então não enviei a sua pergunta à IA: sem a lista de pacientes, eu não consigo trocar os nomes por código antes. Entre com a conta de psicóloga ou fale com o suporte pela tela Ajuda.",
+      model: "sem-cadastro-de-psicologa",
+      sources: [],
+    };
+  }
+
   const scopedPatientId = requestedPatientId ?? ctx.patientId ?? undefined;
   const cacheKey = buildAgentCacheKey({
     userId: ctx.userId,
@@ -886,13 +897,16 @@ export async function runOpenSourceAgent(
     documentos,
     soAgenda,
   }, recursos);
+  // Um só para a pergunta toda: o mesmo nome tem o mesmo código em todas as voltas.
+  const vigia = new Vigia(await nomesDosPacientes(db, ctx.therapistId));
   // Formato de prontuário DESTE profissional (modelo que ele enviou + templates):
   // a Luma segue essa estrutura ao montar um modelo em branco. Escopo do
   // profissional; independe de haver paciente selecionado.
   if (!soAgenda && toolsEnabled && recursos.prontuario && conversaSobreProntuario(preparedMessages)) {
     const formato = await fetchTherapistFormat(ctx, db);
     if (formato) {
-      systemPrompt += `\n\nFORMATO DE PRONTUÁRIO/ANOTAÇÃO DESTE PROFISSIONAL — quando montar um modelo em branco ou sugerir a estrutura de uma nota, SIGA esta estrutura/modelo do profissional, NUNCA o SOAP padrão. É só o FORMATO; NÃO invente dados clínicos a partir dele:\n${formato}`;
+      // É texto dela, não nosso: um modelo preenchido de exemplo pode ter "Paciente: Ana".
+      systemPrompt += `\n\nFORMATO DE PRONTUÁRIO/ANOTAÇÃO DESTE PROFISSIONAL — quando montar um modelo em branco ou sugerir a estrutura de uma nota, SIGA esta estrutura/modelo do profissional, NUNCA o SOAP padrão. É só o FORMATO; NÃO invente dados clínicos a partir dele:\n${vigia.trocarNaConversa(formato)}`;
     }
   }
   // No fim, porque muda a cada minuto: o começo do prompt segue igual e no cache da Groq.
@@ -902,8 +916,6 @@ export async function runOpenSourceAgent(
   // fora do ar, cai para o próximo — que tem limite próprio. Só desiste quando a
   // lista acaba ou o erro não é do tipo que outro provedor resolveria.
   const provedores = getLlmProviders();
-  // Um só para a pergunta toda: o mesmo nome tem o mesmo código em todas as voltas.
-  const vigia = new Vigia(await nomesDosPacientes(db, ctx.therapistId));
   let content = "";
   let modeloUsado = config.model;
   for (let tentativa = 0; tentativa < provedores.length; tentativa++) {

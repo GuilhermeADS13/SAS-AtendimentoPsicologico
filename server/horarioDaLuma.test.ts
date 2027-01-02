@@ -52,7 +52,6 @@ describe("horário que a Luma recebe", () => {
   it("consultas de um paciente: a lista, a próxima e a confirmação", async () => {
     const resposta = await readPatientAppointments(psicologa, 1, banco(
       [{ id: 1, therapistId: 11, ...ana }],
-      [{ name: "Beatriz" }],
       [
         consulta(new Date("2099-12-28T17:00:00Z"), { id: 2, confirmedAt: new Date("2026-12-20T02:30:00Z") }),
         consulta(new Date("2026-12-01T12:00:00Z"), { id: 1, status: "completed" }),
@@ -81,6 +80,40 @@ describe("horário que a Luma recebe", () => {
     expect(prontuarios.pacientes[0].cadastradoEm).toBe("05/01/2026, 22:00");
 
     expect(JSON.stringify([sumidos, pendencias, prontuarios])).not.toMatch(DATA_EM_UTC);
+  });
+});
+
+describe("o que as leituras dizem de cada pessoa", () => {
+  it("consultas de um paciente: o nome da psicóloga que pergunta não vai à IA", async () => {
+    const resposta = await readPatientAppointments(psicologa, 1, banco(
+      [{ id: 1, therapistId: 11, ...ana }],
+      [consulta(new Date("2026-12-01T12:00:00Z"), { price: null })],
+    ));
+    expect(resposta).not.toHaveProperty("psicologoResponsavel");
+    expect(resposta.consultas[0].valor).toBe("não definido");
+  });
+
+  it("o paciente continua sabendo com quem confirmar o valor", async () => {
+    const paciente = { userId: 8, role: "patient" as const, patientId: 1 };
+    const resposta = await readPatientAppointments(paciente, 1, banco(
+      [{ id: 1, therapistId: 11, ...ana }],
+      [{ name: "Beatriz" }],
+      [consulta(new Date("2026-12-01T12:00:00Z"), { price: null })],
+    ));
+    expect(resposta).toHaveProperty("psicologoResponsavel", "Beatriz");
+    expect(resposta.consultas[0].valor).toContain("Beatriz");
+  });
+
+  it("quem sumiu: duas homônimas que nunca vieram se distinguem pela data do cadastro", async () => {
+    const homonima = (id: number, createdAt: string) => ({ id, ...ana, createdAt: new Date(createdAt), dischargedAt: null, dischargeSummary: null });
+    const sumidos = await readPacientesSemRetorno(psicologa, 30, banco(
+      [homonima(1, "2026-01-06T01:00:00Z"), homonima(2, "2026-03-10T13:00:00Z"), homonima(3, "2026-02-01T13:00:00Z")],
+      [{ patientId: 3, scheduledAt: new Date("2026-02-10T13:00:00Z"), status: "completed" }],
+    ));
+    const porId = new Map(sumidos.pacientes.map((p) => [p.patientId, p]));
+    expect(porId.get(1)).toHaveProperty("cadastradoEm", "05/01/2026, 22:00");
+    expect(porId.get(2)).toHaveProperty("cadastradoEm", "10/03/2026, 10:00");
+    expect(porId.get(3), "quem já veio se distingue pela última consulta").not.toHaveProperty("cadastradoEm");
   });
 });
 
