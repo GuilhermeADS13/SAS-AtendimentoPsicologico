@@ -16,12 +16,18 @@ function cartaoValido(trecho: string): boolean {
  * confere o trecho quando o formato sozinho pegaria número que não é dado pessoal.
  */
 const PATTERNS: Array<[SensitiveMatch, RegExp, ((trecho: string) => boolean)?]> = [
+  // Pix copia e cola, antes de tudo: traz a chave, o nome e a cidade de quem recebe.
+  ["pix", /(?<![0-9A-Za-z])000201[^\r\n]{20,600}?6304[0-9A-F]{4}(?![0-9A-Za-z])/gi],
+  // JWT, cabeçalho de autorização e chaves da AWS.
+  ["secret", /(?<![A-Za-z0-9])(?:Bearer\s+[A-Za-z0-9._~+/-]{16,}=*|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*){0,3})/gi],
+  ["secret", /(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])/g],
+  ["secret", /(?<![A-Za-z0-9])(?:aws_)?secret_?access_?key["']?\s*[:=]\s*["']?[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+])/gi],
   ["secret", /(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{16,}|(?:sk|sb_secret|ghp|glpat|gsk)_[A-Za-z0-9_-]{8,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{35})/g],
   ["email", /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi],
   ["pix", /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi],
   ["cnpj", /\b[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}\/[0-9A-Z]{4}-\d{2}\b/gi],
   ["cnpj", /\b[0-9A-Z]{12}\d{2}\b/g, cnpjValido],
-  ["card", /(?<!\d)(?:\d{4}([ -]?)\d{4}\1\d{4}\1\d{4}(?:\1\d{1,3})?|\d{4}([ -])\d{6}\2\d{5}|\d{13,19})(?!\d)/g, cartaoValido],
+  ["card", /(?<!\d)(?:\d{4}([ .-]?)\d{4}\1\d{4}\1\d{4}(?:\1\d{1,3})?|\d{4}([ .-])\d{6}\2\d{5}|\d{13,19})(?!\d)/g, cartaoValido],
   ["cpf", /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g],
   ["cep", /(?<!\d)\d{5}-\d{3}(?!\d)/g],
   ["phone", /(?<!\d)(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?9?\d{4}[-\s]?\d{4}(?!\d)/g],

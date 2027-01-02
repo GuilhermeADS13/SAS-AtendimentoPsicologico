@@ -374,6 +374,8 @@ export async function readPacientesSemRetorno(ctx: AiAccessContext, diasSemConta
       // Distingue "parou de vir" de "nunca chegou a marcar a primeira": a conversa
       // com o paciente e outra, e a Luma precisa saber a diferenca.
       nuncaTeveConsulta: avaliacao.nuncaTeveConsulta,
+      // Sem consulta, é a única data que separa duas pacientes de nome igual.
+      ...(ultima ? {} : { cadastradoEm: fmtSP(paciente.createdAt, false) }),
       // Paciente sumido e ainda ATIVO, sem encerramento registrado, e a lacuna que a
       // Resolucao CFP 001/2009 cobra (registro de encaminhamento ou encerramento).
       // A Luma usa isso para OFERECER o registro -- quem escreve e a profissional.
@@ -499,8 +501,10 @@ export async function readPatientAppointments(
   const patient = await authorizedPatient(db, ctx, requestedPatientId);
   // Nome do psicólogo responsável POR ESTE paciente (patients.therapistId), para a
   // Luma dizer com quem confirmar o valor — não é a "Beatriz" chumbada, é quem está
-  // vinculado ao paciente que perguntou.
-  const responsavel = await db.select({ name: users.name })
+  // vinculado ao paciente que perguntou. Para a psicóloga, não: é ela quem pergunta, e
+  // o nome dela iria ao provedor de IA sem servir para nada.
+  const daPsicologa = ctx.role === "therapist";
+  const responsavel = daPsicologa ? [] : await db.select({ name: users.name })
     .from(therapists).innerJoin(users, eq(users.id, therapists.userId))
     .where(eq(therapists.id, patient.therapistId)).limit(1);
   const psicologoResponsavel = responsavel[0]?.name?.trim() || null;
@@ -531,7 +535,7 @@ export async function readPatientAppointments(
   // preço, não diz número — orienta a confirmar com o responsável (nomeado). O
   // `price` cru (centavos) sai do retorno para não confundir com reais.
   return {
-    psicologoResponsavel,
+    ...(daPsicologa ? {} : { psicologoResponsavel }),
     proximaConsulta: proxima
       ? { id: proxima.id, horario: fmtSP(proxima.scheduledAt), duration: proxima.duration }
       : null,
@@ -539,7 +543,7 @@ export async function readPatientAppointments(
       ...rest,
       horario: fmtSP(scheduledAt),
       confirmadaEm: confirmedAt ? fmtSP(confirmedAt, false) : null,
-      valor: price != null ? formatarBRL(price) : `não definido — ${comQuemConfirmar}`,
+      valor: price != null ? formatarBRL(price) : daPsicologa ? "não definido" : `não definido — ${comQuemConfirmar}`,
       pago: paid,
     })),
   };
@@ -882,7 +886,9 @@ export function createClinicalTools(
 
   const consultaDeAgendamentos = tool(async ({ patientId }) => JSON.stringify(await readPatientAppointments(ctx, patientId, db)), {
     name: ctx.role === "therapist" ? "get_patient_appointments" : "get_my_appointments",
-    description: "Consulta somente leitura os agendamentos autorizados. Retorna 'psicologoResponsavel' (nome do profissional vinculado ao paciente) e 'consultas' — cada uma com 'valor' (em reais quando definido, ou a orientação de confirmar com o responsável, já nomeado, quando não houver) e 'pago'. É a ÚNICA fonte para preço/pagamento — nunca estime um valor. Para terapeuta, informe patientId.",
+    description: ctx.role === "therapist"
+      ? "Consulta somente leitura os agendamentos de um paciente. Retorna 'consultas' — cada uma com 'valor' (em reais, ou 'não definido') e 'pago'. É a ÚNICA fonte para preço/pagamento — nunca estime um valor. Informe patientId."
+      : "Consulta somente leitura os agendamentos autorizados. Retorna 'psicologoResponsavel' (nome do profissional vinculado ao paciente) e 'consultas' — cada uma com 'valor' (em reais quando definido, ou a orientação de confirmar com o responsável, já nomeado, quando não houver) e 'pago'. É a ÚNICA fonte para preço/pagamento — nunca estime um valor.",
     schema: patientIdSchema,
   });
 
